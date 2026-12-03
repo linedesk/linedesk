@@ -180,6 +180,16 @@ export async function main(argv: readonly string[], io: Io = stdio): Promise<num
   const parsed = parseArgs(argv)
   const [command, ...rest] = parsed.words
   try {
+    if (parsed.options.get('help') === true) {
+      if (command && command !== 'help') {
+        const config = await connection(parsed)
+        const action = await findAction(config, command)
+        io.out([`${action.name}: ${action.description}`, ...describeFields(action.input)].join('\n'))
+        return 0
+      }
+      io.out(USAGE)
+      return 0
+    }
     if (!command || (command === 'help' && !rest[0])) {
       io.out(USAGE)
       return 0
