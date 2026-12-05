@@ -405,3 +405,37 @@ test('addressOf takes the bare address', () => {
   expect(addressOf('Mike Brennan <Mike@Brightwater.example>')).toBe('mike@brightwater.example')
   expect(addressOf('jane@example.com')).toBe('jane@example.com')
 })
+
+describe('htmlToText', () => {
+  test('decodes decimal and hexadecimal Unicode references', () => {
+    expect(htmlToText('<p>It&#8217;s &#x201C;ready&#X201D; &#128512;</p>')).toBe('It’s “ready” 😀')
+  })
+
+  test('keeps invalid code points and unknown references unchanged', () => {
+    const text = '&#0; &#xD800; &#55296; &#x110000; &#1114112; &#-1; &#xZZ; &unknown;'
+    expect(htmlToText(text)).toBe(text)
+  })
+
+  test('decodes common named entities without decoding escaped references twice', () => {
+    expect(htmlToText('&eacute; &ndash; &mdash; &hellip; &lsquo; &rsquo; &ldquo; &rdquo; &copy; &reg; &trade;')).toBe(
+      'é – — … ‘ ’ “ ” © ® ™',
+    )
+    expect(htmlToText('&lt;b&gt; &quot;yes&quot; &apos;no&apos;&nbsp;&amp; &amp;lt; &amp;#8217;')).toBe(
+      '<b> "yes" \'no\' & &lt; &#8217;',
+    )
+  })
+
+  test('removes multiline and Outlook conditional comments before stripping tags', () => {
+    expect(
+      htmlToText(
+        '<p>Hello<!-- hidden > text\nmore text --></p><!--[if mso]><p>Outlook only</p><![endif]--><p>World</p>',
+      ),
+    ).toBe('Hello\nWorld')
+  })
+
+  test('keeps existing block breaks and strips scripts, styles and head content', () => {
+    expect(
+      htmlToText('<head>title</head><style>css</style><script>code</script><p>One<br>Two</p><div>Three</div>'),
+    ).toBe('One\nTwo\nThree')
+  })
+})
