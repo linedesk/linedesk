@@ -223,35 +223,45 @@ export function addressFromLine(line: string | null | undefined): Partial<Regula
     .map(p => p.trim())
     .filter(Boolean)
   if (!parts.length) return {}
-  const [street, cityPart, ...rest] = parts
-  const address: Partial<RegulatoryAddress> = { street }
-  const POSTAL = /^\d{4,6}(?:-\d{4})?$/
+  // Read from the end, as Google writes it: [street parts…], city, [region], [country]. The country is a last part
+  // without digits (from three parts on); the street keeps every part before the city ("Plaza América, local 1").
+  const body = parts.length >= 3 && !/\d/.test(parts.at(-1)!) ? parts.slice(0, -1) : parts
+  const address: Partial<RegulatoryAddress> = {}
+  if (body.length >= 3) {
+    const last = body.at(-1)!
+    const statePostal = last.match(/^([A-Z]{2,3})\s+(\d{4,6}(?:-\d{4})?)$/)
+    if (statePostal) {
+      // "OR 97214": a state code and its postal code.
+      address.region = statePostal[1]
+      address.postal_code = statePostal[2]
+      body.pop()
+    } else if (POSTAL_ONLY.test(last)) {
+      address.postal_code = last
+      body.pop()
+    } else if (!/\d/.test(last)) {
+      // A part of its own between the city and the country: "…, Tegucigalpa, Francisco Morazán, Honduras".
+      address.region = shortRegion(last)
+      body.pop()
+    }
+  }
+  const cityPart = body.length >= 2 ? body.pop() : undefined
+  address.street = body.join(', ')
   if (cityPart) {
     const lead = cityPart.match(/^(\d{4,6})\s+(.+)$/)
     // A postal code after the city: "London NW1 6XE" (UK), "Toronto M5X 1A9" (Canada), "Tegucigalpa 11101".
     const trail = postalAfterCity(cityPart)
     if (lead) {
-      address.postal_code = lead[1]
+      address.postal_code ??= lead[1]
       address.city = lead[2]
     } else if (trail) {
       address.city = trail.city
-      address.postal_code = trail.postal
+      address.postal_code ??= trail.postal
     } else address.city = cityPart
   }
-  for (const part of rest) {
-    if (address.postal_code) break
-    const words = part.split(/\s+/)
-    const code = words.findIndex(w => POSTAL.test(w))
-    if (code < 0) continue
-    address.postal_code = words[code]
-    const region = words.slice(0, code).join(' ')
-    if (region && /^[A-Z]{2,3}$/.test(region)) address.region = region
-  }
-  // A part of its own between the city and the country is the region: "Tegucigalpa 11101, Francisco Morazán, Honduras".
-  const between = rest.slice(0, -1).filter(p => !/\d/.test(p))
-  if (!address.region && between.length === 1) address.region = shortRegion(between[0]!)
   return address
 }
+
+const POSTAL_ONLY = /^\d{4,6}(?:-\d{4})?$/
 
 /** An administrative word in front of a region's name, with its "of" ("Departamento de", "Provincia di", "Estado do"). */
 const REGION_PREFIX =

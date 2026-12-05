@@ -109,6 +109,33 @@ describe('addressFromLine', () => {
     })
     expect(addressFromLine('1420 SE Hawthorne Blvd, Portland, Oregon, USA')).toMatchObject({ region: 'Oregon' })
   })
+  test('every part before the city is the street; the city is the part before the region (staging, LIN-1017)', () => {
+    // A Google listing in Tegucigalpa: the street used to be "Plaza América" and the city "local 1".
+    expect(addressFromLine('Plaza América, local 1, Tegucigalpa, Francisco Morazán, Honduras')).toEqual({
+      street: 'Plaza América, local 1',
+      city: 'Tegucigalpa',
+      region: 'Francisco Morazán',
+    })
+    expect(addressFromLine('123 Main St, Suite 4, Portland, OR 97214, USA')).toEqual({
+      street: '123 Main St, Suite 4',
+      city: 'Portland',
+      postal_code: '97214',
+      region: 'OR',
+    })
+    expect(addressFromLine('Hauptstraße 112, 69117 Heidelberg, Baden-Württemberg, Germany')).toEqual({
+      street: 'Hauptstraße 112',
+      city: 'Heidelberg',
+      postal_code: '69117',
+      region: 'Baden-Württemberg',
+    })
+    expect(addressFromLine('Calle 5, Tegucigalpa, 11101, Honduras')).toEqual({
+      street: 'Calle 5',
+      city: 'Tegucigalpa',
+      postal_code: '11101',
+    })
+    expect(addressFromLine('Hauptstraße 1, Berlin')).toEqual({ street: 'Hauptstraße 1', city: 'Berlin' })
+    expect(addressFromLine('Hauptstraße 1')).toEqual({ street: 'Hauptstraße 1' })
+  })
 })
 
 describe('shortRegion (LIN-1017)', () => {
