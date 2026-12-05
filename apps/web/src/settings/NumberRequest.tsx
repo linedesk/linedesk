@@ -782,7 +782,7 @@ const samePlace = (a: string, b: string) => {
 }
 
 /**
- * The area of the number (a carrier that orders by area): typed, then picked from the carrier's places below. The
+ * The area of the number (a carrier that orders by area): picked from the carrier's places in the list under the field (typing filters it). The
  * business's own city is picked at once when the carrier has it; else the line under the field says to pick one.
  */
 function AreaPicker({
@@ -814,7 +814,13 @@ function AreaPicker({
   latest.current = { onPick, city }
   useEffect(() => {
     const timer = setTimeout(() => {
-      readAction<NumberAreasData>('numberRequest.areas', { country, numberType, query, limit: 12 })
+      readAction<NumberAreasData>('numberRequest.areas', {
+        country,
+        numberType,
+        // The picked area's name is no search: the whole list shows, so another area is one click away.
+        query: value && samePlace(value, query) ? '' : query,
+        limit: 50,
+      })
         .then(data => {
           setAreas(data.areas)
           setSearched(query)
@@ -829,56 +835,39 @@ function AreaPicker({
         .catch(() => setAreas([]))
     }, 200)
     return () => clearTimeout(timer)
-  }, [country, numberType, query, prefilled])
-  const choices = !value && areas.length > 0
+  }, [country, numberType, query, prefilled, value])
   // Typed, and the carrier has no area of that name: say so rather than show nothing.
-  const none = !value && !choices && !!query.trim() && searched === query
+  const none = !value && areas.length === 0 && !!query.trim() && searched === query
   return (
     <FormField
       id="nr-area"
       label={t('settings.phone.request.area')}
-      description={
-        missing
-          ? undefined
-          : choices
-            ? t('settings.phone.request.areaPick')
-            : none
-              ? t('settings.phone.request.areaNone')
-              : undefined
-      }
+      description={missing ? undefined : none ? t('settings.phone.request.areaNone') : undefined}
       error={missing ? t('settings.phone.request.pickArea') : undefined}
       className="nr-field"
     >
-      <Input
+      <SuggestInput
         id="nr-area"
         value={query}
         placeholder={t('settings.phone.request.areaPlaceholder')}
         invalid={missing}
-        onChange={e => {
-          setQuery(e.target.value)
+        listLabel={t('settings.phone.request.area')}
+        openOnFocus
+        chevron
+        picked={value}
+        suggestions={areas.map(area => ({ key: area, label: areaName(area) }))}
+        onText={text => {
+          setQuery(text)
           setPrefilled(true)
-          onPick('')
+          // A place typed in full is taken without picking it ("tegucigalpa").
+          const typed = areas.find(area => samePlace(area, text))
+          onPick(typed ?? '')
+        }}
+        onPick={s => {
+          onPick(s.key)
+          setQuery(areaName(s.key))
         }}
       />
-      {choices && (
-        <div className="nr-areas" role="listbox" aria-label={t('settings.phone.request.area')}>
-          {areas.map(area => (
-            <button
-              key={area}
-              type="button"
-              role="option"
-              aria-selected={false}
-              className="nr-area"
-              onClick={() => {
-                onPick(area)
-                setQuery(areaName(area))
-              }}
-            >
-              {areaName(area)}
-            </button>
-          ))}
-        </div>
-      )}
     </FormField>
   )
 }
