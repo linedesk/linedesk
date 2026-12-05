@@ -1565,7 +1565,6 @@
   "phone.card.forwarding.testingLine": "O telefone da empresa toca por até {seconds} segundos. Deixe tocar.",
   "phone.card.forwarding.title": "Encaminhamento",
   "phone.card.forwarding.unchecked": "Ainda não conferido",
-  "phone.card.how.addYourNumber": "{how} Adicione o seu número para testar o encaminhamento.",
   "phone.card.how.forwardAll": "O seu número as encaminha para o número {number} de {assistant}. Ele não toca para você.",
   "phone.card.how.forwardConditional": "O seu número as encaminha para o número {number} de {assistant}.",
   "phone.card.how.new": "Um número próprio, para o seu site e anúncios.",

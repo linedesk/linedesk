@@ -414,7 +414,6 @@
   "forwarding.settingsOffCheck": "Para desactivarlo: {steps} Compruébalo en {where}.",
   "forwarding.source": "Fuente: {links}",
   "forwarding.systemModes": "{modes, select, both {Llamadas perdidas o todas las llamadas} all {Solo todas las llamadas} other {Solo llamadas perdidas}}",
-  "forwarding.systemOtherMode": "{system} puede desviar {mode, select, all {todas las llamadas, pero no solo las que no contestas} other {las llamadas que no contestas, pero no todas}}. Para usarlo, configura tu número para que desvíe {mode, select, all {todas las llamadas} other {las llamadas que no contestas}}.",
   "forwarding.thenTest": "Luego prueba el desvío: “Comprobar el desvío” llama a tu número y espera la llamada desviada, igual que con un celular.",
   "forwarding.titleDesk": "{count, plural, one {Marca este código en el teléfono de escritorio de tu número} many {Marca estos códigos en el teléfono de escritorio de tu número, uno tras otro} other {Marca estos códigos en el teléfono de escritorio de tu número, uno tras otro}}",
   "forwarding.titleMobile": "{count, plural, one {Marca este código en el celular de tu negocio} many {Marca estos códigos en el celular de tu negocio, uno tras otro} other {Marca estos códigos en el celular de tu negocio, uno tras otro}}",

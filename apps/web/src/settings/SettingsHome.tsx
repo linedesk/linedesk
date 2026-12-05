@@ -23,6 +23,7 @@ import { StatusMark } from '../ui/StatusMark.tsx'
 import { useAccountSections } from './account/index.tsx'
 import { type AssistantCallState, assistantCallState, dialLine } from './phoneNumberModel.ts'
 import { useWorkspaceSections } from './WorkspaceSettings.tsx'
+import { usePhoneFormat } from '../workspaceLocale.ts'
 import './settings-home.css'
 
 /** The global keys that open the (first) assistant; shown in its row's tooltip, never as chips (rule 4). */
@@ -118,6 +119,7 @@ function AssistantRow({
   tip?: string
 }) {
   const t = useT()
+  const format = usePhoneFormat()
   const presence = usePresence()
   const why = notAnsweringWhy(presence, name, isInstanceAdmin)
   const answering =
@@ -134,7 +136,7 @@ function AssistantRow({
       href={`#assistant/${id}/general`}
       lead={<AssistantMark />}
       title={name}
-      line={numbers[0] ? dialLine(numbers[0]) : undefined}
+      line={numbers[0] ? dialLine(numbers[0], format) : undefined}
       status={<AnswerState state={state} />}
       statusHref={
         state.kind === 'unchecked'

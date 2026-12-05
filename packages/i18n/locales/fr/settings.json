@@ -1565,7 +1565,6 @@
   "phone.card.forwarding.testingLine": "Le téléphone de votre entreprise sonne jusqu'à {seconds} secondes. Laissez sonner.",
   "phone.card.forwarding.title": "Renvoi",
   "phone.card.forwarding.unchecked": "Pas encore vérifié",
-  "phone.card.how.addYourNumber": "{how} Ajoutez votre numéro pour tester le renvoi.",
   "phone.card.how.forwardAll": "Votre numéro les renvoie vers le numéro de {assistant}, le {number}. Il ne vous fait pas sonner.",
   "phone.card.how.forwardConditional": "Votre numéro les renvoie vers le numéro de {assistant}, le {number}.",
   "phone.card.how.new": "Un numéro à part, pour votre site web et vos annonces.",

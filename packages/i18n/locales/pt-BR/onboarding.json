@@ -414,7 +414,6 @@
   "forwarding.settingsOffCheck": "Para desativar: {steps} Confira em {where}.",
   "forwarding.source": "Fonte: {links}",
   "forwarding.systemModes": "{modes, select, both {Chamadas perdidas ou todas as chamadas} all {Só todas as chamadas} other {Só chamadas perdidas}}",
-  "forwarding.systemOtherMode": "{system} pode encaminhar {mode, select, all {todas as chamadas, mas não só as que você perde} other {as chamadas que você perde, mas não todas as chamadas}}. Para usá-lo, configure seu número para encaminhar {mode, select, all {todas as chamadas} other {as chamadas que você perde}}.",
   "forwarding.thenTest": "Depois teste o encaminhamento: “Conferir encaminhamento” liga para o seu número e aguarda a chamada encaminhada, assim como com um celular.",
   "forwarding.titleDesk": "{count, plural, one {Disque isto no telefone fixo do seu número} many {Disque estes códigos no telefone fixo do seu número, um depois do outro} other {Disque estes códigos no telefone fixo do seu número, um depois do outro}}",
   "forwarding.titleMobile": "{count, plural, one {Disque isto no celular da empresa} many {Disque estes códigos no celular da empresa, um depois do outro} other {Disque estes códigos no celular da empresa, um depois do outro}}",

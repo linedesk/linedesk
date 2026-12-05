@@ -1616,7 +1616,6 @@
   "phone.card.forwarding.testingLine": "Your business phone rings for up to {seconds} seconds. Let it ring.",
   "phone.card.forwarding.title": "Forwarding",
   "phone.card.forwarding.unchecked": "Not checked yet",
-  "phone.card.how.addYourNumber": "{how} Add your number to test forwarding.",
   "phone.card.how.forwardAll": "Your number forwards them to {assistant}'s number {number}. It doesn't ring you.",
   "phone.card.how.forwardConditional": "Your number forwards them to {assistant}'s number {number}.",
   "phone.card.how.new": "A number of its own, for your website and ads.",

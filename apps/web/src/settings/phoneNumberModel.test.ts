@@ -40,10 +40,12 @@ describe('the sentence per number', () => {
     })
   })
 
-  test('without a saved number customers call it says "your number" and asks for it', () => {
+  test('without a number a check saw it says "your number"; Test forwarding asks for it', () => {
+    // Staging run 2026-12-05: "Add your number to test forwarding." although the owner had given a phone in step 1.
+    // That phone is not taken as the forwarding line (often a main or cell number); the Forwarding row's test asks.
     expect(numberSentence({ ...number, forwarded_from: null }, 'Maya')).toEqual({
       title: 'Calls you miss on your number go to Maya.',
-      how: "Your number forwards them to Maya's number +1 503 555 0142. Add your number to test forwarding.",
+      how: "Your number forwards them to Maya's number +1 503 555 0142.",
     })
     expect(numberSentence({ ...number, mode: 'forward_all', forwarded_from: null }, 'Leo').title).toBe(
       'Every call to your number goes to Leo.',
@@ -55,6 +57,15 @@ describe('the sentence per number', () => {
       title: 'Every call to your number +1 503 555 0100 goes to Leo.',
       how: "Your number forwards them to Leo's number +1 503 555 0142. It doesn't ring you.",
     })
+  })
+
+  test("numbers are written the workspace's way when a format is given", () => {
+    const national = (e164: string) => (e164 === '+15035550100' ? '(503) 555-0100' : '(503) 555-0142')
+    expect(numberSentence(number, 'Maya', national)).toEqual({
+      title: 'Calls you miss on your number (503) 555-0100 go to Maya.',
+      how: "Your number forwards them to Maya's number (503) 555-0142.",
+    })
+    expect(dialLine({ ...number, mode: 'new' }, national)).toBe('Callers dial (503) 555-0142')
   })
 
   test('a number customers dial itself, a ported one and the own phone system', () => {

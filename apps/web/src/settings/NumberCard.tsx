@@ -104,7 +104,7 @@ export function NumberCard({ number, assistant, assistants, canEdit, answeredBy 
   const phone = usePhoneFormat()
   const run = useRun()
   const name = assistant?.name ?? t('settings.phone.row.theAssistant')
-  const sentence = numberSentence(number, name)
+  const sentence = numberSentence(number, name, phone)
   const [editing, setEditing] = useState<'way' | 'assistant' | null>(null)
   const way = numberWay(number)
   return (
@@ -113,9 +113,7 @@ export function NumberCard({ number, assistant, assistants, canEdit, answeredBy 
       className="pn-card"
       title={sentence.title}
       description={sentence.how}
-      actions={
-        <MenuButton title={t('settings.phone.card.actions', { number: phone(number.e164) })} items={menu} />
-      }
+      actions={<MenuButton title={t('settings.phone.card.actions', { number: phone(number.e164) })} items={menu} />}
     >
       <SettingRows>
         {forwards(number) && <ForwardingRow number={number} assistant={name} canEdit={canEdit} onManage={onManage} />}

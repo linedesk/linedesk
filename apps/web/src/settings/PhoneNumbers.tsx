@@ -538,6 +538,9 @@ export function ManageNumber({
                   e164={number.e164}
                   mode={number.mode === 'forward_all' ? 'forward_all' : 'forward_conditional'}
                   testable={canEdit}
+                  onMode={
+                    canEdit ? mode => void run('phoneNumber.update', { phoneNumberId: number.id, mode }) : undefined
+                  }
                 />
               </FormField>
             </CheckWhenEditing>
@@ -709,12 +712,15 @@ function Forwarding({
   e164,
   mode,
   testable = true,
+  onMode,
 }: {
   pick: ReturnType<typeof useForwardingPick>
   e164: string
   mode: 'forward_conditional' | 'forward_all'
   /** "Check forwarding" follows (owners and admins). */
   testable?: boolean
+  /** Switches the number's way when the carrier has no code for this one (owners and admins). */
+  onMode?: (mode: 'forward_conditional' | 'forward_all' | 'new') => void
 }) {
   const t = useT()
   const { guide, country } = pick
@@ -739,6 +745,7 @@ function Forwarding({
           lineType={pick.lineType}
           compact
           testable={testable}
+          onMode={onMode}
         />
       ) : (
         <p className="help">{t('settings.phone.forwarding.pick')}</p>
@@ -1260,7 +1267,12 @@ function ForwardStep({
                 : t('settings.phone.manage.forwardingConditionalTip')
             }
           >
-            <Forwarding pick={pick} e164={number.e164} mode={mode} />
+            <Forwarding
+              pick={pick}
+              e164={number.e164}
+              mode={mode}
+              onMode={next => void run('phoneNumber.update', { phoneNumberId: number.id, mode: next })}
+            />
           </FormField>
         </CheckWhenEditing>
       )}

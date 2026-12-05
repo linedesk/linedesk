@@ -2,7 +2,7 @@
 // number they know (most businesses; the next question is how the calls reach the assistant: forwarded to a number of
 // its own, or over SIP), or give them a new number. Two cards with a picture each, so the difference shows at a glance.
 
-import { countryOfNumber, formatPhoneIn } from '@linedesk/actions'
+import { countryOfNumber, formatPhoneIn, phonePlaceholder } from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { useId } from 'react'
 import type { IconName } from '../ui/icons.ts'
@@ -152,28 +152,30 @@ function WayCard({
 }
 
 /**
- * The two cards. `businessNumber`: the business phone from the first step, shown in the pictures; an example otherwise.
- * `newFoot`: what a new number costs (the cheapest row of the number choice), or null. `newOffered`: false where no
- * number of the business's own country can be given out (only a number abroad to forward to).
+ * The two cards. Never the business phone from the first step: the number Google lists (or the one typed there) is
+ * often a main or cell number, not the line that forwards (staging run 2026-12-05: a stranger's number). The pictures
+ * show an example number of `country`; the texts say "your number". `newFoot`: what a new number costs (the cheapest
+ * row of the number choice), or null. `newOffered`: false where no number of the business's own country can be given
+ * out (only a number abroad to forward to).
  */
 export function NumberWays({
   way,
   onWay,
   assistantName,
-  businessNumber,
+  country,
   newFoot,
   newOffered = true,
 }: {
   way: NumberWay
   onWay: (way: NumberWay) => void
   assistantName: string
-  businessNumber: string | null
+  country: string
   newFoot: string | null
   newOffered?: boolean
 }) {
   const t = useT()
-  const shown = localPhone(businessNumber)
-  const number = shown ?? businessNumber ?? t('onboarding.phone.way.picture.yourNumber')
+  const yours = t('onboarding.phone.way.picture.yourNumber')
+  const example = phonePlaceholder(country) || yours
   return (
     <div className="obw-cards" role="radiogroup" aria-label={t('onboarding.phone.way.label')}>
       <WayCard
@@ -182,8 +184,8 @@ export function NumberWays({
         onPick={() => onWay('keep')}
         title={t('onboarding.phone.way.keep.title')}
         icon="phone"
-        picture={<KeepPicture number={number} name={assistantName} />}
-        description={t('onboarding.phone.way.keep.description', { name: assistantName, phone: shown ?? 'none' })}
+        picture={<KeepPicture number={example} name={assistantName} />}
+        description={t('onboarding.phone.way.keep.description', { name: assistantName })}
         foot={t('onboarding.phone.way.keep.foot')}
       />
       {newOffered && (
@@ -193,8 +195,8 @@ export function NumberWays({
           onPick={() => onWay('new')}
           title={t('onboarding.phone.way.new.title')}
           icon="plus"
-          picture={<NewPicture number={number} name={assistantName} />}
-          description={t('onboarding.phone.way.new.description', { name: assistantName, phone: shown ?? 'none' })}
+          picture={<NewPicture number={yours} name={assistantName} />}
+          description={t('onboarding.phone.way.new.description', { name: assistantName })}
           foot={newFoot}
         />
       )}

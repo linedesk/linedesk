@@ -1565,7 +1565,6 @@
   "phone.card.forwarding.testingLine": "Dein Geschäftstelefon klingelt bis zu {seconds} Sekunden. Lass es klingeln.",
   "phone.card.forwarding.title": "Rufumleitung",
   "phone.card.forwarding.unchecked": "Noch nicht geprüft",
-  "phone.card.how.addYourNumber": "{how} Füge deine Nummer hinzu, um die Rufumleitung zu testen.",
   "phone.card.how.forwardAll": "Deine Nummer leitet sie an die Nummer {number} von {assistant} um. Bei dir klingelt es nicht.",
   "phone.card.how.forwardConditional": "Deine Nummer leitet sie an die Nummer {number} von {assistant} um.",
   "phone.card.how.new": "Eine eigene Nummer, für deine Website und Werbung.",

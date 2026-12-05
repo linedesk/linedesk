@@ -15,6 +15,7 @@ import {
   USE_CASE_MAX,
   USE_CASES_MAX,
   languageNames,
+  resolveWorkspaceLanguage,
 } from '@linedesk/actions'
 import { business_lookup_usage, organization, type Tx } from '@linedesk/db'
 import { isUiLocale } from '@linedesk/i18n'
@@ -245,14 +246,23 @@ export function modelProblem(e: unknown): string {
   return 'The language model could not be reached'
 }
 
-type ImportInput = { assistantId: string; placeId?: string; name?: string; website?: string }
+type ImportInput = { assistantId: string; placeId?: string; name?: string; website?: string; language?: string }
+
+/**
+ * The language the proposal is written in (the greeting, and what the model writes): the main language of the
+ * listing's country, which the review saves as the workspace's country (so the assistant speaks it), else the
+ * workspace's. A workspace made from a German IP that imports a Portland plumber greets in English (staging run
+ * 2026-12-05).
+ */
+export const proposalLanguage = (listingCountry: string | null, workspaceLanguage: string): string =>
+  listingCountry ? resolveWorkspaceLanguage({ country: listingCountry }) : workspaceLanguage
 
 async function proposal(
   input: ImportInput,
   model: EvaluationModel | null,
   assistantName: string,
   fallbackName: string,
-  language: string,
+  workspaceLanguage: string,
 ): Promise<BusinessImportData> {
   const notes: string[] = []
   const failures: BusinessLookupFailure[] = []
@@ -263,7 +273,8 @@ async function proposal(
     if (!key) failures.push({ provider: 'business', reason: 'config' })
     else
       try {
-        details = await placeDetails(key, input.placeId, fetch, language)
+        // In the language the owner reads (as the search list): the address and hours they review.
+        details = await placeDetails(key, input.placeId, fetch, searchLanguage(input.language) ?? workspaceLanguage)
       } catch (e) {
         if (!(e instanceof PlacesError && e.reason === 'auth')) throw e
         // LIN-111: report the Places provider failure (reason auth) here, so Server admin › Providers shows it.
@@ -271,6 +282,8 @@ async function proposal(
       }
   }
   const name = details?.displayName?.text || input.name || fallbackName
+  const country = details ? placeCountry(details) : null
+  const language = proposalLanguage(country, workspaceLanguage)
   const website = input.website || details?.websiteUri || null
 
   let pages: SitePage[] = []
@@ -324,7 +337,7 @@ async function proposal(
     name,
     address: details?.formattedAddress ?? null,
     area: answer.area ?? (details ? placeArea(details) : null),
-    country: details ? placeCountry(details) : null,
+    country,
     phone: details?.internationalPhoneNumber ?? null,
     website: readWebsite ?? website,
     hours: placesHoursToSpans(details?.regularOpeningHours?.periods),
@@ -342,9 +355,10 @@ async function proposal(
 }
 
 /**
- * The language the search lists the listings in: the one the person reads Linedesk in (a US owner whose workspace
- * started out German still sees "Canada", not "Kanada"), when it is one of the UI languages; else null (the
- * workspace's). Only the list: the chosen listing is read in the workspace's language, the one the assistant speaks.
+ * The language the search lists the listings in, and the chosen listing is read in (its address and hours): the one
+ * the person reads Linedesk in (a US owner whose workspace started out German still sees "Canada", not "Kanada"),
+ * when it is one of the UI languages; else null (the workspace's). What the proposal writes for callers follows the
+ * listing's country instead (proposalLanguage).
  */
 export const searchLanguage = (language: string | undefined): string | null => (isUiLocale(language) ? language : null)
 

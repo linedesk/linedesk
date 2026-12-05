@@ -446,7 +446,14 @@ describe('filled from what the workspace already knows', () => {
     await db.update(users).set({ name: 'Mike Brennan' }).where(eq(users.id, ws.owner.userId))
     await db
       .update(assistants)
-      .set({ business_profile: { phone: '+45 12 34 56 78', website: 'https://brightwater.example' } })
+      .set({
+        business_profile: {
+          phone: '+45 12 34 56 78',
+          website: 'https://brightwater.example',
+          // In the assistant's language, naming the business as Google listed it: not for the carrier.
+          description: 'Wir sind Klempner Alt in Kopenhagen.',
+        },
+      })
       .where(eq(assistants.workspace_id, ws.id))
     await db
       .insert(billing_accounts)
@@ -469,7 +476,9 @@ describe('filled from what the workspace already knows', () => {
       address: { city: 'København', country: 'DK' },
       contact: { first_name: 'Mike', last_name: 'Brennan', phone: '+4512345678' },
     })
-    expect(suggested.use_case).toContain('Brightwater ApS')
+    expect(suggested.use_case).toBe(
+      "Inbound calls from customers of Brightwater ApS, answered by the business's AI phone assistant; the number is used only by Brightwater ApS.",
+    )
 
     const uploadSpy = vi.spyOn(devProvider.regulatory!, 'uploadDocument')
     const submit = vi.spyOn(devProvider.regulatory!, 'submitRequirementGroup')

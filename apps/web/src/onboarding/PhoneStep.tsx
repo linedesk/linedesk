@@ -41,7 +41,7 @@ import { AbroadWarning, ForwardingSteps, GuidePickers, useForwardingPick } from 
 import { Foot, StepHead } from './Frame.tsx'
 import { useImportNumber } from './ImportNumber.tsx'
 import { choiceNote, dollars } from './numberChoiceText.ts'
-import { localPhone, type NumberWay, NumberWays } from './NumberWays.tsx'
+import { type NumberWay, NumberWays } from './NumberWays.tsx'
 import {
   areaCodeIn,
   areaCodeOf,
@@ -84,8 +84,6 @@ type Props = {
   status: PhoneSetupStatus
   /** How the number forwarded before the pick-up step changed it this session: its off code is shown first. */
   oldForwarding: 'forward_conditional' | 'forward_all' | null
-  /** The business phone given in the first step: prefills the business number of the forwarding check. */
-  businessNumber?: string
   setupError: string | null
   clearError: () => void
   /** An instance admin: hints about the server link to Server admin › Providers; everyone else is told whom to ask. */
@@ -117,26 +115,10 @@ export function PhoneStep(p: Props) {
   // user name and the password (once), and whether calls arrive.
   const sipNumber = number?.carrier_account === 'sip' ? number : undefined
   if (number && !sipNumber)
-    return (
-      <Connected
-        number={number}
-        oldForwarding={p.oldForwarding}
-        // The business phone from step 1 prefills the forwarding check's business-number field.
-        businessNumber={p.businessNumber ?? businessPhone ?? undefined}
-        onBack={p.onBack}
-        onNext={p.onNext}
-      />
-    )
+    return <Connected number={number} oldForwarding={p.oldForwarding} onBack={p.onBack} onNext={p.onNext} />
   if (!p.status.available)
     return <Unavailable detail={p.status.detail} admin={p.admin} onBack={p.onBack} onNext={p.onNext} />
-  return (
-    <Choose
-      {...p}
-      firstAreaCode={areaCodeOf(null, businessPhone, mobile)}
-      businessPhone={p.businessNumber ?? businessPhone}
-      sipNumber={sipNumber}
-    />
-  )
+  return <Choose {...p} firstAreaCode={areaCodeOf(null, businessPhone, mobile)} sipNumber={sipNumber} />
 }
 
 /**
@@ -204,11 +186,10 @@ function Choose({
   onBack,
   onNext,
   firstAreaCode,
-  businessPhone,
   sipNumber,
   includedNumberMaxCents = null,
   partnerManaged = false,
-}: Props & { firstAreaCode: string; businessPhone: string | null; sipNumber?: PhoneNumber }) {
+}: Props & { firstAreaCode: string; sipNumber?: PhoneNumber }) {
   const t = useT()
   const word = useClientWord()
   const later = useLater()
@@ -255,7 +236,8 @@ function Choose({
   // A type ordered after a business check: Continue opens the request form for it.
   const [requesting, setRequesting] = useState<CoverageNumberType | null>(null)
   const abroad = table ? !!row?.foreign : !!foreign && (foreign.required || pickedAbroad)
-  const imported = useImportNumber(businessPhone, sipNumber?.e164 ?? null, name)
+  // The number to connect over SIP is asked here, never taken from the first step (often a main or cell number).
+  const imported = useImportNumber(sipNumber?.e164 ?? null, name)
   // The country the owner was shown (picked, the listing's, the workspace's, else its hint) when it has a buy offer;
   // the other country's when the number is bought there.
   const country = abroad ? FOREIGN_NUMBER_DEFAULT_COUNTRY : buyingCountry(place, offers)
@@ -379,8 +361,6 @@ function Choose({
       ? t('onboarding.phone.way.new.included')
       : newFrom(ownRows)
   const optionText = (o: PhoneOption) => phoneOptionText(o, name, carrier, word, forwarding)
-  // The business's number in the descriptions of the three ways, as people write it at home; `none` when not given.
-  const shownPhone = localPhone(businessPhone) ?? 'none'
 
   if (requesting && home)
     return (
@@ -413,7 +393,7 @@ function Choose({
               setProblem(null)
             }}
             assistantName={name}
-            businessNumber={businessPhone}
+            country={home ?? phoneCountry}
             newFoot={newFoot}
             newOffered={newOffered}
           />
@@ -494,7 +474,7 @@ function Choose({
                           setProblem(null)
                         }}
                         title={t('onboarding.phone.calls.title', { calls: c })}
-                        description={t('onboarding.phone.calls.description', { calls: c, name, phone: shownPhone })}
+                        description={t('onboarding.phone.calls.description', { calls: c, name })}
                       />
                     ))}
                   </div>
@@ -689,13 +669,11 @@ let forwardingShownSent = false
 function Connected({
   number,
   oldForwarding,
-  businessNumber,
   onBack,
   onNext,
 }: {
   number: PhoneNumber
   oldForwarding: Props['oldForwarding']
-  businessNumber?: string
   onBack: () => void
   onNext: () => void
 }) {
@@ -734,6 +712,14 @@ function Connected({
       phoneNumberId: number.id,
       mode: offer,
     }).catch(() => setForwardProblem(t('onboarding.phone.connected.forwardFailed')))
+  }
+  // The guide offers the other way when the carrier has no code for this one (forwardingPath): the row's mode follows,
+  // and this screen shows that way's codes (or the number to give out).
+  function switchMode(mode: 'forward_conditional' | 'forward_all' | 'new') {
+    setForwardProblem(null)
+    write('phoneNumber.update', { phoneNumberId: number.id, mode }).catch(() =>
+      setForwardProblem(t('onboarding.phone.connected.forwardFailed')),
+    )
   }
   // For the setup funnel: how many reach the forwarding code. The server keeps only the first time, so once per page load is enough.
   useEffect(() => {
@@ -792,7 +778,6 @@ function Connected({
             </p>
             <ForwardingCheck
               number={number}
-              businessNumber={businessNumber}
               onCarrier={setCarrierId}
               onLineType={setLineType}
               pickedByOwner={pickedByOwner}
@@ -829,6 +814,7 @@ function Connected({
                   e164={number.e164}
                   country={country}
                   lineType={lineType}
+                  onMode={switchMode}
                 />
               ) : (
                 <p className="help">{t(word('onboarding.phone.connected.pickCarrier'))}</p>

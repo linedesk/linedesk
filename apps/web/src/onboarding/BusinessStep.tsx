@@ -20,6 +20,7 @@ import { i18n } from '../i18n/index.tsx'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { readStoredJson, writeStoredJson } from '../safeStorage.ts'
 import { TimeZoneSelect } from '../settings/BusinessHours.tsx'
+import { dayRows, weekGroups } from '../settings/businessHoursModel.ts'
 import { kindOptions } from '../settings/businessKind.ts'
 import { CountrySelect } from '../settings/CountrySelect.tsx'
 import { TextArea, TextInput } from '../settings/fields.tsx'
@@ -170,7 +171,11 @@ function FindBusiness({
     const stages: ImportStage[] = input.placeId ? ['listing', 'website', 'writing'] : ['website', 'writing']
     setPhase({ kind: 'loading', what, stages })
     try {
-      const proposal = await callAction<BusinessImportData>('business.import', { assistantId: assistant.id, ...input })
+      const proposal = await callAction<BusinessImportData>('business.import', {
+        assistantId: assistant.id,
+        ...input,
+        language: i18n().locale,
+      })
       const googleLost = proposal.failures.some(isGoogle)
       if (googleLost) setLookupLost(true)
       const review = { kind: 'review' as const, proposal, fromGoogle: !!input.placeId && !googleLost }
@@ -623,7 +628,7 @@ function ReviewProfile({
   const country = businessCountry(pickedCountry, listingCountry, phoneCountry)
   // The workspace's language once this is saved (its country's): the default texts of the draft are in it.
   const language = resolveWorkspaceLanguage({ country })
-  const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(proposal, language))
+  const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(proposal, language, assistant.name))
   // Another country picked (or the workspace's loaded): the default texts follow its language, during render.
   if (draft.language !== language) setDraft(draftInLanguage(draft, language, assistant.name))
   // A workspace on a Linedesk Cloud bill is served only in the countries its owner may sign up in (every country but
@@ -879,8 +884,9 @@ function ReviewProfile({
             <Checkbox checked={draft.useHours} onChange={v => set({ useHours: v })}>
               {t('onboarding.business.hours.use')}
             </Checkbox>
+            {/* From Google's periods, in the language the owner reads: Google's own text comes in the listing's. */}
             <ul>
-              {draft.hoursText.map(h => (
+              {weekGroups(dayRows(draft.hours)).map(h => (
                 <li key={h}>{h}</li>
               ))}
             </ul>
