@@ -235,6 +235,8 @@ const all = [
   numberRequests.numbersWithDocumentsSet,
   numberRequests.numberRequestRequirements,
   numberRequests.numberRequestAreas,
+  numberRequests.numberRequestAddressSuggestions,
+  numberRequests.numberRequestAddressDetails,
   numberRequests.numberRequestGetProfile,
   numberRequests.numberRequestSaveProfile,
   numberRequests.numberRequestCopyProfile,

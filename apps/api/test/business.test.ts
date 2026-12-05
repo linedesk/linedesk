@@ -116,7 +116,7 @@ describe('business.search', () => {
     expect(calls).toHaveLength(1)
   })
 
-  test("the listings come in the owner's UI language, else the workspace's (staging run 2026-12-05: \"Kanada\")", async () => {
+  test('the listings come in the owner\'s UI language, else the workspace\'s (staging run 2026-12-05: "Kanada")', async () => {
     vi.stubEnv('GOOGLE_PLACES_API_KEY', 'places-key-test-0001')
     const calls = stubFetch({ 'https://places.googleapis.com/v1/places:searchText': () => ({ places: [] }) })
     const sent = () => JSON.parse(calls.at(-1)!.init.body as string).languageCode
@@ -411,5 +411,94 @@ describe('business.import', () => {
     expect((await act(ws.owner, 'business.import', { assistantId: ws.assistant.id })).status).toBe(422)
     const other = await createWorkspace('Other Plumbing')
     expect((await act(ws.owner, 'business.import', { assistantId: other.assistant.id, name: 'X' })).status).toBe(409)
+  })
+})
+
+describe('numberRequest.addressSuggestions and addressDetails (the business address of a number request)', () => {
+  const SESSION = 'session-test-0001'
+  test('without a Places key: no suggestions, nothing requested', async () => {
+    const calls = stubFetch({ 'https://places.googleapis.com': () => ({}) })
+    const res = await act(ws.owner, 'numberRequest.addressSuggestions', {
+      query: '1420 SE Haw',
+      country: 'us',
+      session: SESSION,
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual({ lookup: false, results: [] })
+    const details = await act(ws.owner, 'numberRequest.addressDetails', { placeId: LISTING.id, session: SESSION })
+    expect(details.body.data).toEqual({ address: null })
+    expect(calls).toHaveLength(0)
+  })
+
+  test("with a key: suggestions in the number's country, the pick's parts; members may not", async () => {
+    vi.stubEnv('GOOGLE_PLACES_API_KEY', 'places-key-test-0001')
+    const calls = stubFetch({
+      'https://places.googleapis.com/v1/places:autocomplete': () => ({
+        suggestions: [
+          {
+            placePrediction: {
+              placeId: LISTING.id,
+              structuredFormat: {
+                mainText: { text: '1420 SE Hawthorne Blvd' },
+                secondaryText: { text: 'Portland, OR, USA' },
+              },
+            },
+          },
+        ],
+      }),
+      'https://places.googleapis.com/v1/places/': () => ({
+        addressComponents: [
+          { longText: '1420', shortText: '1420', types: ['street_number'] },
+          { longText: 'Southeast Hawthorne Boulevard', shortText: 'SE Hawthorne Blvd', types: ['route'] },
+          { longText: 'Portland', shortText: 'Portland', types: ['locality'] },
+          { longText: 'Oregon', shortText: 'OR', types: ['administrative_area_level_1'] },
+          { longText: 'United States', shortText: 'US', types: ['country'] },
+          { longText: '97214', shortText: '97214', types: ['postal_code'] },
+        ],
+      }),
+    })
+    const res = await act(ws.owner, 'numberRequest.addressSuggestions', {
+      query: '1420 SE Haw',
+      country: 'us',
+      session: SESSION,
+      language: 'en',
+    })
+    expect(res.body.data).toEqual({
+      lookup: true,
+      results: [{ placeId: LISTING.id, main: '1420 SE Hawthorne Blvd', secondary: 'Portland, OR, USA' }],
+    })
+    expect(JSON.parse(calls[0]!.init.body as string).includedRegionCodes).toEqual(['us'])
+    const details = await act(ws.owner, 'numberRequest.addressDetails', { placeId: LISTING.id, session: SESSION })
+    expect(details.body.data).toEqual({
+      address: {
+        street: '1420 Southeast Hawthorne Boulevard',
+        city: 'Portland',
+        postal_code: '97214',
+        region: 'OR',
+        country: 'US',
+      },
+    })
+    expect(calls[1]!.url).toContain(`sessionToken=${SESSION}`)
+
+    const member = await addMember(ws.id, 'member')
+    expect(
+      (await act(member, 'numberRequest.addressSuggestions', { query: '1420 SE', country: 'us', session: SESSION }))
+        .status,
+    ).toBe(403)
+    expect(calls).toHaveLength(2)
+  })
+
+  test('Google failing is no error: the owner types the address', async () => {
+    vi.stubEnv('GOOGLE_PLACES_API_KEY', 'places-key-test-0001')
+    stubFetch({ 'https://places.googleapis.com': () => new Response('{}', { status: 500 }) })
+    const res = await act(ws.owner, 'numberRequest.addressSuggestions', {
+      query: '1420 SE Haw',
+      country: 'us',
+      session: SESSION,
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual({ lookup: false, results: [] })
+    const bad = await act(ws.owner, 'numberRequest.addressSuggestions', { query: 'x', country: 'us', session: 'no' })
+    expect(bad.status).toBe(422)
   })
 })
