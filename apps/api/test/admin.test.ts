@@ -40,7 +40,7 @@ import {
   voice_clones,
 } from '@linedesk/db'
 import { APIError } from 'better-auth/api'
-import { and, eq, getTableName, inArray, sql } from 'drizzle-orm'
+import { and, eq, getTableName, inArray, ne, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { mapOidcProfile } from '../src/account-linking.ts'
 import {
@@ -82,7 +82,7 @@ import {
   instanceAdminHooks,
   refuseUnverifiedAdminAddress,
 } from '../src/instance-admin.ts'
-import { loadInstanceEnv } from '../src/instance-env.ts'
+import { followLivekitSettings, loadInstanceEnv, serverEnv } from '../src/instance-env.ts'
 import { SPENDING_CAP_ALERT, setJobQueue } from '../src/jobs.ts'
 import { issueFirstPasskeyEnrolment, issuePasskeyEnrolment } from '../src/passkey-enrolment.ts'
 import { installLanguageOptions, telephonyProvider } from '../src/provider-settings.ts'
@@ -466,6 +466,7 @@ describe('provider keys', () => {
       realtime: null,
       tts_providers: [],
       recording: null,
+      call_audio: null,
     })
 
     process.env.OPENAI_API_KEY = 'env-openai-key-0123456789'
@@ -484,6 +485,7 @@ describe('provider keys', () => {
       realtime: null,
       tts_providers: [],
       recording: null,
+      call_audio: null,
     })
 
     await act(operator, 'provider.setKeys', { provider: 'openai', values: { api_key: SECRET } })
@@ -493,6 +495,112 @@ describe('provider keys', () => {
     expect((await act(operator, 'provider.clearKeys', { provider: 'openai' })).status).toBe(200)
     expect(await fieldOf('openai', 'api_key')).toMatchObject({ source: 'env' })
     expect((await config()).body.llm.api_key).toBe('env-openai-key-0123456789')
+  })
+
+  test('call audio: the stored LiveKit wins field by field, the API uses it at once, the agent gets only what is stored', async () => {
+    process.env.LIVEKIT_URL = 'ws://livekit:7880'
+    process.env.LIVEKIT_API_KEY = 'env-livekit-key'
+    process.env.LIVEKIT_API_SECRET = 'env-livekit-secret-0123456789-0123456789'
+    process.env.LIVEKIT_PUBLIC_URL = 'wss://desk.example.com'
+    await loadInstanceEnv(db)
+    const config = async () => (await request(agent(), 'GET', AGENT_ROUTE)).body
+    expect(await fieldOf('livekit', 'url')).toMatchObject({ source: 'env', value: 'ws://livekit:7880' })
+    expect((await config()).call_audio).toBeNull()
+
+    const cloud = 'wss://brightwater-x1y2.livekit.cloud'
+    const set = await act(operator, 'provider.setKeys', {
+      provider: 'livekit',
+      values: { url: cloud, api_key: 'APIcloudkey', api_secret: SECRET },
+    })
+    expect(set.status).toBe(200)
+    expect(await fieldOf('livekit', 'api_secret')).toMatchObject({ source: 'app', last4: 'abcd', value: null })
+    // Applied in this process once committed: every LiveKit request reads process.env; browsers go to Cloud directly.
+    await vi.waitFor(() => expect(process.env.LIVEKIT_URL).toBe(cloud))
+    expect(process.env).toMatchObject({
+      LIVEKIT_API_KEY: 'APIcloudkey',
+      LIVEKIT_API_SECRET: SECRET,
+      LIVEKIT_PUBLIC_URL: cloud,
+    })
+    // The admin area still shows the server's own value as the fallback.
+    expect(serverEnv().LIVEKIT_URL).toBe('ws://livekit:7880')
+    expect((await config()).call_audio).toEqual({
+      provider: 'livekit',
+      url: cloud,
+      api_key: 'APIcloudkey',
+      api_secret: SECRET,
+    })
+    expect(JSON.stringify(await providers())).not.toContain(SECRET)
+
+    // Removed: back to the server's own variables, here and for the agent.
+    expect((await act(operator, 'provider.clearKeys', { provider: 'livekit' })).status).toBe(200)
+    await vi.waitFor(() => expect(process.env.LIVEKIT_URL).toBe('ws://livekit:7880'))
+    expect(process.env.LIVEKIT_PUBLIC_URL).toBe('wss://desk.example.com')
+    expect((await config()).call_audio).toBeNull()
+  })
+
+  test('call audio: a URL never goes with the server’s key and secret; the admins hear of a change', async () => {
+    process.env.LIVEKIT_URL = 'ws://livekit:7880'
+    process.env.LIVEKIT_API_KEY = 'env-livekit-key'
+    process.env.LIVEKIT_API_SECRET = 'env-livekit-secret-0123456789-0123456789'
+    await loadInstanceEnv(db)
+    const cloud = 'wss://brightwater-x1y2.livekit.cloud'
+    // One or two of URL, key and secret: refused, whatever else is stored.
+    for (const values of [{ url: cloud }, { url: cloud, api_key: 'APIcloudkey' }, { api_secret: SECRET }]) {
+      const refused = await act(operator, 'provider.setKeys', { provider: 'livekit', values })
+      expect(refused.status, JSON.stringify(Object.keys(values))).toBe(409)
+      expect(JSON.stringify(refused.body)).toContain('URL, API key and API secret together')
+    }
+    // A link-local or metadata address is never stored; a private one (LiveKit on this network) is.
+    const metadata = await act(operator, 'provider.setKeys', {
+      provider: 'livekit',
+      values: { url: 'http://169.254.169.254', api_key: 'APIcloudkey', api_secret: SECRET },
+    })
+    expect(metadata.status).toBe(409)
+    expect(JSON.stringify(metadata.body)).toContain('link-local')
+
+    const mails: { subject: string }[] = []
+    vi.spyOn(emailSender, 'send').mockImplementation(async e => void mails.push(e))
+    const all = { url: cloud, api_key: 'APIcloudkey', api_secret: SECRET }
+    expect((await act(operator, 'provider.setKeys', { provider: 'livekit', values: all })).status).toBe(200)
+    await vi.waitFor(() => expect(mails.some(m => /^LiveKit settings changed/.test(m.subject))).toBe(true))
+    expect(JSON.stringify(mails)).not.toContain(SECRET)
+    // With all three stored, one of them may change alone.
+    const local = 'ws://10.0.0.5:7880'
+    expect((await act(operator, 'provider.setKeys', { provider: 'livekit', values: { url: local } })).status).toBe(200)
+    await vi.waitFor(() => expect(process.env.LIVEKIT_URL).toBe(local))
+
+    // A URL stored without its key and secret (before this rule, or by hand) is not used, here or by the agent.
+    await db
+      .delete(provider_settings)
+      .where(and(eq(provider_settings.provider, 'livekit'), ne(provider_settings.field, 'url')))
+    await vi.waitFor(async () => {
+      await followLivekitSettings(db)
+      expect(process.env.LIVEKIT_URL).toBe('ws://livekit:7880')
+    })
+    expect(process.env.LIVEKIT_API_KEY).toBe('env-livekit-key')
+    expect((await request(agent(), 'GET', AGENT_ROUTE)).body.call_audio).toBeNull()
+    expect((await act(operator, 'provider.clearKeys', { provider: 'livekit' })).status).toBe(200)
+    vi.restoreAllMocks()
+  })
+
+  test('call audio: only a ws(s) or http(s) LiveKit address and a SIP host name are stored', async () => {
+    for (const values of [
+      { url: 'livekit.example.com' },
+      { url: 'wss://x.livekit.cloud/path' },
+      { url: 'wss://user:pass@livekit.example.com' },
+      { url: 'file:///etc/passwd' },
+      { sip_endpoint: 'sip:abc.sip.livekit.cloud' },
+      { sip_endpoint: 'a b' },
+    ])
+      expect((await act(operator, 'provider.setKeys', { provider: 'livekit', values })).status).toBe(422)
+    expect(
+      (
+        await act(operator, 'provider.setKeys', {
+          provider: 'livekit',
+          values: { sip_endpoint: 'x1y2.sip.livekit.cloud' },
+        })
+      ).status,
+    ).toBe(200)
   })
 
   test('AssemblyAI answering with Deepgram set up too: the agent gets Deepgram as its fallback, and every language is offered (LIN-656)', async () => {
@@ -543,6 +651,7 @@ describe('provider keys', () => {
       domains: { provider: null, chosen: false },
       mobile: { provider: null, chosen: false },
       messaging: { provider: null, chosen: false },
+      call_audio: { provider: null, chosen: false },
     })
 
     // Only OpenRouter is set up: it is used although OpenAI, the default, comes first in the registry.
@@ -822,10 +931,7 @@ describe('provider keys', () => {
     expect((await providers()).active.stt).toEqual({ provider: null, chosen: false })
   })
 
-  test('LiveKit is not a provider: no keys in the app, only a status from the environment', async () => {
-    expect(
-      (await act(operator, 'provider.setKeys', { provider: 'livekit', values: { api_secret: SECRET } })).status,
-    ).toBe(422)
+  test('every provider in the admin area, LiveKit (call audio) too; its status from what is in effect', async () => {
     expect((await providers()).providers.map((p: { provider: string }) => p.provider)).toEqual([
       'telnyx',
       'twilio',
@@ -869,6 +975,7 @@ describe('provider keys', () => {
       'shopify',
       'google_mail',
       'turnstile',
+      'livekit',
       'cloudflare_saas',
       'telnyx_sms',
     ])
@@ -1574,6 +1681,7 @@ describe('overview', () => {
       'readSync',
       'sip',
       'sipAllowlist',
+      'sipTrusted',
     ])
     // LiveKit Cloud (no ports, no local disk) and the inbound trunk's address list state, for Call audio (LIN-999).
     expect(typeof before.livekitCloud).toBe('boolean')

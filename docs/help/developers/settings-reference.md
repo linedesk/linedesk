@@ -30,7 +30,7 @@ After you edit `.env`, run `scripts/deploy.sh` in `/opt/linedesk`. It replaces o
 | `POSTGRES_PASSWORD` | Database password. Set before the first start. Changing it later does not change the password of an existing database. |
 | `SECRETS_KEY` | Encrypts the keys saved under Server admin › Providers. Keep it: without the same key they cannot be read. |
 | `AGENT_API_TOKEN` | Token the voice agent uses to call the API, at least 32 characters. Works only inside the install's network. |
-| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Shared by LiveKit, the SIP bridge and the agent. The development values are refused. |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Shared by LiveKit, the SIP bridge and the agent. The development values are refused. With LiveKit Cloud, Server admin › Providers › Call audio can hold them instead (with the URL and SIP endpoint); a value stored there wins. |
 | `INSTANCE_ADMIN_EMAILS` | Optional: server admins by email, comma-separated, instead of the setup code. |
 
 ## Web

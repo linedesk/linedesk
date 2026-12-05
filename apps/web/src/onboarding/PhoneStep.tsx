@@ -6,16 +6,19 @@ import {
   buyOfferIn,
   type CoverageNumberType,
   FOREIGN_NUMBER_DEFAULT_COUNTRY,
+  type NumberChoice,
   localNumberHow,
   numberChoices,
   offerAreaCodes,
   offerHasAreaCode,
   preselectedChoice,
+  surchargeShownCents,
 } from '@linedesk/actions'
 import type { PhoneNumber } from '@linedesk/db/types'
 import { T, useT } from '@linedesk/i18n/react'
 import { useEffect, useMemo, useState } from 'react'
 import type { PhoneSetupStatus } from '../auth.ts'
+import { i18n } from '../i18n/index.tsx'
 import { isNativeApp } from '../native/mobile/platform.ts'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { AreaCodeInput } from '../settings/AreaCodeInput.tsx'
@@ -135,6 +138,24 @@ export function PhoneStep(p: Props) {
       sipNumber={sipNumber}
     />
   )
+}
+
+/**
+ * The price on the card "Give out a new number": the cheapest a month, with its price a minute where it has one (a
+ * toll-free number in Honduras is $25 a month but $0.49 a minute; "From $25" alone read cheaper than it is).
+ */
+export function newFrom(rows: readonly NumberChoice[]): string | null {
+  if (!rows.length) return null
+  const { t } = i18n()
+  const least = Math.min(...rows.map(r => r.monthlyCents))
+  // Of the cheapest a month, the one with the least on top a minute.
+  const cheapest = rows
+    .filter(r => r.monthlyCents === least)
+    .reduce((a, b) => (surchargeShownCents(b) < surchargeShownCents(a) ? b : a))
+  const minute = surchargeShownCents(cheapest)
+  return minute > 0
+    ? t('onboarding.phone.way.new.fromPerMinute', { price: dollars(least), minute: dollars(minute) })
+    : t('onboarding.phone.way.new.from', { price: dollars(least) })
 }
 
 function Unavailable({
@@ -352,9 +373,7 @@ function Choose({
     ? null
     : ownRows.some(r => r.included)
       ? t('onboarding.phone.way.new.included')
-      : ownRows.length
-        ? t('onboarding.phone.way.new.from', { price: dollars(Math.min(...ownRows.map(r => r.monthlyCents))) })
-        : null
+      : newFrom(ownRows)
   const optionText = (o: PhoneOption) => phoneOptionText(o, name, carrier, word, forwarding)
   // The business's number in the descriptions of the three ways, as people write it at home; `none` when not given.
   const shownPhone = localPhone(businessPhone) ?? 'none'
@@ -362,9 +381,11 @@ function Choose({
   if (requesting && home)
     return (
       <div className="ob-body">
+        {/* The request for the number picked: its own heading, and only what is true for it (no note about a number
+            abroad, which is not what is requested here). */}
         <StepHead
-          title={t('onboarding.phone.choose.title', { name })}
-          lede={choiceNote(rows, row, name) ?? undefined}
+          title={t('onboarding.phone.request.title', { name })}
+          lede={choiceNote(row ? [row] : [], row, name) ?? undefined}
         />
         <NumberRequestForm
           country={home}

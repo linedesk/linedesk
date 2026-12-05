@@ -307,7 +307,8 @@ export function TestCallButton({
         disabled={!!session.blockedReason || busy}
         title={session.blockedReason ? undefined : t('settings.testCall.startTip')}
       >
-        {session.phase === 'ended' ? t('settings.testCall.callAgain') : t('settings.testCall.start')}
+        {/* Call again is the panel's own button after a call; this one keeps its name, so there is one of each. */}
+        {t('settings.testCall.start')}
       </Button>
     </span>
   )

@@ -215,6 +215,11 @@ export const providerMeta: Record<ProviderName, Meta> = {
     blurb: msg('admin.provider.blurb.telnyx_sms'),
     keysUrl: 'https://portal.telnyx.com/#/api-keys',
   },
+  livekit: {
+    mark: { icon: 'waveform' },
+    blurb: msg('admin.provider.blurb.livekit'),
+    keysUrl: 'https://cloud.livekit.io',
+  },
 }
 
 /**

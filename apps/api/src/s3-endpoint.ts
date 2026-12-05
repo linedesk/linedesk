@@ -22,19 +22,27 @@ export async function s3EndpointProblem(
   endpoint: string,
   resolve: Resolve = resolveAll,
 ): Promise<EndpointProblem | null> {
+  if (await linkLocalUrl(endpoint, resolve)) return { kind: 'link_local', message: LINK_LOCAL_ENDPOINT }
+  return null
+}
+
+/**
+ * Whether a URL's host is, or resolves to, a link-local or cloud metadata address (also used for the LiveKit URL,
+ * admin-handlers.ts and provider-test.ts). Not a URL, or a name that does not resolve: false (the connection checks again).
+ */
+export async function linkLocalUrl(url: string, resolve: Resolve = resolveAll): Promise<boolean> {
   let host: string
   try {
-    host = new URL(endpoint).hostname.replace(/^\[|\]$/g, '')
+    host = new URL(url).hostname.replace(/^\[|\]$/g, '')
   } catch {
-    return null // s3StoreFromValues says it is not a URL
+    return false
   }
   const addresses = isIP(host)
     ? [host]
     : await new Promise<string[] | null>(done =>
         resolve(host, (err, list: LookupAddress[]) => done(err ? null : list.map(a => a.address))),
       )
-  if (addresses?.some(isLinkLocalAddress)) return { kind: 'link_local', message: LINK_LOCAL_ENDPOINT }
-  return null
+  return !!addresses?.some(isLinkLocalAddress)
 }
 
 const agent = new Agent({ connect: { lookup: checkedLookup(isLinkLocalAddress, LINK_LOCAL_ENDPOINT) as never } })

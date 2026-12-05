@@ -15,7 +15,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { callAction, readAction, useWriteAction } from '../settings/settings-api.ts'
 import { refreshGoLiveChecklist } from '../inbox/GoLiveChecklist.tsx'
 import { codeOf, rejectionText } from '../shell/rejections.ts'
-import { useAssistantName, useRun } from '../store.tsx'
+import { useAssistantName, useOptionalStore, useRun } from '../store.tsx'
 import { LinkButton } from '../ui/AppLink.tsx'
 import { ListLine } from '../ui/FeatureLine.tsx'
 import { HelpTip } from '../ui/HelpTip.tsx'
@@ -29,7 +29,6 @@ import {
   lookupGuide,
   noCheckText,
   simulatedMark,
-  simulatedNothingDialed,
 } from './forwarding-check.ts'
 import { formatNumber, outboundE164 } from './flow.ts'
 import { useClientWord } from './clientWords.tsx'
@@ -165,10 +164,16 @@ export function ForwardingCheck({
   }, [number.id, dialing, canCheck, reread])
 
   // A check that just worked verified the number: the go-live checklist's forwarding row ticks at once.
+  // The number's row too (its `verified_at`): the done step and Settings count forwarding as on without a reload.
+  const store = useOptionalStore()
   const lastStatus = useRef(check?.status)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the check's status changes, not on a new store
   useEffect(() => {
     const status = check?.status
-    if (status === 'works' && lastStatus.current === 'dialing' && !check?.simulated) void refreshGoLiveChecklist()
+    if (status === 'works' && lastStatus.current === 'dialing' && !check?.simulated) {
+      void refreshGoLiveChecklist()
+      void store?.refresh(['phone_numbers'])
+    }
     lastStatus.current = status
   }, [check?.status, check?.simulated])
 
@@ -247,8 +252,11 @@ export function ForwardingCheck({
   const fieldId = `fc-number-${number.id}`
   // The phone step with a number known (step 1, a check, or typed in the Change area): rows instead of the field.
   const asRows = rows && canCheck && !typedPlain && (changing || Boolean(typed))
+  // In the number row's Change area the row above already says "Your number": the field's label is for screen
+  // readers only there, not a second visible "Your number".
   const numberField = canCheck && (
     <FormField
+      className={asRows ? 'fc-number-in-row' : undefined}
       id={fieldId}
       label={t(word('onboarding.forwardingCheck.numberLabel'))}
       help={asRows ? undefined : t(word('onboarding.forwardingCheck.numberTip'))}
@@ -293,9 +301,11 @@ export function ForwardingCheck({
       {line?.simulated && <span className="k-value"> · {simulatedMark()}</span>}
     </>
   )
+  // A simulated "works" proves nothing about the line (the server does not verify the number): said here, so the done
+  // step's "Turn on call forwarding" that stays open is no surprise.
   const simulatedText = check?.simulated
     ? check.status === 'works'
-      ? simulatedNothingDialed()
+      ? t('onboarding.forwardingCheck.simulatedNotCounted')
       : simulatedMark()
     : null
   return (
@@ -395,20 +405,23 @@ export function ForwardingCheck({
             ) : undefined
           }
         >
-          {result.fixes?.includes('new') && canCheck ? (
-            <T
-              k="onboarding.forwardingCheck.rangThroughTryLink"
-              values={{
-                assistant: name,
-                link: chunks => <LinkButton onClick={() => switchTo('new')}>{chunks}</LinkButton>,
-              }}
-            />
-          ) : result.tone === 'success' || !result.next ? (
-            result.title
-          ) : (
-            result.next
-          )}
-          {simulatedText && <span className="k-value"> {simulatedText}</span>}
+          {/* One run of text: the result, then the grey "Simulated, …" that may wrap (k-value does not). */}
+          <span>
+            {result.fixes?.includes('new') && canCheck ? (
+              <T
+                k="onboarding.forwardingCheck.rangThroughTryLink"
+                values={{
+                  assistant: name,
+                  link: chunks => <LinkButton onClick={() => switchTo('new')}>{chunks}</LinkButton>,
+                }}
+              />
+            ) : result.tone === 'success' || !result.next ? (
+              result.title
+            ) : (
+              result.next
+            )}
+            {simulatedText && <span className="k-value fc-simulated"> {simulatedText}</span>}
+          </span>
         </Note>
       )}
     </div>

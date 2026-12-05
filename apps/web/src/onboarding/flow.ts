@@ -1338,9 +1338,8 @@ export type DoneLeft = {
  * The last step, honest: "You're live" only when a number is connected, the voice service answers and, for a number
  * the business forwards to, forwarding is verified. Otherwise what is left, each with the way to it. `voiceMissing`:
  * the server says the voice service is not set up or is failing (presence), only an instance admin can change that.
- * LIN-85 (#488): `forwardingVerified` and the items should come from the go-live checklist's state (inbox/goLive.ts)
- * once it is on main; until then nothing on the client knows forwarding is verified, so a forwarded number is never
- * called live here.
+ * `forwardingVerified`: the go-live checklist's rule for the number (forwarding-check.ts, forwardingUnverified): a real
+ * check verified it or a real caller reached it; a simulated check never counts.
  */
 export function doneState(
   facts: {

@@ -1830,7 +1830,6 @@
   "sip.guide.freepbx.transport": "Open Settings › Asterisk SIP Settings › SIP Settings [chan_pjsip]. Under Transports, set {transport} to Yes. Submit, Apply Config, then restart Asterisk.",
   "sip.guide.freepbx.trunk": "Open Connectivity › Trunks › Add Trunk › Add SIP (chan_pjsip) Trunk. As Trunk Name, enter {username}.",
   "sip.guide.fritzbox.none": "A FRITZ!Box cannot send calls over a SIP trunk. Use call forwarding instead: go back to Phone numbers, add a number with forwarding, and set the forwarding in the FRITZ!Box under Telefonie › Rufbehandlung › Rufumleitung.",
-  "sip.guide.group.other": "Other",
   "sip.guide.group.pbx": "Phone systems",
   "sip.guide.group.provider": "SIP providers",
   "sip.guide.innovaphone.account": "Under Authorization, enter the user name {username} and the password.",

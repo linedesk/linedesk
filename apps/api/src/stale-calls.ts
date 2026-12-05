@@ -22,6 +22,7 @@ import { callsPastTheirLimit, postEndedCalls } from './call-billing.ts'
 import { DEMO_ROOM_MAX_MS, isDemoRoom } from './demo-rooms.ts'
 import { queueIntegrationDeliveries } from './integrations.ts'
 import { queueAppPushes } from './app-pushes.ts'
+import { livekitMovedAtMs } from './instance-env.ts'
 import { deleteLivekitRoom, listLivekitRooms } from './livekit-status.ts'
 import { queueCallEnd } from './webhooks.ts'
 
@@ -107,7 +108,9 @@ async function endRoomQuietly(endRoom: EndRoom, room: string) {
   try {
     if (!(await endRoom(room))) console.warn(`stale call sweep: LiveKit room ${room} could not be deleted`)
   } catch (e) {
-    console.warn(`stale call sweep: LiveKit room ${room} could not be deleted: ${e instanceof Error ? e.message : String(e)}`)
+    console.warn(
+      `stale call sweep: LiveKit room ${room} could not be deleted: ${e instanceof Error ? e.message : String(e)}`,
+    )
   }
 }
 
@@ -170,6 +173,8 @@ export type SweepOptions = {
   endRoom?: EndRoom
   /** Lists the open LiveKit rooms (replaced in tests). */
   listRooms?: ListRooms
+  /** When the API moved to another LiveKit (instance-env.ts), or null; replaced in tests. */
+  livekitMovedAt?: number | null
 }
 
 /** Ends every live call that is over (see `verdict`), and deletes its LiveKit room when it may still be open. Returns the ids it ended. */
@@ -180,21 +185,37 @@ export async function finishStaleCalls(
     staleAfterMin = STALE_AFTER_MIN,
     endRoom = room => deleteLivekitRoom(room),
     listRooms = () => listLivekitRooms(),
+    livekitMovedAt = livekitMovedAtMs(),
   }: SweepOptions = {},
 ): Promise<string[]> {
   const nowMs = now.getTime()
-  const ended = await endStaleCalls(tx, nowMs, staleAfterMin, endRoom, listRooms)
+  const ended = await endStaleCalls(tx, nowMs, staleAfterMin, endRoom, listRooms, livekitMovedAt)
   await postEndedCalls(tx, now.toISOString())
   return ended
 }
 
-async function endStaleCalls(tx: Tx, nowMs: number, staleAfterMin: number, endRoom: EndRoom, listRooms: ListRooms) {
+/**
+ * How long after a move to another LiveKit the calls that started before it are judged by quiet time alone: their
+ * rooms are on the previous LiveKit, so the new one not having them says nothing (the agent finishes them there).
+ */
+export const LIVEKIT_MOVE_GRACE_MS = 2 * 60 * 60_000
+
+async function endStaleCalls(
+  tx: Tx,
+  nowMs: number,
+  staleAfterMin: number,
+  endRoom: EndRoom,
+  listRooms: ListRooms,
+  livekitMovedAt: number | null,
+) {
   const candidates = await liveCallsStartedBefore(tx, new Date(nowMs - ROOM_GONE_QUIET_MS).toISOString())
   if (!candidates.length) return []
-  const rooms = candidates.some(c => c.room && IN_LIVEKIT.includes(c.source)) ? await openRooms(listRooms) : null
+  const openNow = candidates.some(c => c.room && IN_LIVEKIT.includes(c.source)) ? await openRooms(listRooms) : null
+  const moved = livekitMovedAt !== null && nowMs - livekitMovedAt < LIVEKIT_MOVE_GRACE_MS ? livekitMovedAt : null
   const pastLimit = new Set((await callsPastTheirLimit(tx, new Date(nowMs).toISOString())).map(c => c.id))
   const ended: string[] = []
   for (const call of candidates) {
+    const rooms = moved !== null && Date.parse(call.started_at) < moved ? null : openNow
     const over = verdict(call, rooms, nowMs, staleAfterMin, pastLimit)
     if (over === 'live') continue
     // A demo room may still hold a stuck agent, a call past its limit is still running at the carrier: end the room

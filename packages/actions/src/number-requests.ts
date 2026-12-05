@@ -211,6 +211,40 @@ export type RegulatoryDraft = Partial<Omit<RegulatoryProfile, 'address' | 'conta
   contact?: Partial<RegulatoryContact>
 }
 
+/**
+ * The business address of onboarding's first step (one line, as people type it) split into the request form's fields,
+ * so the owner does not type it twice: the first part is the street, the next the city; a postal code in front of the
+ * city ("69115 Heidelberg") or in a later part ("OR 97202") goes into its own field, a state code before it into the
+ * region. Only a suggestion: the owner checks it in the form. Empty for an empty line.
+ */
+export function addressFromLine(line: string | null | undefined): Partial<RegulatoryAddress> {
+  const parts = (line ?? '')
+    .split(/[,\n]/)
+    .map(p => p.trim())
+    .filter(Boolean)
+  if (!parts.length) return {}
+  const [street, cityPart, ...rest] = parts
+  const address: Partial<RegulatoryAddress> = { street }
+  const POSTAL = /^\d{4,6}(?:-\d{4})?$/
+  if (cityPart) {
+    const lead = cityPart.match(/^(\d{4,6})\s+(.+)$/)
+    if (lead) {
+      address.postal_code = lead[1]
+      address.city = lead[2]
+    } else address.city = cityPart
+  }
+  for (const part of rest) {
+    if (address.postal_code) break
+    const words = part.split(/\s+/)
+    const code = words.findIndex(w => POSTAL.test(w))
+    if (code < 0) continue
+    address.postal_code = words[code]
+    const region = words.slice(0, code).join(' ')
+    if (region && /^[A-Z]{2,3}$/.test(region)) address.region = region
+  }
+  return address
+}
+
 /** The saved profile over the suggestion, field by field: what the business typed always wins. */
 export function mergeDraft(suggested: RegulatoryDraft, saved: RegulatoryDraft | null): RegulatoryDraft {
   const defined = <T extends object>(o: T | undefined) =>

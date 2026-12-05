@@ -34,7 +34,7 @@ Open [Server admin › Overview](app:admin/overview). It starts with **Ready for
 | Email | An SMTP service, Resend, Postmark, SendGrid, Brevo, Mailgun, Amazon SES or Gmail | [Email](email.md) |
 | Phone carrier | Telnyx or Twilio | [Phone carrier](phone-carrier.md) |
 | Answering calls | Speech to text, a language model and a voice, or one realtime model | [Speech, AI model and voice](speech-ai-voice.md) |
-| Call audio | LiveKit and its SIP bridge, set in `.env` (the one-command install does it) | [Firewall and alerts](firewall.md) |
+| Call audio | LiveKit and its SIP bridge, set in `.env` (the one-command install does it), or a LiveKit Cloud project under Server admin › Providers › Call audio | [Firewall and alerts](firewall.md) |
 
 Each part links to [Server admin › Providers](app:admin/providers), where every provider has its steps, a rough cost and a connection test. Keys are stored encrypted.
 

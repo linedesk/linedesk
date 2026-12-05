@@ -12,16 +12,28 @@ import { db, pool } from './db.ts'
 import { storePushKeys } from './instance-env.ts'
 import { runAction } from './run-action.ts'
 
-const operator: Actor = { actorId: 'cli', role: 'member', workspaceId: null, permissions: ['instance:admin'], passkeyConfirmed: true }
+const operator: Actor = {
+  actorId: 'cli',
+  role: 'member',
+  workspaceId: null,
+  permissions: ['instance:admin'],
+  passkeyConfirmed: true,
+}
 
 async function main() {
   const stored = new Set(
-    (await db.select().from(provider_settings).where(and(isNull(provider_settings.workspace_id)))).map(
-      row => `${row.provider}.${row.field}`,
-    ),
+    (
+      await db
+        .select()
+        .from(provider_settings)
+        .where(and(isNull(provider_settings.workspace_id)))
+    ).map(row => `${row.provider}.${row.field}`),
   )
   const moved: string[] = []
   for (const provider of providerNames) {
+    // LiveKit stays in the environment: its URL, key and secret are part of how this install runs (compose sets the
+    // URL per service), and a stored copy would outlive a later change of .env (security review of #2220).
+    if (provider === 'livekit') continue
     const values: Record<string, string> = {}
     for (const [field, spec] of Object.entries(providerSpec(provider).fields)) {
       const value = process.env[spec.env]?.trim()

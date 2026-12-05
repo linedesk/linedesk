@@ -79,7 +79,7 @@ test('three or fewer: every provider, recommended first, nothing to fold', () =>
 test('a group has one list per category, Answering four; call audio none', () => {
   expect(listsOfGroup('email').map(l => l.key)).toEqual(['email/email'])
   expect(listsOfGroup('answering').map(l => l.category)).toEqual(['realtime', 'stt', 'llm', 'tts'])
-  expect(listsOfGroup('call-audio')).toEqual([])
+  expect(listsOfGroup('call-audio').map(l => l.providers)).toEqual([['livekit']])
 })
 
 test('"Show all providers" opens the lists that fold something away, and reads "Show fewer" once all are open', () => {

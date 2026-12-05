@@ -39,7 +39,10 @@
       "@esbuild-kit/core-utils>esbuild": "^0.25.12",
       "@livekit/throws-transformer>glob": "^14.0.6",
       "@electron/asar>glob": "^14.0.6",
-      "electron-builder-squirrel-windows": "-"
+      "electron-builder-squirrel-windows": "-",
+      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
+      "tar@<8.0.2": "^8.0.2",
+      "minimatch@>=7.0.0 <11.0.10": "^11.0.10"
     },
     "auditConfig": {
       "ignoreGhsas": [

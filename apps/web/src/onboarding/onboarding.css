@@ -605,7 +605,8 @@
 }
 .ob .ob-sip-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  /* One label column for every row, so the values start at one left edge. */
+  grid-template-columns: 8rem 1fr auto;
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
@@ -618,9 +619,9 @@
 }
 .ob .ob-sip-row dd {
   margin: 0;
-  text-align: right;
   min-width: 0;
-  overflow-wrap: anywhere;
+  /* The SIP address breaks at its <wbr>s (SipUri); a value without them only when it would not fit at all. */
+  overflow-wrap: break-word;
 }
 .ob .ob-sip-row code {
   font-family: var(--font-mono);

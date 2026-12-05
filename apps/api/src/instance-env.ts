@@ -3,12 +3,22 @@
 // stored value wins over the server's own variable, and a change in the admin area restarts the API (a few seconds);
 // every API process also checks every 15 s, so one that did not handle the change follows. Email (SMTP or a mail
 // service) applies without a restart: followEmailSettings copies the stored settings in again whenever they changed,
-// right after the admin's change committed and in that 15 s check, and the sender (email.ts) follows process.env. Everything
-// else in the admin area is read on every use (provider-settings.ts).
-import { type ProviderName, providerNames, providerSpec, providersIn, restartCategories } from '@linedesk/actions'
+// right after the admin's change committed and in that 15 s check, and the sender (email.ts) follows process.env. Call
+// audio (LiveKit) the same way (followLivekitSettings): every LiveKit request reads process.env. Everything else in the
+// admin area is read on every use (provider-settings.ts).
+import {
+  LIVEKIT_CONNECTION_FIELDS,
+  livekitConnectionComplete,
+  type ProviderName,
+  providerNames,
+  providerSpec,
+  providersIn,
+  restartCategories,
+} from '@linedesk/actions'
 import { instance_settings, provider_settings, type Tx } from '@linedesk/db'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import webpush from 'web-push'
+import { isLivekitCloud } from '@linedesk/telephony'
 import { mailServiceFromEnv } from './email-services.ts'
 import { decryptSecret, encryptSecret, hasSecretsKey } from './secrets.ts'
 
@@ -133,11 +143,72 @@ export async function followEmailSettings(db: Db, env: Env = process.env): Promi
   return true
 }
 
-/** Copies the stored sign-in and email settings into process.env. A value that cannot be decrypted is skipped. */
+/** Per environment: the stored call audio settings it holds now (followLivekitSettings). */
+const livekitSignatures = new WeakMap<Env, string>()
+/**
+ * When this process last moved to another LiveKit (the URL changed while it ran), or null. The calls of the previous
+ * LiveKit then run on there until they end: their rooms are not on the new one (stale-calls.ts).
+ */
+let livekitMovedAt: number | null = null
+export const livekitMovedAtMs = () => livekitMovedAt
+let livekitReads = 0
+let livekitApplied = 0
+/** Every variable the stored call audio settings may set: LiveKit's fields, and the address browsers are given. */
+const livekitVariables = [
+  ...Object.values(providerSpec('livekit').fields).map(field => field.env),
+  'LIVEKIT_PUBLIC_URL',
+]
+
+/**
+ * Brings the LiveKit settings in the environment to what is stored (Server admin › Providers › Call audio), field by
+ * field over the server's own variables, when they changed since the last time: every LiveKit request after it (test
+ * calls, the inbound trunk, recordings, transfers) goes to the stored LiveKit, no restart. A stored LiveKit Cloud
+ * address is also the one browsers are given (LIVEKIT_PUBLIC_URL): they connect to it directly. Called at start, in
+ * the 15 s check, and once a change committed (admin-handlers.ts). True when something changed.
+ */
+export async function followLivekitSettings(db: Db, env: Env = process.env): Promise<boolean> {
+  // As followEmailSettings: only the latest read is applied.
+  const read = ++livekitReads
+  const rows = usableLivekitRows(await storedRows(db, ['livekit']))
+  if (read < livekitApplied) return false
+  livekitApplied = read
+  const signature = signatureOf(rows)
+  if ((livekitSignatures.get(env) ?? '') === signature) return false
+  // From here on synchronous: a request meanwhile sees the old settings or the new ones, never a mix.
+  const urlBefore = livekitSignatures.has(env) ? env.LIVEKIT_URL : undefined
+  for (const name of livekitVariables) resetVariable(env, name)
+  copyRows(rows, env)
+  if (urlBefore !== undefined && urlBefore !== env.LIVEKIT_URL) livekitMovedAt = Date.now()
+  const url = rows.some(row => row.field === 'url') ? env.LIVEKIT_URL : undefined
+  if (url && isLivekitCloud(url)) setVariable(env, 'LIVEKIT_PUBLIC_URL', url)
+  livekitSignatures.set(env, signature)
+  return true
+}
+
+/**
+ * The stored LiveKit rows that may be used: the URL, key and secret only all three together (livekitConnectionComplete),
+ * so a stored URL never gets the server's own key and secret. Otherwise those three are left out (logged once per set).
+ */
+let incompleteLogged = ''
+function usableLivekitRows(rows: Row[]): Row[] {
+  const fields = rows.map(row => row.field)
+  if (livekitConnectionComplete(fields)) return rows
+  const key = fields.sort().join(',')
+  if (incompleteLogged !== key) {
+    incompleteLogged = key
+    console.error(
+      'Call audio: the stored LiveKit settings lack the URL, API key or API secret; the server’s own LiveKit settings stay in use. Enter all three in Server admin › Providers › Call audio.',
+    )
+  }
+  return rows.filter(row => !(LIVEKIT_CONNECTION_FIELDS as readonly string[]).includes(row.field))
+}
+
+/** Copies the stored sign-in, email and call audio settings into process.env. A value that cannot be decrypted is skipped. */
 export async function loadInstanceEnv(db: Db, env: Env = process.env): Promise<void> {
   const rows = await storedRows(db, restartProviders)
   copyRows(rows, env)
   await followEmailSettings(db, env)
+  await followLivekitSettings(db, env)
   loadedSignature = signatureOf(rows)
   bootSignature = loadedSignature
   await loadPushKeys(db, env).catch(error =>
@@ -224,6 +295,7 @@ export async function restartState(db: Db): Promise<{ pending: boolean; automati
 async function checkForChange(db: Db) {
   try {
     await followEmailSettings(db)
+    await followLivekitSettings(db)
     const signature = signatureOf(await storedRows(db, restartProviders))
     if (loadedSignature === null || signature === loadedSignature) return
     restartToApply('Sign-in settings changed')

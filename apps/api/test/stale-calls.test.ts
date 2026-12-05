@@ -25,18 +25,16 @@ async function liveCall(
   source: 'phone' | 'test' | 'simulated' = 'phone',
 ) {
   const id = uid('call')
-  await db
-    .insert(calls)
-    .values({
-      id,
-      workspace_id: workspaceId,
-      from_number: randomNumber(),
-      to_number: randomNumber(),
-      started_at: minutesAgo(startedMinAgo),
-      status: 'live',
-      room,
-      source,
-    })
+  await db.insert(calls).values({
+    id,
+    workspace_id: workspaceId,
+    from_number: randomNumber(),
+    to_number: randomNumber(),
+    started_at: minutesAgo(startedMinAgo),
+    status: 'live',
+    room,
+    source,
+  })
   for (const [speaker, atMin] of lines) {
     await db
       .insert(transcript_segments)
@@ -94,15 +92,22 @@ test("an ended call's LiveKit room is deleted, so a line still open is hung up; 
   const stale = await liveCall(ws.id, 30, [['caller', 0]], `call-${uid('room')}`)
   const unreachable = await liveCall(ws.id, 30, [['caller', 0]], `call-${uid('room')}`)
   const talking = await liveCall(ws.id, 30, [['caller', 28]], `call-${uid('room')}`)
-  const [staleRoom, unreachableRoom, talkingRoom] = await Promise.all([stale, unreachable, talking].map(async id => (await getCall(id))!.room!))
+  const [staleRoom, unreachableRoom, talkingRoom] = await Promise.all(
+    [stale, unreachable, talking].map(async id => (await getCall(id))!.room!),
+  )
   const deleted: string[] = []
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
-    const ended = await finishStaleCalls(db, { now, staleAfterMin: 10, listRooms: noLivekit, endRoom: async room => {
-      if (room === unreachableRoom) throw new Error('LiveKit is down')
-      deleted.push(room)
-      return true
-    } })
+    const ended = await finishStaleCalls(db, {
+      now,
+      staleAfterMin: 10,
+      listRooms: noLivekit,
+      endRoom: async room => {
+        if (room === unreachableRoom) throw new Error('LiveKit is down')
+        deleted.push(room)
+        return true
+      },
+    })
     expect(ended).toEqual(expect.arrayContaining([stale, unreachable]))
     expect(deleted).toContain(staleRoom)
     expect(deleted).not.toContain(talkingRoom)
@@ -121,9 +126,28 @@ test('a call put through to a person is not cut off while it may still run (up t
     return true
   }
   // The transcript stops at the transfer: 40 minutes without a line, and still a live conversation.
-  const talking = await liveCall(ws.id, 45, [['caller', 1], ['agent', 5]], uid('room'))
-  const over = await liveCall(ws.id, 130, [['caller', 1], ['agent', 5]], uid('room'))
-  await db.update(calls).set({ transfer_to: '+15035550199', transfer_result: 'connected' }).where(eq(calls.workspace_id, ws.id))
+  const talking = await liveCall(
+    ws.id,
+    45,
+    [
+      ['caller', 1],
+      ['agent', 5],
+    ],
+    uid('room'),
+  )
+  const over = await liveCall(
+    ws.id,
+    130,
+    [
+      ['caller', 1],
+      ['agent', 5],
+    ],
+    uid('room'),
+  )
+  await db
+    .update(calls)
+    .set({ transfer_to: '+15035550199', transfer_result: 'connected' })
+    .where(eq(calls.workspace_id, ws.id))
   const ended = await finishStaleCalls(db, { now, staleAfterMin: 10, listRooms: noLivekit, endRoom })
   expect(ended).toContain(over)
   expect(ended).not.toContain(talking)
@@ -135,9 +159,27 @@ test('a call whose LiveKit room is gone ends after a minute of quiet; one whose 
   const ws = await createWorkspace('Brightwater Plumbing & Heating')
   const room = () => `test-${uid('room')}`
   // A test call from the browser whose agent lost the API: the room is gone, the last line 2 minutes ago.
-  const gone = await liveCall(ws.id, 5, [['agent', 0], ['caller', 3]], room(), 'test')
+  const gone = await liveCall(
+    ws.id,
+    5,
+    [
+      ['agent', 0],
+      ['caller', 3],
+    ],
+    room(),
+    'test',
+  )
   // Room gone too, but the last line only 30 seconds ago: not yet.
-  const justQuiet = await liveCall(ws.id, 5, [['agent', 0], ['caller', 4.5]], room(), 'test')
+  const justQuiet = await liveCall(
+    ws.id,
+    5,
+    [
+      ['agent', 0],
+      ['caller', 4.5],
+    ],
+    room(),
+    'test',
+  )
   // Quiet for 30 minutes, but LiveKit still has the room: never ended, and the room is left alone.
   const open = await liveCall(ws.id, 40, [['caller', 1]], room(), 'phone')
   const openRoom = (await getCall(open))!.room!
@@ -145,7 +187,11 @@ test('a call whose LiveKit room is gone ends after a minute of quiet; one whose 
   const ended = await finishStaleCalls(db, {
     now,
     staleAfterMin: 10,
-    listRooms: async () => new Map([[openRoom, 1], ['call-somebody-else', 2]]),
+    listRooms: async () =>
+      new Map([
+        [openRoom, 1],
+        ['call-somebody-else', 2],
+      ]),
     endRoom: async r => {
       deleted.push(r)
       return true
@@ -159,21 +205,79 @@ test('a call whose LiveKit room is gone ends after a minute of quiet; one whose 
   expect(deleted).toEqual([]) // a room LiveKit no longer has needs no delete; an open one is never deleted
 })
 
+test('after a move to another LiveKit, a call from before is judged by quiet time alone for two hours', async () => {
+  const ws = await createWorkspace('Brightwater Plumbing & Heating')
+  const room = () => `call-${uid('room')}`
+  // Started before the move, its room on the previous LiveKit: the new one does not list it.
+  const before = await liveCall(
+    ws.id,
+    8,
+    [
+      ['agent', 0],
+      ['caller', 5],
+    ],
+    room(),
+    'phone',
+  )
+  // Started after the move, its room gone from the new LiveKit: over as usual.
+  const after = await liveCall(
+    ws.id,
+    4,
+    [
+      ['agent', 0],
+      ['caller', 1],
+    ],
+    room(),
+    'phone',
+  )
+  const movedAt = Date.parse(minutesAgo(6))
+  const sweep = (at: Date) =>
+    finishStaleCalls(db, {
+      now: at,
+      staleAfterMin: 10,
+      listRooms: async () => new Map(),
+      endRoom: noRoom,
+      livekitMovedAt: movedAt,
+    })
+  const ended = await sweep(now)
+  expect(ended).toContain(after)
+  expect(ended).not.toContain(before)
+  expect(await getCall(before)).toMatchObject({ status: 'live' })
+  // Ten minutes of quiet still end it (the time fallback).
+  expect(await sweep(new Date(now.getTime() + 8 * 60_000))).toContain(before)
+})
+
 test('a call whose agent died ends after a minute of quiet: LiveKit keeps its room open with nobody in it, and the room is deleted (LIN-277)', async () => {
   const ws = await createWorkspace('Brightwater Plumbing & Heating')
   const room = () => `call-${uid('room')}`
   // The agent process was killed 3 minutes ago: its room is still listed, with no participant.
-  const deadAgent = await liveCall(ws.id, 5, [['agent', 0], ['caller', 2]], room(), 'phone')
+  const deadAgent = await liveCall(
+    ws.id,
+    5,
+    [
+      ['agent', 0],
+      ['caller', 2],
+    ],
+    room(),
+    'phone',
+  )
   // Empty too, but the last line only 30 seconds ago: not yet.
   const justQuiet = await liveCall(ws.id, 5, [['caller', 4.5]], room(), 'test')
   // Somebody is still in the room (on hold, thinking): live, however quiet.
   const occupied = await liveCall(ws.id, 40, [['caller', 1]], room(), 'phone')
-  const [deadRoom, quietRoom, occupiedRoom] = await Promise.all([deadAgent, justQuiet, occupied].map(async id => (await getCall(id))!.room!))
+  const [deadRoom, quietRoom, occupiedRoom] = await Promise.all(
+    [deadAgent, justQuiet, occupied].map(async id => (await getCall(id))!.room!),
+  )
   const deleted: string[] = []
   const ended = await finishStaleCalls(db, {
     now,
     staleAfterMin: 10,
-    listRooms: async () => new Map([[deadRoom!, 0], [quietRoom!, 0], [occupiedRoom!, 1]]),
+    listRooms: async () =>
+      new Map([
+        [deadRoom!, 0],
+        [quietRoom!, 0],
+        [occupiedRoom!, 1],
+      ]),
     endRoom: async r => {
       deleted.push(r)
       return true
@@ -210,14 +314,22 @@ test('without an answer from LiveKit, a test call ends after 2 quiet minutes and
 test('a simulated call has no LiveKit room: only its quiet time counts', async () => {
   const ws = await createWorkspace('Brightwater Plumbing & Heating')
   const simulated = await liveCall(ws.id, 5, [['caller', 3]], uid('call'), 'simulated')
-  const ended = await finishStaleCalls(db, { now, staleAfterMin: 10, listRooms: async () => new Map(), endRoom: noRoom })
+  const ended = await finishStaleCalls(db, {
+    now,
+    staleAfterMin: 10,
+    listRooms: async () => new Map(),
+    endRoom: noRoom,
+  })
   expect(ended).not.toContain(simulated)
 })
 
 test('a call that ran a while without any caller line says its transcript was lost, not that the caller was silent', async () => {
   const ws = await createWorkspace('Brightwater Plumbing & Heating')
   // The caller's lines never reached the API; the assistant's last line came 2 minutes in.
-  const lost = await liveCall(ws.id, 30, [['agent', 0], ['agent', 2]])
+  const lost = await liveCall(ws.id, 30, [
+    ['agent', 0],
+    ['agent', 2],
+  ])
   await finishStaleCalls(db, { now, staleAfterMin: 10, listRooms: noLivekit, endRoom: noRoom })
   expect(await getCall(lost)).toMatchObject({
     status: 'completed',
@@ -231,11 +343,22 @@ test('a call that ran a while without any caller line says its transcript was lo
 })
 
 test('listLivekitRooms: the open rooms with their participant count, or null when LiveKit is not set up or does not answer', async () => {
-  const env = { LIVEKIT_URL: 'wss://livekit.example.test', LIVEKIT_API_KEY: 'APImadeup', LIVEKIT_API_SECRET: 'made-up-secret-0123456789' }
-  const answer = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
+  const env = {
+    LIVEKIT_URL: 'wss://livekit.example.test',
+    LIVEKIT_API_KEY: 'APImadeup',
+    LIVEKIT_API_SECRET: 'made-up-secret-0123456789',
+  }
+  const answer = (status: number, body: unknown) =>
+    (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
   const rooms = [{ name: 'call-a', num_participants: 2 }, { name: 'test-b', num_participants: 0 }, { name: 'call-c' }]
   // A room without a count counts as occupied: the sweep never ends a call on a guess.
-  expect(await listLivekitRooms(env, answer(200, { rooms }))).toEqual(new Map([['call-a', 2], ['test-b', 0], ['call-c', 1]]))
+  expect(await listLivekitRooms(env, answer(200, { rooms }))).toEqual(
+    new Map([
+      ['call-a', 2],
+      ['test-b', 0],
+      ['call-c', 1],
+    ]),
+  )
   expect(await listLivekitRooms(env, answer(200, {}))).toEqual(new Map())
   expect(await listLivekitRooms(env, answer(401, {}))).toBeNull()
   expect(await listLivekitRooms({}, answer(200, { rooms: [] }))).toBeNull()
@@ -264,7 +387,10 @@ test('a public demo call older than its limit and a margin is ended with its roo
       [(await getCall(over))!.room!, 2],
       [(await getCall(young))!.room!, 2],
     ])
-  const ids = await finishStaleCalls(db, { now, listRooms: busy, endRoom: async room => {
+  const ids = await finishStaleCalls(db, {
+    now,
+    listRooms: busy,
+    endRoom: async room => {
       ended.push(room)
       return true
     },
