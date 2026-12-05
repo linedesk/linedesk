@@ -8,7 +8,7 @@ import { auth } from './auth.ts'
 import { setReportedMember } from './errorReporting.ts'
 import { forgetOtherMembersQueries } from './cachedQuery.ts'
 import { endBrowserPush, stopPushOnSignOut } from './push.ts'
-import { forgetMe, type Session } from './session.ts'
+import { forgetMe, rememberSignInEmail, type Session } from './session.ts'
 import { stopAllStores } from './storeCache.ts'
 
 const DB_PREFIX = 'linedesk-'
@@ -103,8 +103,16 @@ export async function signOutAndForget() {
   forgetEnrolmentCode()
 }
 
-/** Ends this session and shows the sign-in screen; signing in comes back to the same page. */
+/**
+ * Ends this session and shows the sign-in screen with the account's email filled in; signing in comes back to the same
+ * page.
+ */
 export async function signInAgain() {
+  const email = await auth
+    .getSession()
+    .then(r => r.data?.user.email ?? null)
+    .catch(() => null)
+  rememberSignInEmail(email)
   await signOutAndForget()
   window.location.reload()
 }

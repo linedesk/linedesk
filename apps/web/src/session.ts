@@ -147,6 +147,32 @@ export function forgetMe() {
   forgetQueries()
 }
 
+/** The account's email while this tab signs in again (signInAgain): the sign-in page fills it in. */
+const SIGN_IN_AGAIN_EMAIL_KEY = 'linedesk.signInAgainEmail'
+
+/** Before signing out to sign in again (a recent sign-in is needed): the sign-in page fills in this email. */
+export function rememberSignInEmail(email: string | null | undefined) {
+  try {
+    if (email) sessionStorage.setItem(SIGN_IN_AGAIN_EMAIL_KEY, email)
+  } catch {}
+}
+
+/** The email rememberSignInEmail kept for the sign-in page; '' without one. */
+export function signInEmail(): string {
+  try {
+    return sessionStorage.getItem(SIGN_IN_AGAIN_EMAIL_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** Once the sign-in page has it: a later sign-in page in this tab (after signing out) starts empty. */
+export function forgetSignInEmail() {
+  try {
+    sessionStorage.removeItem(SIGN_IN_AGAIN_EMAIL_KEY)
+  } catch {}
+}
+
 const LEFT_KEY = 'linedesk.leftWorkspace'
 /** Set with LEFT_KEY when the person's account went with leaving (their last workspace, "Also delete my account"). */
 const LEFT_DELETED_KEY = 'linedesk.leftAccountDeleted'

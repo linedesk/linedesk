@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from './session.ts'
 
 vi.mock('./auth.ts', () => ({ signedInAccount: vi.fn(async () => null) }))
-const { expectSessionChange, forgetMe, leftAndDeleted, loadSession, markLeft, rememberedSession, renameInSession, sameSession, signedOutOfWorkspace } = await import('./session.ts')
+const { expectSessionChange, forgetMe, forgetSignInEmail, rememberSignInEmail, signInEmail, leftAndDeleted, loadSession, markLeft, rememberedSession, renameInSession, sameSession, signedOutOfWorkspace } = await import('./session.ts')
 const { peekQuery } = await import('./cachedQuery.ts')
 const { signedInAccount } = await import('./auth.ts')
 const { i18n } = await import('./i18n/index.tsx')
@@ -223,5 +223,17 @@ describe("on a white-label partner's own address (S5)", () => {
     const session = await loadSession()
     expect(session).toMatchObject({ state: 'ready', me: { partners: [], partnersElsewhere: [partner] } })
     expect(peekQuery('partners.mine')).toEqual([partner])
+  })
+})
+
+describe('signing in again (LIN-1020)', () => {
+  it('keeps the account email for the sign-in page until it has it', () => {
+    expect(signInEmail()).toBe('')
+    rememberSignInEmail(null)
+    expect(signInEmail()).toBe('')
+    rememberSignInEmail('mike@brightwater.example')
+    expect(signInEmail()).toBe('mike@brightwater.example')
+    forgetSignInEmail()
+    expect(signInEmail()).toBe('')
   })
 })
