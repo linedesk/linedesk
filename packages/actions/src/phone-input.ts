@@ -152,6 +152,33 @@ export function phonePlaceholder(country: string): string {
   return getExampleNumber(country, examples)?.formatNational() ?? ''
 }
 
+/** The fictional North American lines (555-0100 to 555-0199) an example uses, in order. */
+const FICTIONAL_LINES = ['5550123', '5550142', '5550188']
+
+/**
+ * An example number for a business in `country`, in its national format, never one of `avoid` (the business's own
+ * numbers, any format): in North America one of `areaCode` (the business's own, from its address) on a fictional line
+ * ("(503) 555-0123" for Portland); elsewhere, or without an area code, the country's example (phonePlaceholder). ''
+ * when there is none.
+ */
+export function exampleNumberNear(
+  country: string,
+  areaCode: string | null | undefined,
+  avoid: readonly (string | null | undefined)[] = [],
+): string {
+  if (!isPhoneCountry(country)) return ''
+  const digitsOf = (n: string | null | undefined) => (n ?? '').replace(/\D/g, '')
+  const taken = new Set(avoid.map(digitsOf).filter(Boolean))
+  // Written with or without the country code.
+  const free = (national: string) => !taken.has(national) && !taken.has(callingCodeOf(country) + national)
+  if (callingCodeOf(country) === '1' && areaCode && /^[2-9]\d{2}$/.test(areaCode)) {
+    const line = FICTIONAL_LINES.find(l => free(`${areaCode}${l}`))
+    if (line) return new AsYouType(country).input(`${areaCode}${line}`)
+  }
+  const example = getExampleNumber(country, examples)
+  return example && free(example.nationalNumber) ? example.formatNational() : ''
+}
+
 /**
  * Why a value of the phone field is not a phone number, in words for the person typing it; null when it is one or
  * nothing is typed. Says which country it was checked for ("This number doesn't look complete for Germany.").

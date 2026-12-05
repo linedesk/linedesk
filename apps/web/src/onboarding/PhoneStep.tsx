@@ -4,6 +4,7 @@
 import {
   areaCodeNear,
   buyableAreaCode,
+  exampleNumberNear,
   buyOfferIn,
   type CoverageNumberType,
   FOREIGN_NUMBER_DEFAULT_COUNTRY,
@@ -119,7 +120,14 @@ export function PhoneStep(p: Props) {
     return <Connected number={number} oldForwarding={p.oldForwarding} onBack={p.onBack} onNext={p.onNext} />
   if (!p.status.available)
     return <Unavailable detail={p.status.detail} admin={p.admin} onBack={p.onBack} onNext={p.onNext} />
-  return <Choose {...p} firstAreaCode={areaCodeOf(null, businessPhone, mobile)} sipNumber={sipNumber} />
+  return (
+    <Choose
+      {...p}
+      firstAreaCode={areaCodeOf(null, businessPhone, mobile)}
+      ownNumbers={[businessPhone, mobile]}
+      sipNumber={sipNumber}
+    />
+  )
 }
 
 /**
@@ -187,10 +195,11 @@ function Choose({
   onBack,
   onNext,
   firstAreaCode,
+  ownNumbers,
   sipNumber,
   includedNumberMaxCents = null,
   partnerManaged = false,
-}: Props & { firstAreaCode: string; sipNumber?: PhoneNumber }) {
+}: Props & { firstAreaCode: string; ownNumbers: readonly (string | null)[]; sipNumber?: PhoneNumber }) {
   const t = useT()
   const word = useClientWord()
   const later = useLater()
@@ -286,6 +295,14 @@ function Choose({
   // No number gave a code of the country: the business address of step 1 suggests one (its city's, else its state's).
   const businessAddress = useAssistant()?.business_profile.address ?? null
   const [picked, setAreaCode] = useState(() => firstAreaCode || areaCodeNear(businessAddress, country))
+  // The example on the Keep card: in the business's own area code (its step-1 address, else its number's), on a
+  // fictional line, never one of its own numbers (LIN-1020: not New Jersey's 201 for a Portland business).
+  const exampleCountry = home ?? phoneCountry
+  const wayExample = exampleNumberNear(
+    exampleCountry,
+    areaCodeNear(businessAddress, exampleCountry) || areaCodeOf(exampleCountry, ...ownNumbers),
+    ownNumbers,
+  )
   // Only a code of the workspace's country (its list): a prefilled one of another country is dropped.
   const areaCode = areaCodeIn(picked, country, offers) ? picked : (offer?.areaCodes?.[0] ?? '')
   // Whether the owner picked the code (else it is the prefilled one, which a nearby code with stock may replace).
@@ -396,7 +413,7 @@ function Choose({
               setProblem(null)
             }}
             assistantName={name}
-            country={home ?? phoneCountry}
+            example={wayExample}
             newFoot={newFoot}
             newOffered={newOffered}
           />
