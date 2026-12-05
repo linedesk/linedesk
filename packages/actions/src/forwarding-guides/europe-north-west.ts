@@ -337,7 +337,8 @@ export const europeNorthWestGuides: readonly ForwardingGuide[] = [
       },
     },
     check: '1&1 Control-Center › Vertrag › Weiterleitung (a tick marks numbers that forward)',
-    missingNote: 'The Control-Center forwards every call. For missed calls only, set it on the 1&1 router (a Fritz!Box): use the Fritz!Box guide.',
+    missingNote:
+      'The Control-Center forwards every call. For missed calls only, set it on the 1&1 router (a Fritz!Box): use the Fritz!Box guide.',
     pitfalls: ['Calls to the forwarding number can cost extra, depending on your plan and the number.'],
     sources: [
       {

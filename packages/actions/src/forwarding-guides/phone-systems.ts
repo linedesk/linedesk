@@ -121,7 +121,8 @@ export const phoneSystemGuides: readonly ForwardingGuide[] = [
       },
     },
     check: 'voice.google.com › Settings › Calls › Call forwarding',
-    missingNote: 'Google Voice rings linked numbers together; it can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
+    missingNote:
+      'Google Voice rings linked numbers together; it can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
     pitfalls: ['Google doesn’t support forwarding to automated systems; turn off call screening, or use a new number.'],
     sources: [
       {
@@ -975,7 +976,8 @@ export const phoneSystemGuides: readonly ForwardingGuide[] = [
       },
     },
     check: 'Aircall Dashboard › Users › the user › Call Preferences',
-    missingNote: 'Aircall rings the app and the forwarding number together; there is no setting for missed calls only. Forward every call, or route a number’s missed calls with your call flow.',
+    missingNote:
+      'Aircall rings the app and the forwarding number together; there is no setting for missed calls only. Forward every call, or route a number’s missed calls with your call flow.',
     pitfalls: [
       'Forwarded calls ask “press 1” within 10 seconds, which your assistant can’t answer: ask Aircall Support to turn the press-1 prompt off.',
       'Turning forwarding off and on again brings the press-1 prompt back.',

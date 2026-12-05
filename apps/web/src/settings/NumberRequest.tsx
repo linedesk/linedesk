@@ -23,6 +23,7 @@ import {
   type RequirementField,
   regulatoryDocumentTypes,
   requirementInput,
+  documentRule,
   requirementLabel,
   requirementValueProblem,
 } from '@linedesk/actions'
@@ -33,7 +34,6 @@ import { refreshQuery, useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
 import { Checkbox, Select } from '../ui/controls.tsx'
 import { Card, DateInput, FormField, Input, Textarea } from '../ui/form.tsx'
-import { FoldOut } from '../ui/FoldOut.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { PhoneInput } from '../ui/PhoneInput.tsx'
 import { callAction, readAction } from './settings-api.ts'
@@ -444,6 +444,7 @@ export function NumberRequestForm({
                   <DocumentField
                     key={field.id}
                     field={field}
+                    country={country}
                     file={loaded.profile.documents.find(d => d.requirementId === field.id)?.filename ?? null}
                     invalid={isMissing(field.id)}
                     onFile={file => void upload(field, file)}
@@ -578,17 +579,24 @@ function TextField({
 }
 
 /**
- * The carrier's own explanation of a requirement (English, often long) and its examples (for a document, the kinds it
- * takes: "certificate of incorporation, business license, …"): folded, one click away.
+ * What counts for a document, in our own short words (documentRule, LIN-1017): "Utility bill (power, water, phone) ·
+ * Bank statement · Lease or tax bill, issued in the last 3 months, with the business name and address". The carrier's
+ * own explanation is never shown: long, English, and often about another country. Null when the requirement's name
+ * says nothing we know; its label then stands alone.
  */
-function CarrierNote({ text, example }: { text?: string; example?: string }) {
+function useDocumentHint(field: RequirementField, country: string): string | null {
   const t = useT()
-  return (
-    <FoldOut className="nr-note" summary={t('settings.phone.request.whatCounts')}>
-      {text && <p className="help">{text}</p>}
-      {example && <p className="help">{example}</p>}
-    </FoldOut>
-  )
+  const rule = documentRule(field.name, country)
+  if (!rule) return null
+  const kinds = rule.kinds.map(kind => t('settings.phone.request.doc.kind', { kind })).join(' · ')
+  const shows = t('settings.phone.request.doc.shows', { shows: rule.shows })
+  return rule.months
+    ? t('settings.phone.request.doc.ruleRecent', {
+        kinds,
+        shows,
+        recent: t('settings.phone.request.doc.recent', { months: rule.months }),
+      })
+    : t('settings.phone.request.doc.rule', { kinds, shows })
 }
 
 /**
@@ -737,11 +745,14 @@ function AddressStreetInput({
 
 function DocumentField({
   field,
+  country,
   file,
   invalid,
   onFile,
 }: {
   field: RequirementField
+  /** The number's country: the document kinds that count there. */
+  country: string
   file: string | null
   invalid: boolean
   onFile: (file: File) => void
@@ -749,9 +760,9 @@ function DocumentField({
   const t = useT()
   const id = `nr-doc-${field.id}`
   const { label, hint } = requirementLabel(field.name)
+  const counts = useDocumentHint(field, country)
   return (
-    <FormField id={id} label={label} description={hint ?? undefined} className="nr-field">
-      {(field.description || field.example) && <CarrierNote text={field.description} example={field.example} />}
+    <FormField id={id} label={label} description={counts ?? hint ?? undefined} className="nr-field">
       <div className={invalid ? 'nr-doc is-invalid' : 'nr-doc'}>
         <span className={file ? 'nr-doc-name' : 'nr-doc-name help'}>{file ?? t('settings.phone.request.noFile')}</span>
         <label className="k-btn k-btn-secondary k-btn-sm" htmlFor={id}>

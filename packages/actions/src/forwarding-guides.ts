@@ -445,7 +445,8 @@ export const forwardingGuides: readonly ForwardingGuide[] = [
       },
     },
     check: 'Google Fi app › Phone settings › Call forwarding',
-    missingNote: 'Google Fi can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
+    missingNote:
+      'Google Fi can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
     pitfalls: ['Codes and the phone’s own forwarding settings don’t work on Fi; only the Fi app does.'],
     sources: [{ url: 'https://support.google.com/fi/answer/6201380?hl=en', label: 'Google Fi: call forwarding' }],
   },

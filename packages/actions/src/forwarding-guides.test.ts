@@ -842,7 +842,11 @@ describe('what the guide offers for the mode chosen (LIN-1015)', () => {
       mode: 'forward_conditional',
       missing: ['busy'],
     })
-    expect(forwardingPath(noBusy, 'forward_all')).toMatchObject({ kind: 'switch', mode: 'forward_conditional', ask: true })
+    expect(forwardingPath(noBusy, 'forward_all')).toMatchObject({
+      kind: 'switch',
+      mode: 'forward_conditional',
+      ask: true,
+    })
     expect(forwardingPath({ ...base, modes: {} }, 'forward_all')).toMatchObject({ kind: 'ask', ask: true })
     // A phone system is not asked like a carrier.
     const system = forwardingGuides.find(g => g.kind === 'phone_system')!

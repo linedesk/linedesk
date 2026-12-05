@@ -234,7 +234,8 @@ export const europeSouthNordicsGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    missingNote: 'Bouygues sets up forwarding of every call through its 610 voice menu, not a code: call 610, choose “Renvoyez tous mes appels vers le numéro de mon choix”, then enter your assistant’s number and #. #21# turns it off.',
+    missingNote:
+      'Bouygues sets up forwarding of every call through its 610 voice menu, not a code: call 610, choose “Renvoyez tous mes appels vers le numéro de mon choix”, then enter your assistant’s number and #. #21# turns it off.',
     pitfalls: [
       'After each code you should hear a message confirming the forwarding and the number.',
       '#002# turns off all forwarding at once.',
@@ -338,7 +339,8 @@ export const europeSouthNordicsGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    missingNote: 'Orange documents only forwarding every call from the desk phone. For missed calls only, use the Orange Pro app or the 3000 voice service (2 › 1).',
+    missingNote:
+      'Orange documents only forwarding every call from the desk phone. For missed calls only, use the Orange Pro app or the 3000 voice service (2 › 1).',
     pitfalls: [
       'Forwarding must first be added to your line in the Espace client Pro.',
       'Forwarded calls count against your plan like calls you make.',

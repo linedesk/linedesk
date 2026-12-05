@@ -98,7 +98,9 @@ describe('addressFromLine', () => {
   })
   test('a part of its own between the city and the country is the region, by its short name (LIN-1017)', () => {
     expect(
-      addressFromLine('Avenida República de Chile 1520, Tegucigalpa 11101, Departamento de Francisco Morazán, Honduras'),
+      addressFromLine(
+        'Avenida República de Chile 1520, Tegucigalpa 11101, Departamento de Francisco Morazán, Honduras',
+      ),
     ).toEqual({
       street: 'Avenida República de Chile 1520',
       city: 'Tegucigalpa',

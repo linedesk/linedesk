@@ -513,7 +513,12 @@ describe('filled from what the workspace already knows', () => {
       .where(eq(assistants.workspace_id, ws.id))
     await db
       .insert(billing_accounts)
-      .values({ id: `ba_${ws.id}`, kind: 'cloud', owner_user_id: ws.owner.userId, stripe_customer_id: 'cus_test_step1' })
+      .values({
+        id: `ba_${ws.id}`,
+        kind: 'cloud',
+        owner_user_id: ws.owner.userId,
+        stripe_customer_id: 'cus_test_step1',
+      })
     await db
       .update(organization)
       .set({ billingAccountId: `ba_${ws.id}` })

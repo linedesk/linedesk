@@ -338,7 +338,8 @@ export const apacMeaGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    missingNote: 'Optus documents only forwarding every call from the home phone. For missed calls only, ask Optus or forward every call.',
+    missingNote:
+      'Optus documents only forwarding every call from the home phone. For missed calls only, ask Optus or forward every call.',
     pitfalls: [
       'Lift the handset, wait for the dial tone, dial the code. Two short beeps mean it worked.',
       'Only eligible Optus home phone services can forward.',

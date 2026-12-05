@@ -591,7 +591,8 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    missingNote: 'TELUS sets busy and no-answer forwarding to a fixed number itself; new accounts can’t change it. Forward every call, or ask TELUS.',
+    missingNote:
+      'TELUS sets busy and no-answer forwarding to a fixed number itself; new accounts can’t change it. Forward every call, or ask TELUS.',
     pitfalls: [
       'Dial *72, wait for 3 beeps and a dial tone, then the number. Someone must answer at the assistant’s number: it does.',
       'Long distance charges apply if the assistant’s number is long distance.',
@@ -677,7 +678,8 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    missingNote: 'Rogers documents forwarding every call; missed-call forwarding (“Enhanced Call Forward”) is ordered from Rogers.',
+    missingNote:
+      'Rogers documents forwarding every call; missed-call forwarding (“Enhanced Call Forward”) is ordered from Rogers.',
     pitfalls: [
       'Stay on the line at least 5 seconds after the assistant answers, or forwarding won’t turn on.',
       'Dial *72 again to check: a busy tone means forwarding is on.',
@@ -747,7 +749,8 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    missingNote: 'Telcel only documents forwarding every call. For missed calls only, use the phone’s call forwarding settings (When unanswered / busy / unreachable).',
+    missingNote:
+      'Telcel only documents forwarding every call. For missed calls only, use the phone’s call forwarding settings (When unanswered / busy / unreachable).',
     pitfalls: [
       'Dial from the Telcel phone itself, with the 10-digit number.',
       'Forwarded calls are charged like a call from your line to that number.',
@@ -885,7 +888,8 @@ export const americasGuides: readonly ForwardingGuide[] = [
         when: 'Every call',
       },
     ],
-    missingNote: 'Claro only documents forwarding every call (Siga-me) on mobile. For missed calls only, use the phone’s call forwarding settings.',
+    missingNote:
+      'Claro only documents forwarding every call (Siga-me) on mobile. For missed calls only, use the phone’s call forwarding settings.',
     pitfalls: [
       'Claro writes the number with 0 and the area code (DDD) when it’s in another area; for your own area the number alone also works.',
       'A text message confirms it.',
