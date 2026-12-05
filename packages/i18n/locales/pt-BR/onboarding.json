@@ -325,7 +325,6 @@
   "flow.done.live": "Você está no ar",
   "flow.done.liveLede": "{assistant} atende o {number}. As chamadas chegam na sua caixa de entrada.",
   "flow.done.onceBoth": "{assistant} atende o {number} assim que o encaminhamento estiver ativado e o serviço de voz funcionar.",
-  "flow.done.onceForwarding": "{assistant} atende o {number} assim que o encaminhamento estiver ativado.",
   "flow.done.onceVoice": "{assistant} atende o {number} assim que o serviço de voz funcionar.",
   "flow.done.open": "Abrir",
   "flow.done.showHow": "Mostrar como",

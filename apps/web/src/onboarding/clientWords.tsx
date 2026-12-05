@@ -43,6 +43,8 @@ export const CLIENT_WORDS: ReadonlyMap<MessageKey, MessageKey> = new Map([
   [msg('onboarding.forwardingCheck.enterNumber'), msg('onboarding.forwardingCheck.enterNumberClient')],
   [msg('onboarding.flow.done.answersOnceConnected'), msg('onboarding.flow.done.answersOnceConnectedClient')],
   [msg('onboarding.flow.done.connectNumber'), msg('onboarding.flow.done.connectNumberClient')],
+  [msg('onboarding.flow.done.answersNowAll'), msg('onboarding.flow.done.answersNowAllClient')],
+  [msg('onboarding.flow.done.answersNowMissed'), msg('onboarding.flow.done.answersNowMissedClient')],
   [msg('onboarding.phone.connected.titleAll'), msg('onboarding.phone.connected.titleAllClient')],
   [msg('onboarding.phone.connected.titleMissed'), msg('onboarding.phone.connected.titleMissedClient')],
   [msg('onboarding.phone.connected.titleReady'), msg('onboarding.phone.connected.titleReadyClient')],

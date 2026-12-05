@@ -325,7 +325,6 @@
   "flow.done.live": "Du bist live",
   "flow.done.liveLede": "{assistant} nimmt Anrufe auf {number} an. Sie landen in deinem Posteingang.",
   "flow.done.onceBoth": "{assistant} nimmt Anrufe auf {number} an, sobald die Rufumleitung an ist und der Sprachdienst funktioniert.",
-  "flow.done.onceForwarding": "{assistant} nimmt Anrufe auf {number} an, sobald die Rufumleitung an ist.",
   "flow.done.onceVoice": "{assistant} nimmt Anrufe auf {number} an, sobald der Sprachdienst funktioniert.",
   "flow.done.open": "Öffnen",
   "flow.done.showHow": "Zeig mir, wie",

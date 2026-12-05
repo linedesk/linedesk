@@ -5,7 +5,7 @@ import {
   calendarReady,
   canSkipGoLiveStep,
   firstCallHint,
-  forwardedCallArrived,
+  forwardingCheckedHere,
   forwardingFacts,
   type GoLiveFacts,
   goLiveItems,
@@ -138,29 +138,25 @@ describe('go-live checklist', () => {
     expect(goLiveView(items, [], NOW).open.map(i => i.id)).toContain('push')
   })
 
-  test('a real call to the forwarded setup number since it was set up proves forwarding works (the server rule)', () => {
+  test('only a real check of the forwarded setup number ticks forwarding, never a call to it (us-57)', () => {
     const numbers = [
-      { id: 'n1', e164: '+15035550142', mode: 'forward_conditional' as const, created_at: '2026-11-10T09:00:00.000Z' },
-      { id: 'n2', e164: '+15035550199', mode: 'new' as const, created_at: '2026-11-11T09:00:00.000Z' },
+      {
+        id: 'n1',
+        mode: 'forward_conditional' as const,
+        verified_at: null as string | null,
+        created_at: '2026-11-10T09:00:00.000Z',
+      },
+      {
+        id: 'n2',
+        mode: 'new' as const,
+        verified_at: '2026-11-11T09:00:00.000Z',
+        created_at: '2026-11-11T09:00:00.000Z',
+      },
     ]
-    const call = {
-      source: 'phone' as const,
-      direction: 'in' as const,
-      from_own_number: false,
-      outcome: 'message' as const,
-      to_number: '+15035550142',
-      started_at: '2026-11-12T15:00:00.000Z',
-    }
-    expect(forwardedCallArrived([call], numbers)).toBe(true)
-    expect(forwardedCallArrived([{ ...call, from_own_number: true }], numbers)).toBe(false)
-    expect(forwardedCallArrived([{ ...call, source: 'test' }], numbers)).toBe(false)
-    expect(forwardedCallArrived([{ ...call, to_number: '+15035550199' }], numbers)).toBe(false)
-    // Outgoing, spam, or before the number was set up: not a forwarded caller.
-    expect(forwardedCallArrived([{ ...call, direction: 'out' }], numbers)).toBe(false)
-    expect(forwardedCallArrived([{ ...call, outcome: 'spam' }], numbers)).toBe(false)
-    expect(forwardedCallArrived([{ ...call, started_at: '2026-11-09T15:00:00.000Z' }], numbers)).toBe(false)
-    // No number forwards: nothing to prove.
-    expect(forwardedCallArrived([call], [{ ...numbers[0]!, mode: 'new' }])).toBe(false)
+    expect(forwardingCheckedHere(numbers)).toBe(false)
+    expect(forwardingCheckedHere([{ ...numbers[0]!, verified_at: '2026-11-12T15:00:00.000Z' }, numbers[1]!])).toBe(true)
+    // No number forwards: nothing to prove (the row is not shown).
+    expect(forwardingCheckedHere([numbers[1]!])).toBe(false)
   })
 
   test('a calendar counts once it works and the assistant uses one of its calendars', () => {

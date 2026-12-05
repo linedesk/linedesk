@@ -1,6 +1,6 @@
 import type { Call, Contact, TranscriptSegment } from '@linedesk/db/types'
 import { memo, type MouseEvent, type Ref } from 'react'
-import { callBackNumber, callerName, callTitle, statusLabel, tabOf, type InboxTab } from '../inbox-model.ts'
+import { callBackNumber, callerName, callTitle, type InboxTab, isTestCall, statusLabel, tabOf } from '../inbox-model.ts'
 import { useAssistantName, useContact } from '../store.tsx'
 import { clock, formatDate, listDuration, listTime, parseTs } from '../time.ts'
 
@@ -374,7 +374,8 @@ export const Row = memo(function Row({
             {t('inbox.row.spamLikely')}
           </span>
         )}
-        <MissingInfoFlags call={call} row />
+        {/* A test call is no message to act on: what it lacks is no task (us-44). */}
+        {!isTestCall(call) && <MissingInfoFlags call={call} row />}
       </span>
       <Summary call={call} search={search} segments={segments} />
       <span className="r-status">

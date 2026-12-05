@@ -325,7 +325,6 @@
   "flow.done.live": "Ya estás en vivo",
   "flow.done.liveLede": "{assistant} contesta el {number}. Las llamadas llegan a tu bandeja de entrada.",
   "flow.done.onceBoth": "{assistant} contesta el {number} en cuanto el desvío esté activado y el servicio de voz funcione.",
-  "flow.done.onceForwarding": "{assistant} contesta el {number} en cuanto el desvío esté activado.",
   "flow.done.onceVoice": "{assistant} contesta el {number} en cuanto el servicio de voz funcione.",
   "flow.done.open": "Abrir",
   "flow.done.showHow": "Mostrar cómo",

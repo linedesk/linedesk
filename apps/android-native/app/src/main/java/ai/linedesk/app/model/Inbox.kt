@@ -31,6 +31,8 @@ object Inbox {
         call.inboxState == "done" -> InboxView.Done
         hasReminder(call, now) -> InboxView.Reminders
         call.outcome == "spam" -> InboxView.Spam
+        // A test call from the app never needs a person (us-44, apps/web/src/inbox-model.ts tabOf).
+        call.source == "test" -> InboxView.Ai
         call.isLive || call.isUrgent || call.outcome in needsPerson -> InboxView.You
         else -> InboxView.Ai
     }

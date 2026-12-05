@@ -14,18 +14,20 @@ import { usePresence } from '../shell/presence.ts'
 import { rejectionReason } from '../shell/rejections.ts'
 import { queueTour } from '../shell/tour.ts'
 import { useAssistantName, useRejection, useRows, useRun } from '../store.tsx'
+import { TelLink } from '../ui/AppLink.tsx'
 import { Button, Icon, Note } from '../ui/kit.tsx'
 import { ActivatedStep, ActivateStep } from './ActivateStep.tsx'
 import { AssistantStep } from './AssistantStep.tsx'
 import { BusinessStep } from './BusinessStep.tsx'
 import { ForClient, useClientWord } from './clientWords.tsx'
 import { forwardingUnverified } from './forwarding-check.ts'
-import { Foot, Frame, StepHead } from './Frame.tsx'
+import { CopyButton, Foot, Frame, StepHead } from './Frame.tsx'
 import {
   billedIncludedNumberMaxCents,
   type DoneLeft,
   doneState,
   draftOpenedFrom,
+  formatNumber,
   mobileErrorText,
   NO_PICKUP_MEMORY,
   nextStep,
@@ -428,6 +430,28 @@ function StarLine() {
   )
 }
 
+/**
+ * The next thing to do on the last step once the assistant answers its number: call it from a phone and hear it
+ * (us-42). One quiet line: the number dials on a phone (tel:), and Copy for a computer.
+ */
+function CallNow({ number, assistant }: { number: string; assistant: string }) {
+  return (
+    <p className="ob-call-now">
+      <span>
+        <T
+          k="onboarding.flow.done.callNow"
+          values={{
+            assistant,
+            number: formatNumber(number),
+            tel: chunks => <TelLink number={number}>{chunks}</TelLink>,
+          }}
+        />
+      </span>
+      <CopyButton text={number} />
+    </p>
+  )
+}
+
 /** "You're live" only when calls are really answered; otherwise what is left, with the way to it. */
 function Done({
   onBack,
@@ -466,9 +490,9 @@ function Done({
       number,
       // Not set up, or set up but failing (a used-up quota, LIN-111): either way calls are not answered.
       voiceMissing: presence.kind === 'notAnswering' && presence.reason !== 'number',
-      // A real check verified the number (`verified_at`), or a real caller reached it: the go-live checklist's rule.
-      // A simulated check sets neither (the phone step says so).
-      forwardingVerified: !!number && !forwardingUnverified(number, calls),
+      // A real check verified the number (`verified_at`): the go-live checklist's rule. A simulated check never sets it
+      // (the phone step says so), and a call to the number proves nothing: it may have been dialled straight.
+      forwardingVerified: !!number && !forwardingUnverified(number),
       admin,
       assistant: name,
     },
@@ -502,6 +526,7 @@ function Done({
     <>
       <div className="ob-body">
         <StepHead title={state.title} lede={state.lede} />
+        {state.callNow && <CallNow number={state.callNow} assistant={name} />}
         {state.left.length > 0 && (
           <ul className="ob-left">
             {state.left.map(l => (

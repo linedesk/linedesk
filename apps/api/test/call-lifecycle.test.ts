@@ -182,6 +182,18 @@ test('call.finish stores what the after-call check found missing; a retried fini
   expect((await act(agent(ws.id), 'call.finish', { ...finish, missing: ['phone'] })).status).toBe(422)
 })
 
+test('a test call from the app is never missing a callback number: the browser has no caller ID (us-44)', async () => {
+  const callId = (await act(agent(ws.id), 'call.startTest', { room: 'missing-number-test' })).body.data.callId as string
+  const finish = { callId, outcome: 'callback', urgency: 'urgent', title: 'Leak', summary: 'A leak under the sink.' }
+  const res = await act(agent(ws.id), 'call.finish', { ...finish, missing: ['callback_number'] })
+  // What the summary filed stays (the call view shows it); only the number it cannot have is not flagged.
+  expect(res.body.rows.calls).toMatchObject([
+    { source: 'test', outcome: 'callback', urgency: 'urgent', missing_info: [] },
+  ])
+  await act(agent(ws.id), 'call.finish', { ...finish, missing: ['reason', 'callback_number'] })
+  expect((await getCall(callId))?.missing_info).toEqual(['reason'])
+})
+
 test('transcript and finish are rejected for a call that does not exist', async () => {
   const segment = { callId: 'call_missing', speaker: 'caller', text: 'hi', atMs: 0 }
   expect(await act(agent(ws.id), 'call.appendTranscript', segment)).toMatchObject({

@@ -76,6 +76,8 @@ class ModelTest {
         assertEquals(InboxView.You, Inbox.view(call("urgency" to "urgent", "outcome" to "booked"), now))
         assertEquals(InboxView.You, Inbox.view(call("status" to "live"), now))
         assertEquals(InboxView.Spam, Inbox.view(call("outcome" to "spam"), now))
+        // A test call from the app never needs a person (us-44).
+        assertEquals(InboxView.Ai, Inbox.view(call("source" to "test", "urgency" to "urgent", "outcome" to "callback"), now))
         assertEquals(InboxView.Done, Inbox.view(call("inbox_state" to "done"), now))
         assertEquals(InboxView.Reminders, Inbox.view(call("reminder_at" to Timestamp.iso(now.plusSeconds(3600))), now))
         assertEquals(InboxView.Ai, Inbox.view(call("reminder_at" to Timestamp.iso(now.minusSeconds(3600)), "outcome" to "booked"), now))

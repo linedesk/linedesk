@@ -1553,7 +1553,6 @@
   "phone.card.actions": "{number}の操作",
   "phone.card.answeredBy.dialog": "{number}に応答するアシスタント",
   "phone.card.answeredBy.title": "応答するアシスタント",
-  "phone.card.forwarding.called": "動作中 · {date}に着信あり",
   "phone.card.forwarding.checked": "動作中 · {date}に確認済み",
   "phone.card.forwarding.codesTip": "ビジネスの電話でダイヤルするコードと、確認の手順",
   "phone.card.forwarding.failed": "前回のテストは失敗しました",

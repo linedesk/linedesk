@@ -533,11 +533,23 @@ test('done says live only when calls are really answered', () => {
     live: false,
     left: [{ label: 'Connect your number', to: { step: 'phone' }, action: 'Connect' }],
   })
-  const forwarded = { e164: '+15035550142', mode: 'forward_conditional' as const }
+  const forwarded = { e164: '+15035550142', mode: 'forward_conditional' as const, carrier_account: 'install' as const }
   const almost = doneState({ ...base, number: forwarded })
   expect(almost.live).toBe(false)
-  expect(almost.lede).toBe('Maya answers +1 503 555 0142 once forwarding is on.')
+  // Maya already answers her own number (us-42): the lede says so, and the next thing is to call it now.
+  expect(almost.lede).toBe(
+    'Maya already answers +1 503 555 0142. Calls you miss on your own number go there once forwarding is on.',
+  )
+  expect(almost.callNow).toBe('+15035550142')
+  expect(doneState({ ...base, number: { ...forwarded, mode: 'forward_all' } }).lede).toBe(
+    'Maya already answers +1 503 555 0142. Calls to your own number go there once forwarding is on.',
+  )
   expect(almost.left).toEqual([{ label: 'Turn on call forwarding', to: { step: 'phone' }, action: 'Show how' }])
+  // Not while the voice service is missing (nobody answers yet), nor for a number of the business's own phone system.
+  expect(doneState({ ...base, number: forwarded, voiceMissing: true }).callNow).toBeNull()
+  expect(doneState({ ...base, number: { ...forwarded, carrier_account: 'sip' } }).callNow).toBeNull()
+  expect(doneState({ ...base, number: { ...forwarded, mode: 'new' } }).callNow).toBe('+15035550142')
+  expect(doneState({ ...base, number: null }).callNow).toBeNull()
   expect(doneState({ ...base, number: forwarded, forwardingVerified: true }).title).toBe("You're live")
   expect(doneState({ ...base, number: { ...forwarded, mode: 'new' } }).live).toBe(true)
   const noVoice = doneState({ ...base, number: { ...forwarded, mode: 'new' }, voiceMissing: true })

@@ -45,8 +45,8 @@ export const isLive = (milestones: { has(event: string): boolean }, hadRealCall:
 
 /**
  * What is left before real callers reach the assistant, in order. `number`: none connected. `forwarding`: the setup
- * number forwards and forwarding is not verified yet (the check passed, or a real caller reached a forwarding
- * number). `first_call`: everything is in place, a real call has not come in yet.
+ * number forwards and forwarding is not verified yet (a real check passed; a call to the number proves nothing, it may
+ * have been dialled straight). `first_call`: everything is in place, a real call has not come in yet.
  */
 export type SetupStep = 'number' | 'forwarding' | 'first_call'
 

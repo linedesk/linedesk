@@ -325,7 +325,6 @@
   "flow.done.live": "Vous êtes en service",
   "flow.done.liveLede": "{assistant} répond au {number}. Les appels arrivent dans votre boîte de réception.",
   "flow.done.onceBoth": "{assistant} répond au {number} dès que le renvoi est activé et que le service vocal fonctionne.",
-  "flow.done.onceForwarding": "{assistant} répond au {number} dès que le renvoi est activé.",
   "flow.done.onceVoice": "{assistant} répond au {number} dès que le service vocal fonctionne.",
   "flow.done.open": "Ouvrir",
   "flow.done.showHow": "Montrer comment",

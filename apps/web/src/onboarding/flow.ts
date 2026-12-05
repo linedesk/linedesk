@@ -1339,18 +1339,22 @@ export type DoneLeft = {
  * the business forwards to, forwarding is verified. Otherwise what is left, each with the way to it. `voiceMissing`:
  * the server says the voice service is not set up or is failing (presence), only an instance admin can change that.
  * `forwardingVerified`: the go-live checklist's rule for the number (forwarding-check.ts, forwardingUnverified): a real
- * check verified it or a real caller reached it; a simulated check never counts.
+ * check verified it; a simulated check or a call to the number never counts.
+ * `callNow`: the number to call now to hear the assistant, once it answers calls (the voice service works) and callers
+ * can dial the number straight away (not one of the business's own phone system: that one decides which calls it sends).
+ * While forwarding is still off it already answers there: the lede says so, and that the business's own number reaches
+ * it once forwarding is on.
  */
 export function doneState(
   facts: {
-    number: Pick<PhoneNumber, 'e164' | 'mode'> | null
+    number: Pick<PhoneNumber, 'e164' | 'mode' | 'carrier_account'> | null
     voiceMissing: boolean
     forwardingVerified: boolean
     admin: boolean
     assistant: string
   },
   word: Words = same,
-): { live: boolean; title: string; lede: string; left: DoneLeft[] } {
+): { live: boolean; title: string; lede: string; left: DoneLeft[]; callNow: string | null } {
   const { number, voiceMissing, forwardingVerified, admin, assistant } = facts
   const { t } = i18n()
   const voice: DoneLeft = admin
@@ -1375,8 +1379,10 @@ export function doneState(
         },
         ...(voiceMissing ? [voice] : []),
       ],
+      callNow: null,
     }
   const shown = formatNumber(number.e164)
+  const callNow = !voiceMissing && number.carrier_account !== 'sip' ? number.e164 : null
   const forwarding = (number.mode === 'forward_conditional' || number.mode === 'forward_all') && !forwardingVerified
   const left: DoneLeft[] = [
     ...(forwarding
@@ -1397,12 +1403,21 @@ export function doneState(
       title: t('onboarding.flow.done.live'),
       lede: t('onboarding.flow.done.liveLede', values),
       left,
+      callNow,
     }
+  // Forwarding still off, the voice service working: the assistant already answers its own number.
   const lede =
     forwarding && voiceMissing
       ? t('onboarding.flow.done.onceBoth', values)
       : forwarding
-        ? t('onboarding.flow.done.onceForwarding', values)
+        ? t(
+            word(
+              number.mode === 'forward_all'
+                ? msg('onboarding.flow.done.answersNowAll')
+                : msg('onboarding.flow.done.answersNowMissed'),
+            ),
+            values,
+          )
         : t('onboarding.flow.done.onceVoice', values)
-  return { live: false, title: t('onboarding.flow.done.almost'), lede, left }
+  return { live: false, title: t('onboarding.flow.done.almost'), lede, left, callNow }
 }

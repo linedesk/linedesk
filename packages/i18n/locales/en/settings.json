@@ -1602,7 +1602,6 @@
   "phone.card.actions": "Actions for {number}",
   "phone.card.answeredBy.dialog": "Who answers {number}",
   "phone.card.answeredBy.title": "Answered by",
-  "phone.card.forwarding.called": "Works · a call came in {date}",
   "phone.card.forwarding.checked": "Works · checked {date}",
   "phone.card.forwarding.codesTip": "The code to dial on your business phone, and the check step by step",
   "phone.card.forwarding.failed": "Last test didn't work",

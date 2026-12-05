@@ -19,16 +19,6 @@ const number = {
   created_at: '2026-11-20T10:00:00.000Z',
 }
 
-const call = (over: Partial<{ to_number: string; started_at: string; from_own_number: boolean }> = {}) => ({
-  source: 'phone' as const,
-  direction: 'in' as const,
-  from_own_number: false,
-  outcome: 'message' as const,
-  to_number: '+15035550142',
-  started_at: '2026-11-22T09:00:00.000Z',
-  ...over,
-})
-
 const check = (over: Partial<ForwardingCheckView> = {}): ForwardingCheckView => ({
   id: 'fwc_1',
   phoneNumberId: 'pn_1',
@@ -100,84 +90,63 @@ describe('the overview line: the number customers dial', () => {
 
 describe('whether forwarding was seen to work', () => {
   test('a number that does not forward has no forwarding row', () => {
-    expect(forwardingState({ ...number, mode: 'new' }, [], null)).toEqual({ kind: 'none' })
-    expect(forwardingState({ ...number, carrier_account: 'sip' }, [], null)).toEqual({ kind: 'none' })
+    expect(forwardingState({ ...number, mode: 'new' }, null)).toEqual({ kind: 'none' })
+    expect(forwardingState({ ...number, carrier_account: 'sip' }, null)).toEqual({ kind: 'none' })
   })
 
-  test('unchecked until a check or a real call proves it', () => {
-    expect(forwardingState(number, [], null)).toEqual({ kind: 'unchecked' })
-    // The business's own phones, other numbers and calls from before the number don't count.
-    expect(
-      forwardingState(
-        number,
-        [
-          call({ from_own_number: true }),
-          call({ to_number: '+15035550199' }),
-          call({ started_at: '2026-11-19T09:00:00.000Z' }),
-        ],
-        null,
-      ),
-    ).toEqual({ kind: 'unchecked' })
+  test('unchecked until a real check proves it', () => {
+    expect(forwardingState(number, null)).toEqual({ kind: 'unchecked' })
   })
 
-  test('works since the check, or since the first real call', () => {
-    expect(forwardingState({ ...number, verified_at: '2026-11-24T10:00:00.000Z' }, [], null)).toEqual({
+  test('works since the check', () => {
+    expect(forwardingState({ ...number, verified_at: '2026-11-24T10:00:00.000Z' }, null)).toEqual({
       kind: 'works',
-      by: 'check',
       at: '2026-11-24T10:00:00.000Z',
     })
-    expect(forwardingState(number, [call(), call({ started_at: '2026-11-21T09:00:00.000Z' })], null)).toEqual({
-      kind: 'works',
-      by: 'call',
-      at: '2026-11-21T09:00:00.000Z',
-    })
     // A check that just worked shows before the synced number has its verified_at.
-    expect(forwardingState(number, [], check())).toMatchObject({ kind: 'works', by: 'check' })
+    expect(forwardingState(number, check())).toMatchObject({ kind: 'works' })
   })
 
   test('testing while the check calls; a simulated check proves nothing', () => {
-    expect(forwardingState(number, [], check({ status: 'dialing', finishedAt: null }))).toEqual({ kind: 'testing' })
-    expect(forwardingState(number, [], check({ simulated: true }))).toEqual({ kind: 'unchecked' })
+    expect(forwardingState(number, check({ status: 'dialing', finishedAt: null }))).toEqual({ kind: 'testing' })
+    expect(forwardingState(number, check({ simulated: true }))).toEqual({ kind: 'unchecked' })
   })
 
   test('a failed check newer than the proof says so; an older one does not', () => {
     const failed = check({ status: 'rang_through', startedAt: '2026-11-25T10:00:00.000Z' })
-    expect(forwardingState({ ...number, verified_at: '2026-11-24T10:00:00.000Z' }, [], failed)).toEqual({
+    expect(forwardingState({ ...number, verified_at: '2026-11-24T10:00:00.000Z' }, failed)).toEqual({
       kind: 'failed',
       check: failed,
     })
-    expect(forwardingState({ ...number, verified_at: '2026-11-26T10:00:00.000Z' }, [], failed)).toMatchObject({
+    expect(forwardingState({ ...number, verified_at: '2026-11-26T10:00:00.000Z' }, failed)).toMatchObject({
       kind: 'works',
     })
+    // The check failed and a call came in later (us-57): still failed, the call may have been dialled straight.
+    expect(forwardingState(number, failed)).toEqual({ kind: 'failed', check: failed })
   })
 
-  test('"Works · checked Nov 24" and "Works · a call came in Nov 21"', () => {
-    expect(worksText({ kind: 'works', by: 'check', at: '2026-11-24T10:00:00.000Z' })).toBe('Works · checked Nov 24')
-    expect(worksText({ kind: 'works', by: 'call', at: '2026-11-21T10:00:00.000Z' })).toBe(
-      'Works · a call came in Nov 21',
-    )
+  test('"Works · checked Nov 24"', () => {
+    expect(worksText({ kind: 'works', at: '2026-11-24T10:00:00.000Z' })).toBe('Works · checked Nov 24')
   })
 })
 
 describe("the overview's state per assistant", () => {
   test('no number yet', () => {
-    expect(assistantCallState([], [], 'answering')).toEqual({ kind: 'noNumber' })
+    expect(assistantCallState([], 'answering')).toEqual({ kind: 'noNumber' })
   })
 
   test('"Forwarding not checked" wins while a forwarding number has no proof, naming that number', () => {
     const checked = { ...number, id: 'pn_ok', verified_at: '2026-11-24T10:00:00.000Z' }
     const open = { ...number, id: 'pn_open', e164: '+15035550160' }
-    expect(assistantCallState([checked, open], [], 'answering')).toEqual({ kind: 'unchecked', numberId: 'pn_open' })
-    expect(assistantCallState([open], [], 'failing')).toEqual({ kind: 'unchecked', numberId: 'pn_open' })
+    expect(assistantCallState([checked, open], 'answering')).toEqual({ kind: 'unchecked', numberId: 'pn_open' })
+    expect(assistantCallState([open], 'failing')).toEqual({ kind: 'unchecked', numberId: 'pn_open' })
   })
 
   test('else whether calls are answered', () => {
     const own = [{ ...number, mode: 'new' as const }]
-    expect(assistantCallState(own, [], 'answering')).toEqual({ kind: 'answering' })
-    expect(assistantCallState(own, [], 'notAnswering')).toEqual({ kind: 'cannotAnswer', failing: false })
-    expect(assistantCallState(own, [], 'failing')).toEqual({ kind: 'cannotAnswer', failing: true })
-    expect(assistantCallState(own, [], 'unknown')).toEqual({ kind: 'unknown' })
-    // A real call proved the forwarding: the answering state again.
-    expect(assistantCallState([number], [call()], 'answering')).toEqual({ kind: 'answering' })
+    expect(assistantCallState(own, 'answering')).toEqual({ kind: 'answering' })
+    expect(assistantCallState(own, 'notAnswering')).toEqual({ kind: 'cannotAnswer', failing: false })
+    expect(assistantCallState(own, 'failing')).toEqual({ kind: 'cannotAnswer', failing: true })
+    expect(assistantCallState(own, 'unknown')).toEqual({ kind: 'unknown' })
   })
 })

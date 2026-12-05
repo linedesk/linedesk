@@ -135,7 +135,6 @@ export function PhoneNumbers({ canEdit, status: serverStatus, isInstanceAdmin, i
   const { status, ownCarrier } = usePhoneStatus(canEdit, serverStatus)
   const numbers = useRows('phone_numbers').sort((a, b) => a.created_at.localeCompare(b.created_at))
   const numbersLoad = useLoadState('phone_numbers')
-  const calls = useRows('calls')
   const assistants = useAssistants()
   const presence = usePresence()
   const answering = presence.kind === 'answering'
@@ -149,7 +148,7 @@ export function PhoneNumbers({ canEdit, status: serverStatus, isInstanceAdmin, i
       {/* Why calls are not answered: above the cards, not a box inside one (settings audit, 2026-11-26). */}
       {numbersLoad === 'ready' && (
         <NotAnsweringNote
-          number={numbers.find(n => !answering && !forwardingUnverified(n, calls))}
+          number={numbers.find(n => !answering && !forwardingUnverified(n))}
           assistants={assistants}
           canFix={isInstanceAdmin}
         />
@@ -257,7 +256,6 @@ export function NumberList({
 }) {
   const t = useT()
   const numbersLoad = useLoadState('phone_numbers')
-  const calls = useRows('calls')
   // The number whose page is open has its own address (`#<page>/phone?number=<id>`, LIN-957); whether it opens on
   // releasing it (from the ⋯ menu) is the click's, not the address's.
   const [managingId, showManaging, hideManaging] = useDialogValue('number')
@@ -307,7 +305,6 @@ export function NumberList({
                 number={n}
                 assistant={answeredBy(n, assistants)}
                 assistants={assistants}
-                calls={calls}
                 canEdit={canEdit}
                 answeredBy={showAnsweredBy}
                 menu={menu(n)}

@@ -9,7 +9,6 @@ import { useT } from '@linedesk/i18n/react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { auth } from '../auth.ts'
 import { notAnsweringWhy } from '../inbox/goLive.ts'
-import type { ForwardedCall } from '../onboarding/forwarding-check.ts'
 import { usePresence } from '../shell/presence.ts'
 import { pages } from '../shell/pages.tsx'
 import { useAssistants, useRows, useRun } from '../store.tsx'
@@ -76,7 +75,6 @@ const numbersOf = (assistant: Assistant, isDefault: boolean, numbers: PhoneNumbe
 function AssistantRows({ assistants, isInstanceAdmin }: { assistants: Assistant[]; isInstanceAdmin: boolean }) {
   const t = useT()
   const numbers = useRows('phone_numbers').sort((a, b) => a.created_at.localeCompare(b.created_at))
-  const calls = useRows('calls')
   if (!assistants.length)
     return (
       <Row
@@ -94,7 +92,6 @@ function AssistantRows({ assistants, isInstanceAdmin }: { assistants: Assistant[
         id={a.id}
         name={name}
         numbers={numbersOf(a, i === 0, numbers)}
-        calls={calls}
         isInstanceAdmin={isInstanceAdmin}
         tip={i === 0 ? `${name} (${ASSISTANT_KEYS.join(' ')})` : undefined}
       />
@@ -111,14 +108,12 @@ function AssistantRow({
   id,
   name,
   numbers,
-  calls,
   isInstanceAdmin,
   tip,
 }: {
   id: string
   name: string
   numbers: PhoneNumber[]
-  calls: readonly ForwardedCall[]
   isInstanceAdmin: boolean
   tip?: string
 }) {
@@ -133,7 +128,7 @@ function AssistantRow({
           ? 'failing'
           : 'notAnswering'
         : 'unknown'
-  const state = assistantCallState(numbers, calls, answering)
+  const state = assistantCallState(numbers, answering)
   return (
     <Row
       href={`#assistant/${id}/general`}

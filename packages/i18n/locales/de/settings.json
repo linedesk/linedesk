@@ -1553,7 +1553,6 @@
   "phone.card.actions": "Aktionen für {number}",
   "phone.card.answeredBy.dialog": "Wer nimmt Anrufe auf {number} an",
   "phone.card.answeredBy.title": "Angenommen von",
-  "phone.card.forwarding.called": "Funktioniert · Anruf eingegangen am {date}",
   "phone.card.forwarding.checked": "Funktioniert · geprüft am {date}",
   "phone.card.forwarding.codesTip": "Der Code, den du auf deinem Geschäftstelefon wählst, und die Prüfung Schritt für Schritt",
   "phone.card.forwarding.failed": "Letzter Test hat nicht funktioniert",

@@ -1,12 +1,11 @@
 // Settings › Phone numbers and the Settings overview, built around how calls reach the assistant (LIN-852, mockups C and
 // B): one plain sentence per number and mode ("Calls you miss on +1 503 555 0100 go to Maya."), the number customers
 // dial, whether its forwarding was seen to work, and the overview's state per assistant. Pure, so it is tested alone.
-import { type ForwardingCheckView, isRealCall } from '@linedesk/actions'
+import type { ForwardingCheckView } from '@linedesk/actions'
 import type { PhoneNumber } from '@linedesk/db/types'
 import { brandName } from '../brand.ts'
 import { i18n } from '../i18n/index.tsx'
 import { goLiveDate } from '../inbox/goLive.ts'
-import type { ForwardedCall } from '../onboarding/forwarding-check.ts'
 import { formatNumber } from '../onboarding/flow.ts'
 
 type NumberRow = Pick<PhoneNumber, 'e164' | 'mode' | 'carrier_account' | 'forwarded_from'>
@@ -96,59 +95,36 @@ export function dialLine(number: NumberRow): string {
   }
 }
 
-/** When the first real caller reached this number since it was set up (the server's rule, realCallReached). */
-export function firstRealCallAt(
-  number: Pick<PhoneNumber, 'e164' | 'created_at'>,
-  calls: readonly ForwardedCall[],
-): string | null {
-  const since = Date.parse(number.created_at)
-  let first: string | null = null
-  for (const c of calls) {
-    if (!isRealCall(c) || c.to_number !== number.e164 || Date.parse(c.started_at) < since) continue
-    if (!first || c.started_at < first) first = c.started_at
-  }
-  return first
-}
-
 /**
  * Whether a number's forwarding was seen to work. `none`: the number doesn't forward. `testing`: a check is calling the
- * business number now. `works`: a check verified it (`check`) or a real caller got through (`call`), since `at`.
- * `failed`: the last check, newer than any proof, didn't reach the assistant. `unchecked`: nothing proved it yet (a
- * simulated check never does).
+ * business number now. `works`: a real check verified it, at `at`. `failed`: the last check, newer than the proof,
+ * didn't reach the assistant. `unchecked`: nothing proved it yet. A simulated check never proves it, and neither does
+ * a call to the number: nothing in a call tells a forwarded one from one dialled straight to the Linedesk number
+ * (forwarding-check.ts, forwardingUnverified).
  */
 export type ForwardingState =
   | { kind: 'none' }
   | { kind: 'testing' }
-  | { kind: 'works'; by: 'check' | 'call'; at: string }
+  | { kind: 'works'; at: string }
   | { kind: 'failed'; check: ForwardingCheckView }
   | { kind: 'unchecked' }
 
 export function forwardingState(
-  number: Pick<PhoneNumber, 'e164' | 'mode' | 'carrier_account' | 'verified_at' | 'created_at'>,
-  calls: readonly ForwardedCall[],
+  number: Pick<PhoneNumber, 'mode' | 'carrier_account' | 'verified_at'>,
   check: ForwardingCheckView | null,
 ): ForwardingState {
   if (!forwards(number)) return { kind: 'none' }
   if (check?.status === 'dialing') return { kind: 'testing' }
   const checked =
     check?.status === 'works' && !check.simulated ? (check.finishedAt ?? check.startedAt) : number.verified_at
-  const called = firstRealCallAt(number, calls)
-  const proof = checked
-    ? { kind: 'works' as const, by: 'check' as const, at: checked }
-    : called
-      ? { kind: 'works' as const, by: 'call' as const, at: called }
-      : null
-  const failed = check && check.status !== 'works' && !(proof && proof.at > check.startedAt)
+  const failed = check && check.status !== 'works' && !(checked && checked > check.startedAt)
   if (failed) return { kind: 'failed', check }
-  return proof ?? { kind: 'unchecked' }
+  return checked ? { kind: 'works', at: checked } : { kind: 'unchecked' }
 }
 
-/** "Works · checked Nov 24", "Works · a call came in Nov 24". */
+/** "Works · checked Nov 24". */
 export function worksText(state: Extract<ForwardingState, { kind: 'works' }>): string {
-  const date = goLiveDate(new Date(state.at))
-  return state.by === 'check'
-    ? i18n().t('settings.phone.card.forwarding.checked', { date })
-    : i18n().t('settings.phone.card.forwarding.called', { date })
+  return i18n().t('settings.phone.card.forwarding.checked', { date: goLiveDate(new Date(state.at)) })
 }
 
 /**
@@ -163,12 +139,11 @@ export type AssistantCallState =
   | { kind: 'unknown' }
 
 export function assistantCallState(
-  numbers: readonly Pick<PhoneNumber, 'id' | 'e164' | 'mode' | 'carrier_account' | 'verified_at' | 'created_at'>[],
-  calls: readonly ForwardedCall[],
+  numbers: readonly Pick<PhoneNumber, 'id' | 'mode' | 'carrier_account' | 'verified_at'>[],
   answering: 'answering' | 'notAnswering' | 'failing' | 'unknown',
 ): AssistantCallState {
   if (!numbers.length) return { kind: 'noNumber' }
-  const unchecked = numbers.find(n => forwardingState(n, calls, null).kind === 'unchecked')
+  const unchecked = numbers.find(n => forwardingState(n, null).kind === 'unchecked')
   if (unchecked) return { kind: 'unchecked', numberId: unchecked.id }
   if (answering === 'answering') return { kind: 'answering' }
   if (answering === 'unknown') return { kind: 'unknown' }

@@ -21,7 +21,6 @@ import type { AssistantCalendar, CalendarConnection, PhoneNumber } from '@linede
 import { brandName } from '../brand.ts'
 import { fmt } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
-import { type ForwardedCall, realCallReached } from '../onboarding/forwarding-check.ts'
 import type { Presence } from '../shell/presence.ts'
 
 export type GoLiveId = GoLiveStep
@@ -340,16 +339,15 @@ export function forwardingFacts(
 }
 
 /**
- * A real caller reached the number the forwarding row is about (forwardingNumber, the setup number while it forwards)
- * since it was set up: forwarding works, whether or not it was checked. The server's rule (realCallReached), seen in
- * the browser as the call arrives.
+ * A real check verified the number the forwarding row is about (forwardingNumber, the setup number while it forwards):
+ * the server's rule (forwardingVerifiedFor), seen in the browser as the check's result syncs. A call to the number
+ * proves nothing: it may have been dialled straight to the Linedesk number.
  */
-export function forwardedCallArrived(
-  calls: readonly ForwardedCall[],
-  numbers: readonly Pick<PhoneNumber, 'id' | 'e164' | 'mode' | 'created_at'>[],
+export function forwardingCheckedHere(
+  numbers: readonly Pick<PhoneNumber, 'id' | 'mode' | 'verified_at' | 'created_at'>[],
 ): boolean {
   const number = forwardingNumber(numbers)
-  return number !== 'none' && number !== null && realCallReached(number, calls)
+  return number !== 'none' && number !== null && !!number.verified_at
 }
 
 /** A calendar the assistant can book into: a connection that works, with one of its calendars attached. */

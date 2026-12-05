@@ -31,7 +31,6 @@ const render = (answeredBy: boolean, n: PhoneNumber = number) =>
       number={n}
       assistant={maya}
       assistants={[maya, leo]}
-      calls={[]}
       canEdit
       answeredBy={answeredBy}
       menu={[]}

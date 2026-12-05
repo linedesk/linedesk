@@ -82,7 +82,15 @@ import {
   type Tx,
   workspaceCallLimit,
 } from '@linedesk/db'
-import type { ActionItem, Assistant, AssistantVoice, Closure, PhoneNumber, TransferContact } from '@linedesk/db/types'
+import type {
+  ActionItem,
+  Assistant,
+  AssistantVoice,
+  CallMissingInfo,
+  Closure,
+  PhoneNumber,
+  TransferContact,
+} from '@linedesk/db/types'
 import { addressListsApply, sipTlsFromEnv, TelephonyError, type TelephonyProvider } from '@linedesk/telephony'
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { adminHandlers } from './admin-handlers.ts'
@@ -785,6 +793,18 @@ export function keptUrgent(
 ): { outcome: Outcome; urgency: Urgency } {
   if (current !== 'urgent') return { outcome, urgency }
   return { outcome: outcome === 'spam' ? 'callback' : outcome, urgency: 'urgent' }
+}
+
+/**
+ * What a finished call lacks for the team (call.finish, call.finalize). A test call from the app has no caller ID by
+ * design (the browser is no phone), so "No callback number" says nothing about the assistant: a real caller's number
+ * comes with the call (us-44). What it lacks besides stays.
+ */
+export function missingInfoFor(
+  source: (typeof calls.$inferSelect)['source'],
+  missing: readonly CallMissingInfo[],
+): CallMissingInfo[] {
+  return source === 'test' ? missing.filter(m => m !== 'callback_number') : [...missing]
 }
 
 /**
@@ -1868,7 +1888,7 @@ const handlers: Record<string, Handler> = {
           ? [...input.actionItems, ...teamNotesOf(call.action_items, input.actionItems)]
           : call.action_items,
         fields: input.fields ?? call.fields,
-        missing_info: input.missing ?? call.missing_info,
+        missing_info: input.missing ? missingInfoFor(call.source, input.missing) : call.missing_info,
         // What the agent reported of a call on the partner's own keys (S7); the first report stays.
         ...(call.partner_keys && input.keySources && !call.key_sources ? { key_sources: input.keySources } : {}),
         ...(held && call.status !== 'completed'
@@ -1986,7 +2006,7 @@ const handlers: Record<string, Handler> = {
               ]
             : call.action_items,
           fields: input.fields ?? call.fields,
-          missing_info: input.missing ?? call.missing_info,
+          missing_info: input.missing ? missingInfoFor(call.source, input.missing) : call.missing_info,
         })
         .where(eq(calls.id, call.id))
         .returning()
@@ -2312,8 +2332,8 @@ const handlers: Record<string, Handler> = {
         monthly_cents: prices?.monthlyCents ?? null,
         inbound_millicents_per_min: prices?.inboundMilliCentsPerMin ?? null,
         verified_at: !existing && (input.mode ?? 'new') === 'new' ? now : null,
-        // The API's clock, as calls.started_at: forwardingVerifiedFor compares the two, and the database's clock
-        // (transaction start, microseconds) can be a few milliseconds ahead of a call that comes in right after.
+        // The API's clock, as calls.started_at: the database's clock (transaction start, microseconds) can be a few
+        // milliseconds ahead of a call that comes in right after, which would then look older than the number.
         created_at: now,
       })
       .returning()

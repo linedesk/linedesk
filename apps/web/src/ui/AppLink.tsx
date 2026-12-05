@@ -39,6 +39,15 @@ export function ExternalLink({ href, children }: { href: string; children: React
   )
 }
 
+/** A phone number inside text: the same look; a phone dials it, a computer hands it to its calling app. */
+export function TelLink({ number, children }: { number: string; children: ReactNode }) {
+  return (
+    <a className="k-link" href={`tel:${number}`}>
+      {children}
+    </a>
+  )
+}
+
 /** An action inside text ("Try again", "Confirm"): looks like the link, but does something here instead of going somewhere. */
 export function LinkButton({
   onClick,

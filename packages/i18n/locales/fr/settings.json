@@ -1553,7 +1553,6 @@
   "phone.card.actions": "Actions pour le {number}",
   "phone.card.answeredBy.dialog": "Qui répond au {number}",
   "phone.card.answeredBy.title": "Répondu par",
-  "phone.card.forwarding.called": "Fonctionne · un appel est arrivé le {date}",
   "phone.card.forwarding.checked": "Fonctionne · vérifié le {date}",
   "phone.card.forwarding.codesTip": "Le code à composer sur le téléphone de votre entreprise, et la vérification pas à pas",
   "phone.card.forwarding.failed": "Le dernier test n'a pas fonctionné",

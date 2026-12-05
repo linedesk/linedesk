@@ -39,7 +39,7 @@ import { useMediaQuery } from '../ui/useMediaQuery.ts'
 import {
   calendarReady,
   canSkipGoLiveStep,
-  forwardedCallArrived,
+  forwardingCheckedHere,
   forwardingFacts,
   type GoLiveId,
   type GoLiveItem,
@@ -180,7 +180,6 @@ function useItems(
   const voice = useVoiceHealth()
   if (voice && (!voice.ready || voice.failing)) voiceWasMissing = true
   const numbers = useRows('phone_numbers')
-  const calls = useRows('calls')
   const connections = useRows('calendar_connections')
   const attached = useRows('assistant_calendars')
   const firstRealCall = useHadRealCall(server)
@@ -195,7 +194,7 @@ function useItems(
       voice: voiceWasMissing && voice ? { ...voice, canFix: canFixVoice } : null,
       hasNumber: numbers.length > 0,
       ...forwardingFacts(numbers),
-      forwardingVerified: Boolean(server?.forwardingVerified) || forwardedCallArrived(calls, numbers),
+      forwardingVerified: Boolean(server?.forwardingVerified) || forwardingCheckedHere(numbers),
       firstRealCall,
       // No calendar provider on this install: no row (unless one is connected anyway). Waited for like push.
       calendarConnected: calendarConnected || calendarProviders?.length ? calendarConnected : null,

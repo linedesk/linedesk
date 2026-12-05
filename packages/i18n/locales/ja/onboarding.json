@@ -325,7 +325,6 @@
   "flow.done.live": "運用を開始しました",
   "flow.done.liveLede": "{assistant}が{number}への電話に応答します。通話は受信トレイに届きます。",
   "flow.done.onceBoth": "転送がオンになり音声サービスが動作すると、{assistant}が{number}への電話に応答します。",
-  "flow.done.onceForwarding": "転送がオンになると、{assistant}が{number}への電話に応答します。",
   "flow.done.onceVoice": "音声サービスが動作すると、{assistant}が{number}への電話に応答します。",
   "flow.done.open": "開く",
   "flow.done.showHow": "方法を見る",

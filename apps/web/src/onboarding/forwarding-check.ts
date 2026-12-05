@@ -1,7 +1,7 @@
 // What the owner sees after a forwarding check (onboarding concept, 6c): one line on what happened and the one
 // next thing to try. The check itself runs on the server (phoneNumber.checkForwarding).
-import { type ForwardingCheckView, isRealCall, type LineLookupData } from '@linedesk/actions'
-import type { Call, PhoneNumber } from '@linedesk/db/types'
+import type { ForwardingCheckView, LineLookupData } from '@linedesk/actions'
+import type { PhoneNumber } from '@linedesk/db/types'
 import { type MessageKey, msg } from '@linedesk/i18n'
 import { brandName } from '../brand.ts'
 import { i18n } from '../i18n/index.tsx'
@@ -158,35 +158,14 @@ export function lookupGuide(
   return pickedByOwner ? { suggest: found } : { preselect: found }
 }
 
-export type ForwardedCall = Pick<
-  Call,
-  'source' | 'direction' | 'from_own_number' | 'outcome' | 'to_number' | 'started_at'
->
-
 /**
- * A real caller reached this number since it was set up: the server's rule for "forwarding works"
- * (apps/api/src/go-live-checklist.ts, forwardingVerifiedFor): over the phone, incoming, not from the business's own
- * phones, not spam (isRealCall), to this number, at or after its `created_at`. In the browser it shows at once, as the
- * call arrives, before the server's checklist is read again.
+ * A number the business phone forwards to, whose forwarding nobody has seen work yet: no real check verified it
+ * (`verified_at`, set with the forwarding_verified milestone; a simulated check never sets it). A call to the number
+ * proves nothing: nothing in it tells a forwarded call from one dialled straight to the Linedesk number. The same rule
+ * as the go-live checklist's forwarding row (apps/api/src/go-live-checklist.ts, forwardingVerifiedFor); until then
+ * Settings › Phone numbers doesn't say "Answering" for it.
  */
-export function realCallReached(
-  number: Pick<PhoneNumber, 'e164' | 'created_at'>,
-  calls: readonly ForwardedCall[],
-): boolean {
-  const since = Date.parse(number.created_at)
-  return calls.some(c => isRealCall(c) && c.to_number === number.e164 && !(Date.parse(c.started_at) < since))
-}
-
-/**
- * A number the business phone forwards to, whose forwarding nobody has seen work yet: no check verified it
- * (`verified_at`, set with the forwarding_verified milestone) and no real caller reached it (realCallReached). The same
- * rule as the go-live checklist's forwarding row; until then Settings › Phone numbers doesn't say "Answering" for it.
- */
-export function forwardingUnverified(
-  number: Pick<PhoneNumber, 'e164' | 'mode' | 'verified_at' | 'created_at'>,
-  calls: readonly ForwardedCall[],
-): boolean {
+export function forwardingUnverified(number: Pick<PhoneNumber, 'mode' | 'verified_at'>): boolean {
   if (number.mode !== 'forward_conditional' && number.mode !== 'forward_all') return false
-  if (number.verified_at) return false
-  return !realCallReached(number, calls)
+  return !number.verified_at
 }

@@ -642,3 +642,13 @@
 .ob .ob-import > p {
   margin: 0;
 }
+
+/* The last step: call the assistant's number now (CallNow), one quiet line under the lede. */
+.ob-call-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 13.5px;
+}

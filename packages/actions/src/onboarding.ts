@@ -158,8 +158,8 @@ export type GoLiveStepState = { step: GoLiveStep; state: 'skipped' | 'later'; un
 /**
  * `data` of `onboarding.goLiveChecklist`, for the go-live checklist in the inbox: what the browser cannot see in its
  * own store. `shown`: the workspace finished or left onboarding (older workspaces never get the checklist);
- * `forwardingVerified`: the forwarding check passed, or a real caller reached a number in a forwarding mode
- * (a forwarded call proves it works); `firstRealCall` from the setup milestones; `dismissed`: the caller closed it; `steps`: the steps marked not needed
+ * `forwardingVerified`: a real forwarding check passed for the setup number (a call to the number proves nothing: it
+ * may have been dialled straight to the Linedesk number); `firstRealCall` from the setup milestones; `dismissed`: the caller closed it; `steps`: the steps marked not needed
  * (by the workspace, or by the caller for their own steps) and the ones the caller put off (missing from an API of the release before: then none).
  */
 export type GoLiveChecklistData = {

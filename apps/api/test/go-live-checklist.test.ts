@@ -77,40 +77,15 @@ test('a milestone or a check from a previous number does not tick it for the new
   expect((await checklist(ws.owner)).forwardingVerified).toBe(false)
 })
 
-test('a spam call or an outgoing call to the forwarding number proves nothing', async () => {
-  const ws = await workspace('Spam Checklist Plumbing')
+test('a call to the forwarding number proves nothing: only a real check does (us-57)', async () => {
+  const ws = await workspace('Direct Call Checklist Plumbing')
   await act(ws.owner, 'onboarding.setStep', { step: 'done' })
-  const callId = (await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })).body.data.callId as string
-  await db.update(calls).set({ outcome: 'spam' }).where(eq(calls.id, callId))
-  expect((await checklist(ws.owner)).forwardingVerified).toBe(false)
-  await db.update(calls).set({ outcome: null, direction: 'out' }).where(eq(calls.id, callId))
-  expect((await checklist(ws.owner)).forwardingVerified).toBe(false)
-  await db.update(calls).set({ direction: 'in' }).where(eq(calls.id, callId))
-  expect((await checklist(ws.owner)).forwardingVerified).toBe(true)
-})
-
-test("a real caller reaching a forwarded number proves forwarding; the owner's own phone does not", async () => {
-  const ws = await workspace('Forwarded Checklist Plumbing')
-  await act(ws.owner, 'onboarding.setStep', { step: 'done' })
-  const mobile = randomNumber()
-  const owner = {
-    id: 'owner',
-    name: 'Owner',
-    number: mobile,
-    condition: 'The caller asks for a person',
-    hours_only: false,
-    ring_seconds: 25,
-    if_no_answer: 'message',
-    enabled: true,
-  }
-  const saved = await act(ws.owner, 'assistant.update', {
-    assistantId: ws.assistant.id,
-    transfers: [owner],
-  })
-  expect(saved.status).toBe(200)
-  await act(agent(), 'call.start', { from: mobile, to: ws.number })
-  expect((await checklist(ws.owner)).forwardingVerified).toBe(false)
+  // A real caller dialling the Linedesk number straight away looks the same as a forwarded call: it does not count.
   await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })
+  const after = await checklist(ws.owner)
+  expect(after.firstRealCall).toBe(true)
+  expect(after.forwardingVerified).toBe(false)
+  await db.update(phone_numbers).set({ verified_at: new Date().toISOString() }).where(eq(phone_numbers.e164, ws.number))
   expect((await checklist(ws.owner)).forwardingVerified).toBe(true)
 })
 

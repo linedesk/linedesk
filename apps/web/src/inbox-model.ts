@@ -20,10 +20,15 @@ export const viewByKey: Record<string, InboxTab> = { 1: 'all', 2: 'you', 3: 'ai'
 
 const needsPerson = new Set<Call['outcome']>(['callback', 'message', 'hangup'])
 
+/**
+ * The view a call lives in. A test call from the app (isTestCall) never needs a person (us-44): whatever the summary
+ * filed it as (an urgent callback, a message without a number), it shows under Handled, named as a test call.
+ */
 export function tabOf(call: Call, now = new Date()): InboxTab {
   if (call.inbox_state === 'done') return 'done'
   if (hasReminder(call, now)) return 'reminders'
   if (call.outcome === 'spam') return 'spam'
+  if (isTestCall(call)) return 'ai'
   if (call.status === 'live' || call.urgency === 'urgent' || needsPerson.has(call.outcome)) return 'you'
   return 'ai'
 }
@@ -260,6 +265,11 @@ export function statusLabel(
   const next = call.action_items.find(i => !i.done)?.text
   if (hasReminder(call, now) && call.inbox_state === 'open')
     return { text: whenLabel(parseTs(call.reminder_at!), now), tone: 'neutral' }
+  // A test call is no task for the team (us-44): never "Urgent callback" or a next step to do, only what happened.
+  if (isTestCall(call))
+    return call.outcome === 'hangup'
+      ? { text: STATUS_WORD[callStatus(call, segments) === 'hungUp' ? 'hungUp' : 'missed'], tone: 'quiet' }
+      : { text: t('inbox.status.resolvedBy', { assistant: assistantName }), tone: 'quiet' }
   if (call.urgency === 'urgent') return { text: t('inbox.status.urgent'), tone: 'danger' }
   if (call.outcome === 'transferred') return { text: t('inbox.status.transferred'), tone: 'info' }
   if (call.outcome === 'hangup')

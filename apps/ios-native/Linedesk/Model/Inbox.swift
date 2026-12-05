@@ -61,6 +61,8 @@ enum Inbox {
         if call.inboxState == "done" { return .done }
         if hasReminder(call, now: now) { return .reminders }
         if call.outcome == "spam" { return .spam }
+        // A test call from the app never needs a person (us-44, apps/web/src/inbox-model.ts tabOf).
+        if call.source == "test" { return .ai }
         if call.isLive || call.isUrgent || needsPerson.contains(call.outcome ?? "") { return .you }
         return .ai
     }

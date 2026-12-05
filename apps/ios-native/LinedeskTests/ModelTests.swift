@@ -47,6 +47,8 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(Inbox.view(of: call(["urgency": .string("urgent"), "outcome": .string("booked")]), now: now), .you)
         XCTAssertEqual(Inbox.view(of: call(["status": .string("live")]), now: now), .you)
         XCTAssertEqual(Inbox.view(of: call(["outcome": .string("spam")]), now: now), .spam)
+        // A test call from the app never needs a person (us-44).
+        XCTAssertEqual(Inbox.view(of: call(["source": .string("test"), "urgency": .string("urgent"), "outcome": .string("callback")]), now: now), .ai)
         XCTAssertEqual(Inbox.view(of: call(["inbox_state": .string("done")]), now: now), .done)
         let later = Timestamp.iso(now.addingTimeInterval(3600))
         XCTAssertEqual(Inbox.view(of: call(["reminder_at": .string(later)]), now: now), .reminders)
