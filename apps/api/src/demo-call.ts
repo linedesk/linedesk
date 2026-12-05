@@ -298,7 +298,6 @@ async function demoAssistant(
       recordCalls: assistants.record_calls,
       transfers: assistants.transfers,
       transferNumber: assistants.transfer_number,
-      transferUrgent: assistants.transfer_urgent,
       workspace: organization.name,
       disabledAt: organization.disabledAt,
     })
@@ -322,7 +321,7 @@ async function demoAssistant(
   }
   const unsafe = [
     row.recordCalls && 'records its calls',
-    (row.transfers.length > 0 || row.transferNumber || row.transferUrgent) && 'puts callers through to someone',
+    (row.transfers.length > 0 || row.transferNumber) && 'puts callers through to someone',
   ].filter(Boolean)
   if (unsafe.length) {
     warnOnce(

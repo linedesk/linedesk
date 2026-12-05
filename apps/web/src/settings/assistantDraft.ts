@@ -25,13 +25,6 @@ import {
   SILENCE_HANG_UP_MAX_S,
   ASSISTANT_CALL_DEFAULT_MINUTES,
   ASSISTANT_CALL_MAX_MINUTES,
-  BEHAVIOURS,
-  type BehaviourId,
-  behaviourOn,
-  type AiDisclosure,
-  DEFAULT_AI_DISCLOSURE,
-  type CommunicationStyle,
-  DEFAULT_COMMUNICATION_STYLE,
   type AssistantLanguages,
   ENGLISH_ONLY,
   isPickable,
@@ -53,10 +46,6 @@ import { formatNumber, outboundE164, renameInGreeting } from '../onboarding/flow
 export type Draft = {
   name: string
   greeting: string
-  /** Whether and when the assistant mentions it is an AI. */
-  ai_disclosure: AiDisclosure
-  /** The tone it uses. */
-  communication_style: CommunicationStyle
   instructions: string
   greeting_outside: string
   /** Warm transfer: who callers are put through to, and when, in order. */
@@ -82,8 +71,6 @@ export type Draft = {
   goodbye_line: string
   /** How fast the assistant talks, in percent of the voice's own pace. */
   talking_speed_pct: number
-  /** The behaviour checklist, every switch with its value (the default where the owner set none). */
-  behaviours: Record<BehaviourId, boolean>
   /** Languages besides English; the picked ones are kept while English only is chosen, but saved empty. */
   languages: AssistantLanguages
   /**
@@ -136,8 +123,6 @@ export function draftOf(a: Assistant, workspaceLanguage?: string | null): Draft 
   return {
     name: a.name,
     greeting: local(a.greeting),
-    ai_disclosure: a.ai_disclosure ?? DEFAULT_AI_DISCLOSURE,
-    communication_style: a.communication_style ?? DEFAULT_COMMUNICATION_STYLE,
     instructions: p.instructions?.trim() ? p.instructions : foldProfile(p),
     greeting_outside: local(a.greeting_outside ?? ''),
     transfers: (a.transfers ?? []).map(c => transferDraftOf({ ...c, number: c.number ? formatNumber(c.number) : '' })),
@@ -157,7 +142,6 @@ export function draftOf(a: Assistant, workspaceLanguage?: string | null): Draft 
     goodbye_line: a.goodbye_line ?? localizedDefault(DEFAULT_GOODBYE_LINE, main),
     // A row synced before the columns existed has none: on, with the default sentence.
     talking_speed_pct: talkingSpeedPctOf(a),
-    behaviours: behavioursOf(a.behaviours),
     languages: languagesOf(a.languages, workspaceLanguage),
     main_language_follows: !a.languages?.main,
     // A row synced before the column existed has none: the install default.
@@ -167,14 +151,6 @@ export function draftOf(a: Assistant, workspaceLanguage?: string | null): Draft 
     realtime_model: a.realtime_model ?? '',
   }
 }
-
-/** Every switch of the checklist, in list order: the stored choice or the default. */
-const behavioursOf = (stored: Assistant['behaviours'] | undefined) =>
-  Object.fromEntries(BEHAVIOURS.map(b => [b.id, behaviourOn(stored, b.id)])) as Record<BehaviourId, boolean>
-
-/** Only the switches that differ from their default are stored, so a better default reaches the others. */
-export const behavioursToSave = (d: Pick<Draft, 'behaviours'>): Partial<Record<BehaviourId, boolean>> =>
-  Object.fromEntries(BEHAVIOURS.filter(b => d.behaviours[b.id] !== b.on).map(b => [b.id, d.behaviours[b.id]]))
 
 /**
  * The stored setting with only known codes; without a main language, the workspace language when calls can be

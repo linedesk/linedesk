@@ -451,48 +451,6 @@ test('migration 0070: a contact whose fallback was an urgent message takes a pla
   await db.delete(assistants).where(eq(assistants.id, id))
 })
 
-test('migration 0046: the old on-call number becomes the first contact, before the default one', async () => {
-  const statements = readFileSync(
-    new URL('../../../packages/db/migrations/0046_transfer_contacts.sql', import.meta.url),
-    'utf8',
-  ).split('--> statement-breakpoint')
-  const migrate = statements.find(s => s.includes('UPDATE "assistants"'))!
-  const id = (tag: string) => `as_mig_${tag}_${crypto.randomUUID().slice(0, 8)}`
-  const [on, off, none] = [id('on'), id('off'), id('none')]
-  await db.insert(assistants).values([
-    { id: on, workspace_id: ws.id, transfer_urgent: true, transfer_number: '+15035550199', transfer_hours_only: true },
-    { id: off, workspace_id: ws.id, transfer_urgent: false, transfer_number: '+15035550111' },
-    { id: none, workspace_id: ws.id },
-  ])
-  await db.execute(
-    sql.raw(
-      migrate.replace(
-        'WHERE "transfer_number" IS NOT NULL',
-        `WHERE "transfer_number" IS NOT NULL AND "id" IN ('${on}', '${off}', '${none}')`,
-      ),
-    ),
-  )
-  const transfersOf = async (assistantId: string) =>
-    (await db.select().from(assistants).where(eq(assistants.id, assistantId)))[0]?.transfers
-  expect(await transfersOf(on)).toEqual([
-    {
-      id: 'oncall',
-      name: 'On-call',
-      number: '+15035550199',
-      condition: 'Urgent: an emergency that needs a person right now',
-      hours_only: true,
-      ring_seconds: 25,
-      if_no_answer: 'message_urgent',
-      enabled: true,
-    },
-    ...DEFAULT_TRANSFERS,
-  ])
-  // Transfer was off: the number is kept, switched off.
-  expect(await transfersOf(off)).toMatchObject([{ number: '+15035550111', enabled: false }, { id: 'person' }])
-  expect(await transfersOf(none)).toEqual(DEFAULT_TRANSFERS)
-  await db.delete(assistants).where(sql`${assistants.id} in (${on}, ${off}, ${none})`)
-})
-
 test(`the assistant takes at most ${MESSAGES_PER_CALL} messages on one call`, async () => {
   // A workspace of its own: the calls this file leaves live count toward the calls at once (LIVE_CALLS_PER_WORKSPACE).
   const ws = await createWorkspace('Message Plumbing')

@@ -5,8 +5,6 @@ import {
   SILENCE_HANG_UP_DEFAULT_S,
   SILENCE_REMINDERS_DEFAULT,
   silenceClosingOf,
-  languageCodes,
-  spokenLines,
 } from '@linedesk/actions'
 import { voice } from '@livekit/agents'
 
@@ -15,17 +13,7 @@ const AFTER_SPEECH_MS = 400
 /** Longest the whole goodbye may take before the line is cut anyway. */
 export const GOODBYE_MAX_MS = 20_000
 
-/**
- * What end_call returns. The first call asks the caller whether there is anything else (the fixed line, closingFlow);
- * the next one, right after the caller answered it, says the goodbye line and hangs up. The model says nothing after
- * either: its reply to the tool is skipped (skipEndCallReplies). The last sentence of END_CALL_ASKED (LIN-480): after
- * "anything else?" the model offered to take a message again, as if none was taken.
- */
-export const END_CALL_ASKED =
-  "The caller was asked whether there is anything else. Wait for their answer. Everything said in this call goes to the owner, so don't offer to take a message again."
-/** end_call on an outbound call after the assistant's thanks (LIN-873): the call waits for the person's goodbye. */
-export const OUTBOUND_WAIT_FOR_GOODBYE =
-  'Not hung up yet: wait quietly for their goodbye. When it comes, say goodbye too and call end_call; if they say something else, answer it.'
+/** What end_call returns: the goodbye is said (hangUpWithGoodbye) and the call ends; the model's reply to it is skipped. */
 export const END_CALL_ENDS = 'The goodbye is said and the call ends. Say nothing.'
 
 /**
@@ -86,12 +74,6 @@ const GOODBYE =
 /** A request for something from the caller ("Please tell me…", "Go ahead."), in English and the languages calls mostly use. */
 const REQUEST =
   /^(?:(?:so|okay|ok|alright|great|sure|perfect),?\s+)?(?:please\s+)?(?:(?:briefly|quickly|just)\s+)?(?:tell me|let me know|go ahead|describe|share|spell|give me|say)\b|\b(?:please|kindly)\s+(?:(?:briefly|quickly|just)\s+)?(?:tell|let me know|go ahead|describe|share|spell|give|say|leave)\b|\b(?:sagen sie|erz[aä]hlen sie|nennen sie|dites[- ]moi|d[ií]game|cu[eé]nteme|mi dica|me diga)\b/i
-/** Whether words say goodbye (GOODBYE), in the languages calls mostly use. */
-export const saysGoodbye = (text: string) => GOODBYE.test(text)
-/** The other side's farewell on an outbound call (LIN-873): a goodbye, or "see you"/"bis dann" words that end a call. */
-const FAREWELL =
-  /\b(?:see you|bis (?:dann|bald|später|gleich|morgen)|sch[oö]nen (?:tag|abend|feierabend|sonntag|wochenende)|à bientôt|hasta pronto|a presto)\b/i
-export const saysFarewell = (text: string) => GOODBYE.test(text) || FAREWELL.test(text)
 
 /** The last sentence of `text`. */
 const lastSentence = (text: string) =>
@@ -185,62 +167,11 @@ export async function hangUpWithGoodbye({
   return true
 }
 
-/**
- * The model's reply to end_call is skipped: end_call's own lines (the "anything else?" question, the goodbye) are what
- * the caller hears, so nothing is said twice.
- */
+/** The model's reply to end_call is skipped: the goodbye is what the caller hears last, so nothing is said twice. */
 export function skipEndCallReplies(session: voice.AgentSession) {
   session.on(voice.AgentSessionEventTypes.FunctionToolsExecuted, event => {
     if (event.functionCalls.some(call => call.name === 'end_call')) event.cancelToolReply()
   })
-}
-
-/** "Anything else?" in the languages calls mostly use, for when the model asks it in its own words. */
-const ANYTHING_ELSE =
-  /\b(?:anything else|something else|anything more|etwas anderes|sonst noch|noch etwas|noch was|algo m[aá]s|otra cosa|autre chose|quelque chose d['’]autre|qualcos['’]altro|altro|mais alguma|outra coisa|iets anders|nog iets)\b/i
-
-/** The fixed "anything else?" line in every language, as the assistant says it. */
-const ANYTHING_ELSE_LINES = new Set(languageCodes.map(code => spokenLines(code).anythingElse))
-
-/** Whether the assistant's words ask the caller whether there is anything else: the fixed line, or the model's own words. */
-export const asksAnythingElse = (text: string) =>
-  ANYTHING_ELSE_LINES.has(text.trim()) || (ANYTHING_ELSE.test(text) && asksCaller(text))
-
-/**
- * The closing flow (LIN-358): the assistant hangs up only right after it asked whether there is anything else and the
- * caller answered. Decided by the assistant's last words before the reply that ends the call: when they were that
- * question, end_call says goodbye and hangs up; otherwise it asks it first. Any other words of the assistant after the
- * question (the caller had something more) mean it asks again. Decided by the assistant's words, not the caller's:
- * with a realtime model the caller's words often reach the transcript only after end_call ran.
- */
-export function closingFlow() {
-  const said: { id: string; question: boolean }[] = []
-  // While the fixed question is being said: the messages that are not it (the reply that called end_call).
-  let questionComing: ReadonlySet<string> | null = null
-  return {
-    /**
-     * Each of the assistant's messages, as it reaches the transcript. A silence reminder ("Are you still there?") is not
-     * one: after "anything else?" and a reminder, the caller's goodbye still answers the question (LIN-499).
-     */
-    assistantSaid(id: string, text: string, reminder = false) {
-      if (reminder) return
-      const fixed = questionComing !== null && !questionComing.has(id)
-      if (fixed) questionComing = null
-      said.push({ id, question: fixed || asksAnythingElse(text) })
-    },
-    /**
-     * The fixed question is being said: its message counts as the question in any wording (a realtime model may
-     * translate it). `notIt`: the messages of the reply that called end_call.
-     */
-    questionComing(notIt: ReadonlySet<string> = new Set()) {
-      questionComing = notIt
-    },
-    /** What end_call does now: `skip` are the messages of the reply that called it. */
-    step(skip: ReadonlySet<string> = new Set()): 'ask' | 'hang_up' {
-      const last = [...said].reverse().find(message => !skip.has(message.id))
-      return last?.question ? 'hang_up' : 'ask'
-    },
-  }
 }
 
 export const STILL_THERE_LINE = 'Are you still there?'
@@ -298,11 +229,6 @@ type SilenceOptions = {
   remind: () => void
   /** Says the closing line and hangs up once it has played. */
   close: () => void
-  /**
-   * The call is done and only waits for a goodbye (an outbound call after the assistant's thanks, LIN-873): silence then
-   * ends it at the first reminder step, with the closing line and no "are you still there?".
-   */
-  closeOnSilence?: () => boolean
   /** Put through to a person: the assistant is out of the call, so silence on its side means nothing. */
   transferred: () => boolean
   /** On hold while a transfer rings: the caller is meant to be quiet; the reminders wait until the hold is over. */
@@ -326,7 +252,7 @@ type SilenceOptions = {
 export function remindOnSilence(
   session: UserStates,
   policy: Pick<SilencePolicy, 'firstGapS' | 'reminders' | 'hangUpS'>,
-  { remind, close, transferred, onHold = () => false, greeted, closeOnSilence = () => false }: SilenceOptions,
+  { remind, close, transferred, onHold = () => false, greeted }: SilenceOptions,
 ) {
   const at = silenceSchedule(policy)
   let counting = !greeted
@@ -351,7 +277,7 @@ export function remindOnSilence(
       next = 0
       return after(policy.firstGapS)
     }
-    if (next >= at.length - 1 || closeOnSilence()) {
+    if (next >= at.length - 1) {
       ended = true
       return close()
     }

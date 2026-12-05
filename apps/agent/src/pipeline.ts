@@ -524,8 +524,8 @@ export const sttDetectsTurns = (stt: AgentConfig['stt'], languages: CallLanguage
 
 /**
  * How many tool rounds in a row one caller turn may take before the model must answer with tools off (LiveKit's
- * maxToolSteps, default 3: the 4th round is the last). Each collection step is a round, so a booking turn can take
- * find_slots, get_name, get_phone_number, get_address, get_email and book_appointment one after another.
+ * maxToolSteps, default 3: the 4th round is the last). Each tool call is a round, so a booking turn can take
+ * several lookups and book_appointment one after another.
  */
 export const MAX_TOOL_STEPS = 8
 

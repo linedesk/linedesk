@@ -1,0 +1,1 @@
+ALTER TABLE "assistants" ADD COLUMN IF NOT EXISTS "tool_texts" jsonb DEFAULT '{}'::jsonb NOT NULL;

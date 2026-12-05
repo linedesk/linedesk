@@ -1,11 +1,9 @@
 import { expect, test } from 'vitest'
-import { withDisclosure } from './assistant-prompt.ts'
 import { fluxRecognizes, languageCodes } from './languages.ts'
 import {
   businessOfGreeting,
   DEMO_LANGUAGES,
   DEMO_LINE_LANGUAGES,
-  defaultGreetingWithAi,
   demoLines,
   isDemoLanguage,
   mentionsRecording,
@@ -16,19 +14,15 @@ import {
 
 const textLines = [
   'fallbackGreeting',
-  'consentQuestion',
   'goodbye',
   'stillThere',
   'stillChecking',
-  'anythingElse',
   'callLimit',
   'testCallLimit',
   'silenceClosing',
   'busy',
   'overCap',
   'blocked',
-  'urgentFlagged',
-  'urgentFlaggedNoCallerId',
   'recordingNotice',
 ] as const satisfies readonly (keyof SpokenLines)[]
 
@@ -41,13 +35,12 @@ test('every language an assistant can speak has every fixed line, in its own wor
       expect(lines[key].trim().length, `${code}.${key}`).toBeGreaterThan(0)
       if (code !== 'en') expect(lines[key], `${code}.${key} is still English`).not.toBe(english[key])
     }
-    // The greeting names the business and the assistant; with the AI note its own aiNote finds it, without it not.
+    // The greeting names the business and the assistant; the AI note makes it longer.
     expect(lines.greeting('Brightwater Plumbing', 'Maya', false)).toContain('Brightwater Plumbing')
     expect(lines.greeting('Brightwater Plumbing', 'Maya', false)).toContain('Maya')
-    expect(lines.greeting('Brightwater Plumbing', 'Maya', true), code).toMatch(lines.aiNote)
-    expect(lines.greeting('Brightwater Plumbing', 'Maya', false), code).not.toMatch(lines.aiNote)
-    expect(lines.aiSentence('Maya'), code).toMatch(lines.aiNote)
-    expect(lines.aiSentence('Maya')).toContain('Maya')
+    expect(lines.greeting('Brightwater Plumbing', 'Maya', true).length, code).toBeGreaterThan(
+      lines.greeting('Brightwater Plumbing', 'Maya', false).length,
+    )
     // The hand-over lines name the people, in the language's own words.
     expect(lines.transferConnecting('Mike'), code).toContain('Mike')
     expect(lines.transferNext('Mike', 'Sarah'), code).toMatch(/Mike.*Sarah/)
@@ -156,18 +149,6 @@ test('a visitor may pick only the demo languages that passed the language retest
   expect(isDemoLanguage('en')).toBe(true)
   for (const value of ['es', 'fr', 'de', 'it', 'pt', 'nl', 'ru', 'hi', 'ja', 'EN', 'ko', '', null, undefined, 7])
     expect(isDemoLanguage(value), String(value)).toBe(false)
-})
-
-test('the AI note in a default greeting of another language names the assistant once', () => {
-  for (const code of languageCodes.filter(c => c !== 'en')) {
-    const lines = spokenLines(code)
-    const plain = lines.greeting('Ridgeline Auto Care', 'Maya', false)
-    expect(defaultGreetingWithAi(plain, code)).toBe(lines.greeting('Ridgeline Auto Care', 'Maya', true))
-    expect(withDisclosure(plain, 'Maya', code), code).toBe(lines.greeting('Ridgeline Auto Care', 'Maya', true))
-    // Already with the note, or not the default greeting: not this.
-    expect(defaultGreetingWithAi(lines.greeting('Ridgeline Auto Care', 'Maya', true), code)).toBeNull()
-    expect(defaultGreetingWithAi('Hello there.', code)).toBeNull()
-  }
 })
 
 test('the recording notice of every language is found in a greeting, and a greeting with it changes language whole (LIN-819)', () => {

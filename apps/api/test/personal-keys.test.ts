@@ -424,7 +424,7 @@ describe('MCP with a personal key', () => {
     const tools = await mcp(ownerKey, 'tools/list')
     const names = new Set(tools.body.result.tools.map((t: { name: string }) => t.name))
     for (const name of NOT_OVER_MCP_FOR_PERSONAL_KEYS) expect(names.has(toolName(name)), name).toBe(false)
-    for (const name of ['carrier.set', 'provider.connectOneKey', 'systemPrompt.setPart', 'systemPrompt.resetPart'])
+    for (const name of ['carrier.set', 'provider.connectOneKey'])
       expect(NOT_OVER_MCP_FOR_PERSONAL_KEYS.has(name), name).toBe(true)
     // Opened by decision of 2026-11-16: webhooks, invites, memberships, number routing, outbound countries, password calendars.
     for (const name of [

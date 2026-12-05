@@ -11,7 +11,7 @@ import { z } from 'zod'
 import type { ApiClient } from './api-client.ts'
 import type { CallLog } from './call-log.ts'
 import type { CallSession } from './call-session.ts'
-import { nudgeIfQuiet } from './collect/collect-tools.ts'
+import { nudgeIfQuiet } from './quiet-nudge.ts'
 
 /** What the model reads: the tool, its texts, its parameters and the results. */
 export const TEXT_WORDS = {

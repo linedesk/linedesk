@@ -6,7 +6,8 @@ export const WEBHOOK_ITEM = 'webhook'
 
 /** Section ids from before the regrouping, and the section each is part of now. */
 export const OLD_SECTIONS: Record<string, string> = {
-  greeting: 'general',
+  // The greeting moved to Prompt with the template model (LIN-964).
+  greeting: 'prompt',
   knowledge: 'business',
   transfer: 'transfers',
   calls: 'transfers',
@@ -17,6 +18,8 @@ export const OLD_SECTIONS: Record<string, string> = {
   webhooks: 'advanced',
   // Open questions became the unanswered rows of Business info's questions and answers (LIN-797).
   review: 'business',
+  // AI disclosure, tone and the behaviour checklist were removed with the template model (LIN-964).
+  rules: 'prompt',
 }
 
 /**

@@ -115,7 +115,6 @@ test('section names and descriptions are message keys, so every language shows i
     'users',
     'partners',
     'billing',
-    'prompt',
     'call-quality',
     'features',
     'providers',
@@ -126,17 +125,17 @@ test('section names and descriptions are message keys, so every language shows i
   const heads = adminSections.flatMap(s => ('group' in s ? [[s.id, enMessages[s.group]]] : []))
   expect(heads).toEqual([
     ['workspaces', 'Customers'],
-    ['prompt', 'Assistant'],
+    ['call-quality', 'Assistant'],
     ['providers', 'Server'],
   ])
 })
 
-test('digits 1 to 9, then 0, open the first ten sections in order; Branding and the Audit log have none', () => {
+test('digits 1 to 9, then 0, open the first ten sections in order; the Audit log has none', () => {
   const keys = adminSections.slice(0, 10).map((_, i) => sectionKey(i))
   expect(keys).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'])
   for (const [i] of keys.entries()) expect(sectionIndexOfKey(sectionKey(i)!)).toBe(i)
-  expect(adminSections[9]!.id).toBe('access')
-  expect(adminSections[10]!.id).toBe('branding')
+  expect(adminSections[9]!.id).toBe('branding')
+  expect(adminSections[10]!.id).toBe('audit')
   expect(sectionKey(10)).toBeUndefined()
   expect(parseAdminHash('#admin/billing/bill_1')).toEqual({ section: 'billing', id: 'bill_1' })
 })

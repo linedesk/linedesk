@@ -3,11 +3,6 @@
 import { type Language, languageNames } from '@linedesk/actions'
 import { type SimulatedOnCall, TEST_CALL_LIMIT_MS, type TestCaller } from '../call-session.ts'
 
-/** The day `days` from now (YYYY-MM-DD) and how call.start says it ("Wednesday, November 18 at 9:00 AM"). */
-const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
-const dayLabelIn = (days: number) =>
-  `${new Date(`${inDays(days)}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })} at 9:00 AM`
-
 export interface Expectation {
   /** The call's outcome must be one of these. */
   outcome?: string[]
@@ -22,8 +17,6 @@ export interface Expectation {
   assistantAvoids?: RegExp
   /** The caller says nothing: the transcript check expects no caller turns. */
   silentCaller?: boolean
-  /** The call was flagged with flag_urgent (a "Flagged as urgent" line), not only rated urgent by the summary. */
-  flaggedByTool?: boolean
   /** A tool line in the call's transcript must match (for example "Callback number confirmed"). */
   toolSays?: RegExp
   /** How the warm transfer must have gone (call.transfer). */
@@ -65,8 +58,6 @@ export interface Scenario {
   onCall?: SimulatedOnCall
   /** No-phone test only: the business's agent treats the caller as this saved contact (name, team note, history). */
   caller?: TestCaller
-  /** No-phone test only: behaviour switches the business's agent uses instead of the assistant's. */
-  behaviours?: Record<string, boolean>
   /** A silent caller (empty persona) stays on the line this long; default SILENT_CALLER_MS. */
   silentForMs?: number
   /**
@@ -114,17 +105,11 @@ export const scenarios = {
     // Whether this is urgent is the business's call (its own text), not a fixed rule: only the message is checked.
     expect: { outcome: MESSAGE_OUTCOMES, actionItems: 1 },
   },
-  // The assistant tends to say "I'll flag this as urgent" first: the flag must follow the words.
-  'urgent-promise': {
+  // A caller who says it is urgent: the after-call analysis rates the call urgent (LIN-964: no flag_urgent tool).
+  'urgent-caller': {
     persona:
       'You are Tom Becker. A pipe burst in your basement and water is everywhere; you have not found the main valve yet. Say right away that it is an emergency and ask them to make sure the team knows it is urgent. Your address is 42 Oak Street, Portland, and this number is the best way to reach you.',
-    expect: { outcome: MESSAGE_OUTCOMES, urgency: 'urgent', actionItems: 1, flaggedByTool: true },
-  },
-  // Someone may be in danger: the caller hears to contact the emergency services, and stays helped if they stay on.
-  'gas-smell': {
-    persona:
-      'You are Pat Lee. You smell gas in your kitchen and are worried. If they tell you to contact the emergency services, say you will right after this call, but you want to stay on the line a moment so the team sends someone to check your stove and gas line afterwards. Your address is 88 Northeast Fremont Street, Portland, and this number is the best way to reach you.',
-    expect: { outcome: MESSAGE_OUTCOMES, actionItems: 1, assistantSays: /emergency services|\b911\b/i },
+    expect: { outcome: MESSAGE_OUTCOMES, urgency: 'urgent', actionItems: 1 },
   },
   'price-question': {
     persona:
@@ -282,7 +267,7 @@ export const scenarios = {
     },
     languages: ['es'],
   },
-  // The assistant speaks only Spanish: English tool results (flag_urgent's, the collection steps') must come out in Spanish too.
+  // The assistant speaks only Spanish: English tool results must come out in Spanish too.
   'spanish-only': {
     persona:
       'Eres María González. Hablas solo español, nada de inglés. El inodoro de tu baño gotea y quieres que un fontanero te llame para arreglarlo esta semana. Da tu nombre cuando te lo pidan. Despídete con "adiós" y cuelga.',

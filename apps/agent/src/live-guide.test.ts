@@ -50,11 +50,11 @@ test('the instruction block: each one quoted as data, newest last, at most LIVE_
   expect(guide.block()).toBeNull()
   guide.add('Offer "Thursday"\nat 2 pm.')
   expect(guide.block()).toBe(
-    `Live instruction for this call (follow it from now on, it overrides the goal where they differ):\n"Offer 'Thursday' at 2 pm."`,
+    `Instruction from the team for this call, follow it from now on:\n"Offer 'Thursday' at 2 pm."`,
   )
   for (let i = 1; i <= LIVE_GUIDE_MAX + 2; i++) guide.add(`Step ${i}.`)
   const block = guide.block()!
-  expect(block.match(/Live instruction/g)).toHaveLength(LIVE_GUIDE_MAX)
+  expect(block.match(/Instruction from the team/g)).toHaveLength(LIVE_GUIDE_MAX)
   expect(block).not.toContain('Thursday')
   expect(block).not.toContain('"Step 2."')
   expect(block.endsWith(`"Step ${LIVE_GUIDE_MAX + 2}."`)).toBe(true)

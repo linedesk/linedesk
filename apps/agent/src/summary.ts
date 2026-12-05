@@ -9,13 +9,6 @@ export interface TranscriptLine {
   text: string
 }
 
-/** A value a collection step got (get_name, get_phone_number, …): confirmed by the caller, or only a best guess. */
-export interface CollectedDetail {
-  label: string
-  value: string
-  confirmed: boolean
-}
-
 /** One LLM call that must answer with a JSON object, returned as text. */
 export type CompleteJson = (system: string, user: string) => Promise<string>
 
@@ -105,18 +98,11 @@ const formatTranscript = (lines: TranscriptLine[], outbound = false) =>
 const NO_CALLBACK_NOTE =
   'There is no number to call this caller back on (no caller ID, and the caller gave none): never write an action item to call them back. Write the action items about what the caller wants, and say in the summary that the caller left no number.'
 
-/** One listed detail: "- callback number: +15035550191" or "- address (not confirmed): 22 Oak St". */
-const detailLine = (d: CollectedDetail) => `- ${d.label}${d.confirmed ? '' : ' (not confirmed)'}: ${d.value}`
-
-function summaryRequest(
-  lines: TranscriptLine[],
-  savedMessages: string[],
-  callbackKnown: boolean,
-  details: readonly CollectedDetail[] = [],
-) {
+// "Details the caller gave" is always "(none)" since the collection steps are gone; the text stays as the model read it
+// until a maintainer approves new wording (rule 11).
+function summaryRequest(lines: TranscriptLine[], savedMessages: string[], callbackKnown: boolean) {
   const saved = savedMessages.length ? savedMessages.map(m => `- ${m}`).join('\n') : '(none)'
-  const given = details.length ? details.map(detailLine).join('\n') : '(none)'
-  return `Transcript:\n${formatTranscript(lines)}\n\nAction items already saved:\n${saved}\n\nDetails the caller gave:\n${given}${callbackKnown ? '' : `\n\n${NO_CALLBACK_NOTE}`}`
+  return `Transcript:\n${formatTranscript(lines)}\n\nAction items already saved:\n${saved}\n\nDetails the caller gave:\n(none)${callbackKnown ? '' : `\n\n${NO_CALLBACK_NOTE}`}`
 }
 
 /** An action item that asks the owner to call the caller back ("Call back Sam", "Call the caller back: …"). */
@@ -193,32 +179,14 @@ export function voiceFailedResult(stage: VoiceStage, language = 'en'): CallResul
 
 /**
  * Used when the LLM call fails, so the call still leaves the live state with what is known. A message saved on the
- * call (a transfer nobody took) says what the call was about, so it becomes the title and summary. Without one, details
- * the caller confirmed (a name, a number) mean they wanted something from the team: a call back with those details.
+ * call (a transfer nobody took) says what the call was about, so it becomes the title and summary.
  */
-export function unsummarizedResult(
-  lines: TranscriptLine[],
-  savedMessages: string[] = [],
-  language = 'en',
-  details: readonly CollectedDetail[] = [],
-): CallResult {
+export function unsummarizedResult(lines: TranscriptLine[], savedMessages: string[] = [], language = 'en'): CallResult {
   if (savedMessages.length) {
     return { outcome: 'message', title: headline(savedMessages[0]!), summary: savedMessages.join(' ') }
   }
   const t = teamT(language)
   const said = callerWords(lines)
-  const who = details
-    .filter(d => d.confirmed)
-    .map(d => d.value)
-    .join(', ')
-  if (who) {
-    return {
-      outcome: 'callback',
-      title: t('call.autoSummary.unavailable.title'),
-      summary: said,
-      actionItems: [{ text: t('call.autoSummary.callBackWho', { who, detail: said }).trim() }],
-    }
-  }
   return { outcome: 'answered', title: t('call.autoSummary.unavailable.title'), summary: said }
 }
 
@@ -248,45 +216,13 @@ function headline(text: string) {
   return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : cut.length)}…`
 }
 
-/**
- * The caller hung up while a collection step was asking them for something, before any message, booking or transfer:
- * what the call gathered still reaches the owner as a call back, never as a hang-up without an action item.
- */
-function endedMidStep(
-  result: CallResult,
-  tools: Parameters<typeof mergeToolResults>[1],
-  callbackKnown: boolean,
-  language: string,
-): CallResult | null {
-  if (!tools.collecting || tools.messages.length || tools.bookings?.length || tools.transferred) return null
-  if (result.outcome !== 'hangup' && result.outcome !== 'answered' && result.actionItems?.length) return null
-  const t = teamT(language)
-  const who = [tools.confirmedName, ...(tools.confirmedNumbers ?? [])].filter(Boolean).join(', ')
-  const ended = t('call.autoSummary.endedMidStep', { step: tools.collecting, summary: result.summary ?? '' }).trim()
-  // Without a number nobody can call back: the team gets it as a message, with what the call was about.
-  const item = callbackKnown
-    ? (who
-        ? t('call.autoSummary.callBackWho', { who, detail: ended })
-        : t('call.autoSummary.callBack', { detail: ended })
-      ).trim()
-    : asItem(ended)
-  const rest = callbackKnown ? (result.actionItems ?? []) : withoutCallBacks(result.actionItems ?? [])
-  return {
-    ...result,
-    outcome: callbackKnown ? 'callback' : 'message',
-    urgency: tools.urgent ? 'urgent' : result.urgency,
-    actionItems: [{ text: item }, ...rest],
-  }
-}
-
 /** Outcomes that do not fit a call in which the assistant took a message. */
 const NOT_A_MESSAGE = new Set<CallResult['outcome']>(['answered', 'hangup'])
 const ONLY_BY_TOOLS = new Set<CallResult['outcome']>(['booked', 'transferred'])
 
 /**
  * `savedMessages` are the action items saved during the call (a transfer nobody took); the LLM is told not to repeat
- * them. `details`: what the collection steps got, which the next steps are written from. `teamLanguage`: the
- * language the call is answered in (callLanguageOf), which the owner reads it in. `callbackKnown`: the team has a number to call back on (caller ID, or one
+ * them. `teamLanguage`: the language the call is answered in (callLanguageOf), which the owner reads it in. `callbackKnown`: the team has a number to call back on (caller ID, or one
  * the caller gave: hasCallbackNumber); without one the summary is told not to ask for a call back.
  */
 export async function summarizeCall(
@@ -294,11 +230,7 @@ export async function summarizeCall(
   complete: CompleteJson,
   savedMessages: string[] = [],
   teamLanguage = 'en',
-  {
-    callbackKnown = true,
-    details = [],
-    outboundGoal = null,
-  }: { callbackKnown?: boolean; details?: readonly CollectedDetail[]; outboundGoal?: string | null } = {},
+  { callbackKnown = true, outboundGoal = null }: { callbackKnown?: boolean; outboundGoal?: string | null } = {},
 ): Promise<CallResult> {
   if (!lines.some(l => l.speaker === 'caller')) return hangupResult(teamLanguage)
   const parsed = summarySchema.parse(
@@ -308,7 +240,7 @@ export async function summarizeCall(
         // Outbound: only the transcript; the assistant takes no messages and asks for no details there.
         outboundGoal
           ? `Transcript:\n${formatTranscript(lines, true)}`
-          : summaryRequest(lines, savedMessages, callbackKnown, details),
+          : summaryRequest(lines, savedMessages, callbackKnown),
       ),
     ),
   )
@@ -333,18 +265,13 @@ export function mergeToolResults(
   result: CallResult,
   tools: {
     messages: string[]
-    urgent: boolean
     bookings?: string[]
     transferred?: boolean
-    collecting?: string | null
-    confirmedName?: string | undefined
-    confirmedNumbers?: readonly string[]
   },
   callbackKnown = true,
   language = 'en',
 ): CallResult {
-  const merged =
-    endedMidStep(result, tools, callbackKnown, language) ?? withTools(result, tools, callbackKnown, language)
+  const merged = withTools(result, tools, callbackKnown, language)
   const missing = missingInfo(merged, callbackKnown)
   return missing.length ? { ...merged, missing } : merged
 }
@@ -368,9 +295,7 @@ function withTools(
       ? 'booked'
       : taken.length && NOT_A_MESSAGE.has(guessed)
         ? 'message'
-        : tools.confirmedNumbers?.length && NOT_A_MESSAGE.has(guessed)
-          ? 'callback'
-          : guessed
+        : guessed
   const items = [...taken, ...extra]
   // A call back or message with nothing to act on would be lost in the inbox: what the call was about becomes the item.
   if (!items.length && (outcome === 'callback' || outcome === 'message') && result.summary?.trim()) {
@@ -381,7 +306,7 @@ function withTools(
   }
   // Without a number nobody can call back: a call back is a message for the team.
   const filed = !callbackKnown && outcome === 'callback' ? 'message' : outcome
-  return { ...result, outcome: filed, urgency: tools.urgent ? 'urgent' : result.urgency, actionItems: items }
+  return { ...result, outcome: filed, actionItems: items }
 }
 
 /** Outcomes the team has to act on: a message taken, a caller to call back. */

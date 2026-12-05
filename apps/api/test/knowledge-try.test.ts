@@ -1,7 +1,7 @@
 // Business info (LIN-724): Try a question answers with the assistant's real call prompt and the drafted About text;
 // help with one question and answer proposes a merge, a shorter answer or a translation. Both save nothing.
-import { actions, rolePermissions } from '@linedesk/actions'
-import { findProductsReply, SHOP_LOOKUP_TEXT, shopifyInstructions } from '@linedesk/actions/shopify-call-text'
+import { actions, BLOCK_TEXTS, rolePermissions } from '@linedesk/actions'
+import { findProductsReply, SHOP_LOOKUP_TEXT, shopifyContextText } from '@linedesk/actions/shopify-call-text'
 import type { ShopifyStore } from '@linedesk/connectors'
 import { app_connections } from '@linedesk/db'
 import { eq } from 'drizzle-orm'
@@ -62,7 +62,9 @@ describe('knowledge.try', () => {
     expect(res.body.data).toEqual({ answer: 'Yes, we clear drains the same day for $189.' })
     const [body] = bodies
     expect(body!.response_format).toBeUndefined()
-    expect(body!.messages[0]!.content).toContain('If a caller asks "Can you clear a drain today?"')
+    expect(body!.messages[0]!.content).toContain(
+      `${BLOCK_TEXTS.global.text}\nWe fix pipes.\nIf a caller asks "Can you clear a drain today?"`,
+    )
     expect(body!.messages[1]).toEqual({ role: 'user', content: 'Can you unclog my sink today?' })
     expect((await getAssistant(ws.assistant.id))!.business_profile.instructions).toBe('We fix pipes.')
     const member = await addMember(ws.id, 'member')
@@ -156,12 +158,12 @@ describe('knowledge.try with a store', () => {
         [{ name: 'find_products', arguments: '{"query":"Studio"}' }],
         'It is 49 euros.',
       )
-      const system = `PROMPT\n\n${shopifyInstructions(store.setup, store.context)}`
+      const system = `PROMPT\n\n${shopifyContextText(store.context)}`
       expect(await answerWithStore(chat, system, 'What does the Studio cost?', store)).toBe('It is 49 euros.')
       expect(asked).toEqual(['Studio'])
       expect(turns).toHaveLength(2)
       expect(turns[0]!.tools).toBe(STORE_LOOKUP_TOOLS)
-      expect(turns[0]!.messages[0]!.content).toContain("# The business's online store")
+      expect(turns[0]!.messages[0]!.content).toContain(`${BLOCK_TEXTS.shopify.text}\n<store>`)
       expect(turns[1]!.messages.at(-1)).toEqual({
         role: 'tool',
         tool_call_id: 'call_1_0',
@@ -226,7 +228,8 @@ describe('knowledge.try with a store', () => {
       expect(res.status).toBe(200)
       expect(res.body.data).toEqual({ answer: 'We sell window shelves.' })
       expect(bodies[0]!.tools).toHaveLength(2)
-      expect(bodies[0]!.messages[0]!.content).toContain("# The business's online store")
+      // The store knows nothing of this test caller and has no policies: no store block, the tools only (LIN-964).
+      expect(bodies[0]!.messages[0]!.content).not.toContain(BLOCK_TEXTS.shopify.text)
       // A key gets the answer without the store: no new way to the store's orders.
       const withKey = { ...ownerActor(shop), personalKeyId: 'pkey_1' } as Actor
       await runHandler({ tx: db, actor: withKey, now: new Date().toISOString() }, actions.get('knowledge.try')!, {
@@ -248,7 +251,7 @@ describe('knowledge.try with a store', () => {
       bodies.shift()
       await act(ws.owner, 'knowledge.try', { assistantId: ws.assistant.id, question: 'What do you sell?' })
       expect(bodies[1]!.tools).toBeUndefined()
-      expect(bodies[1]!.messages[0]!.content).not.toContain("# The business's online store")
+      expect(bodies[1]!.messages[0]!.content).not.toContain(BLOCK_TEXTS.shopify.text)
     } finally {
       await disconnect()
     }

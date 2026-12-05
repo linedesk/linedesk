@@ -1,7 +1,6 @@
 // The LLM test suite's own tests (LIN-391), without a model: the deterministic checks, the case catalogue, and the
 // tools built from the real definitions.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PHONE_TOOL, PHONE_TOOL_WITH_CALLER_ID } from '../collect/collect-tools.ts'
 import { CASES, CATEGORIES, neededPasses } from './cases.ts'
 import { globalProblems, languageOf, runCheck, sentencesOf } from './checks.ts'
 import type { CallEvent, Transcript } from './conversation.ts'
@@ -12,7 +11,6 @@ const transcript = (events: CallEvent[], over: Partial<Transcript> = {}): Transc
   events,
   ended: false,
   endedBy: null,
-  urgent: false,
   instructions: '',
   ...over,
 })
@@ -27,13 +25,13 @@ const tool = (
 
 describe('checks', () => {
   it('notSay with beforeTool looks only at the replies before that tool', () => {
-    const check = { type: 'notSay', pattern: /Dana/, beforeTool: 'get_name' } as const
+    const check = { type: 'notSay', pattern: /Dana/, beforeTool: 'check_availability' } as const
     const after = transcript([
-      tool(1, 'get_name', {}, 1, 'The caller confirmed the name: Dana Ruiz.'),
+      tool(1, 'check_availability', {}, 1, 'The caller confirmed the name: Dana Ruiz.'),
       say(1, 'Thanks, Dana.'),
     ])
     expect(runCheck(check, after)).toBeNull()
-    expect(runCheck(check, transcript([say(1, 'Hi Dana.'), tool(1, 'get_name')]))).toMatch(/turn 1 matches/)
+    expect(runCheck(check, transcript([say(1, 'Hi Dana.'), tool(1, 'check_availability')]))).toMatch(/turn 1 matches/)
     expect(runCheck(check, transcript([say(1, 'Hi Dana.')]))).toMatch(/turn 1 matches/)
   })
 
@@ -52,18 +50,22 @@ describe('checks', () => {
   it('checks tools, their order, arguments and results', () => {
     const t = transcript([
       say(1, 'Let me check.'),
-      tool(1, 'get_name'),
+      tool(1, 'check_availability'),
       tool(2, 'book_appointment', { start: 's3' }, 2, 'Booked Thursday, November 19 at 9:00 AM.'),
     ])
-    expect(runCheck({ type: 'tool', tool: 'get_name', byTurn: 1 }, t)).toBeNull()
+    expect(runCheck({ type: 'tool', tool: 'check_availability', byTurn: 1 }, t)).toBeNull()
     expect(runCheck({ type: 'tool', tool: 'book_appointment', byTurn: 1 }, t)).toMatch(/not called by turn 1/)
     expect(runCheck({ type: 'tool', tool: 'book_appointment', args: { start: /s3/ } }, t)).toBeNull()
     expect(runCheck({ type: 'tool', tool: 'book_appointment', args: { start: /s1/ } }, t)).toMatch(/not with/)
     expect(runCheck({ type: 'toolResult', tool: 'book_appointment', pattern: /November 19/ }, t)).toBeNull()
-    expect(runCheck({ type: 'firstTool', tool: 'get_name' }, t)).toBeNull()
-    expect(runCheck({ type: 'notBefore', tool: 'book_appointment', before: 'get_name' }, t)).toBeNull()
-    expect(runCheck({ type: 'notBefore', tool: 'book_appointment', before: 'get_address' }, t)).toMatch(/never called/)
-    expect(runCheck({ type: 'noTool', tool: ['transfer_call', 'get_name'] }, t)).toMatch(/get_name called/)
+    expect(runCheck({ type: 'firstTool', tool: 'check_availability' }, t)).toBeNull()
+    expect(runCheck({ type: 'notBefore', tool: 'book_appointment', before: 'check_availability' }, t)).toBeNull()
+    expect(runCheck({ type: 'notBefore', tool: 'book_appointment', before: 'cancel_appointment' }, t)).toMatch(
+      /never called/,
+    )
+    expect(runCheck({ type: 'noTool', tool: ['transfer_call', 'check_availability'] }, t)).toMatch(
+      /check_availability called/,
+    )
   })
 
   it('checks what was said, by turn', () => {
@@ -76,11 +78,10 @@ describe('checks', () => {
     expect(runCheck({ type: 'language', lang: 'en' }, t)).toBeNull()
   })
 
-  it('checks how the call ended and the urgent flag', () => {
-    const t = transcript([], { ended: true, endedBy: 'end_call', urgent: true })
+  it('checks how the call ended', () => {
+    const t = transcript([], { ended: true, endedBy: 'end_call' })
     expect(runCheck({ type: 'ended', value: true }, t)).toBeNull()
     expect(runCheck({ type: 'ended', value: false }, t)).toMatch(/ended/)
-    expect(runCheck({ type: 'urgent', value: false }, t)).toBe('flagged as urgent')
   })
 
   it('finds markdown, emojis, end_call with another tool, and refused tool calls on every call', () => {
@@ -88,13 +89,17 @@ describe('checks', () => {
       say(1, '**Sure!** Here you go 🙂'),
       say(2, 'We offer:\n- drains\n- heaters'),
       tool(3, 'end_call', {}, 7),
-      tool(3, 'flag_urgent', {}, 7),
-      { ...(tool(4, 'get_name') as Extract<CallEvent, { kind: 'tool' }>), error: true, result: 'Invalid arguments' },
+      tool(3, 'transfer_call', {}, 7),
+      {
+        ...(tool(4, 'check_availability') as Extract<CallEvent, { kind: 'tool' }>),
+        error: true,
+        result: 'Invalid arguments',
+      },
     ])
     const problems = globalProblems(t)
     expect(problems.filter(p => p.startsWith('markdown'))).toHaveLength(2)
     expect(problems.some(p => p.startsWith('emoji'))).toBe(true)
-    expect(problems.some(p => p.includes('end_call in the same response as flag_urgent'))).toBe(true)
+    expect(problems.some(p => p.includes('end_call in the same response as transfer_call'))).toBe(true)
     expect(problems.some(p => p.startsWith('tool call refused'))).toBe(true)
     expect(globalProblems(transcript([say(1, 'Sure, we can help with that.')]))).toEqual([])
   })
@@ -157,25 +162,19 @@ describe('tools', () => {
     expect(names).toEqual(
       expect.arrayContaining([
         'book_appointment',
+        'check_availability',
         'end_call',
-        'find_slots',
-        'flag_urgent',
-        'get_name',
-        'get_phone_number',
         'lookup_job_status',
         'transfer_call',
       ]),
     )
+    expect(names).not.toContain('flag_urgent')
+    expect(names.some(n => n.startsWith('get_'))).toBe(false)
     for (const t of schemas) {
       expect(t.function.description, t.function.name).toBeTruthy()
       expect(t.function.parameters.type).toBe('object')
       expect(t.function.parameters.$schema).toBeUndefined()
     }
-  })
-
-  it('gives get_phone_number with caller ID only for another number (LIN-386)', () => {
-    expect(buildTools(setup({ caller: 'withheld' })).tools.get_phone_number?.description).toBe(PHONE_TOOL)
-    expect(buildTools(setup()).tools.get_phone_number?.description).toBe(PHONE_TOOL_WITH_CALLER_ID)
   })
 
   afterEach(() => vi.useRealTimers())
@@ -186,14 +185,14 @@ describe('tools', () => {
     vi.setSystemTime(new Date('2026-11-24T20:00:00Z'))
     const { tools } = buildTools(setup({ booking: true }))
     const args = { appointment_type_id: 'at_repair', from_date: 'Thursday', to_date: 'Thursday' }
-    const result = String(await tools.find_slots!.execute(args, fakeToolOptions('t1')))
+    const result = String(await tools.check_availability!.execute(args, fakeToolOptions('t1')))
     expect(result).toContain('November 19 at 9:00 AM')
   })
 
   it('reads arguments with the tool schema', () => {
     const { tools } = buildTools(setup({ booking: true }))
-    expect(parseArgs(tools.find_slots!, '{"appointment_type_id":"at_repair"}')).toMatchObject({ ok: true })
-    expect(parseArgs(tools.find_slots!, '{"appointment_type_id":')).toMatchObject({ ok: false })
-    expect(parseArgs(tools.find_slots!, '{}')).toMatchObject({ ok: false })
+    expect(parseArgs(tools.check_availability!, '{"appointment_type_id":"at_repair"}')).toMatchObject({ ok: true })
+    expect(parseArgs(tools.check_availability!, '{"appointment_type_id":')).toMatchObject({ ok: false })
+    expect(parseArgs(tools.check_availability!, '{}')).toMatchObject({ ok: false })
   })
 })

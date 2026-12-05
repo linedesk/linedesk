@@ -1,11 +1,11 @@
 // The tools of a simulated call (LIN-391): the real definitions the worker gives the model (assistantTools, built with
 // light fakes for the LiveKit and API pieces), sent as OpenAI function schemas the way LiveKit's OpenAI plugin sends
 // them, so a new or changed tool description is tested without touching this suite. When the model calls one:
-// - find_slots, book_appointment, cancel_appointment, reschedule_appointment, lookup_* and flag_urgent run their real
-//   code against a fake API that answers what the case says (free times, a lookup answer, a failure);
-// - collection steps (get_name, ...) and transfer_call, which talk to the caller themselves or dial out, return what
-//   the real step returns for the outcome the case picks (describeOutcome, notConnectedReply);
-// - end_call is played by the conversation engine (conversation.ts), with the worker's real closing flow.
+// - check_availability, book_appointment, cancel_appointment, reschedule_appointment, lookup_* and the store's tools
+//   run their real code against a fake API that answers what the case says (free times, a lookup answer, a failure);
+// - transfer_call, which dials out, returns what the real tool returns for the outcome the case picks
+//   (notConnectedReply);
+// - end_call is played by the conversation engine (conversation.ts): one call ends the call.
 import {
   type BookData,
   type CallAskWebhookData,
@@ -32,11 +32,8 @@ import { ActionError, type ApiClient } from '../api-client.ts'
 import { assistantTools, type Transfer } from '../assistant-tools.ts'
 import type { CallLog } from '../call-log.ts'
 import type { CallSession } from '../call-session.ts'
-import type { CollectContext } from '../collect/collect-tools.ts'
-import { describeOutcome, type CollectOutcome } from '../collect/collection.ts'
-import { callerIdOf } from '../callback-number.ts'
 import { teamWords } from '../team-text.ts'
-import type { Setup } from './setups.ts'
+import { BUSINESS_NUMBER, type Setup } from './setups.ts'
 
 /** A tool as the chat completions API takes it. */
 export type OpenAiTool = {
@@ -49,7 +46,7 @@ export type Tools = Record<string, llm.AnonFunctionTool<any, any, any>>
 
 /** What the fake world answers; every field has a default (simDefaults). */
 export type SimOptions = {
-  /** Free times find_slots finds, as ISO starts; [] for none; 'fail' when the calendar cannot be reached. */
+  /** Free times check_availability finds, as ISO starts; [] for none; 'fail' when the calendar cannot be reached. */
   slots?: string[] | 'fail'
   /** Whether book_appointment goes through. */
   bookFails?: boolean
@@ -57,59 +54,8 @@ export type SimOptions = {
   changeMatches?: boolean
   /** What lookup_* answers: an answer text, or 'fail' (the business's system cannot be reached). */
   lookup?: string | 'fail'
-  /** How each collection step ends; default: confirmed with the demo caller's details. */
-  steps?: Partial<Record<CollectTool, StepOutcome>>
   /** Whether the person picks up when the assistant puts the caller through. */
   transfer?: 'connected' | 'not_connected'
-}
-
-export type CollectTool = 'get_name' | 'get_phone_number' | 'get_address' | 'get_email'
-export const COLLECT_TOOLS: readonly CollectTool[] = ['get_name', 'get_phone_number', 'get_address', 'get_email']
-export const isCollectTool = (name: string): name is CollectTool => (COLLECT_TOOLS as readonly string[]).includes(name)
-
-/** A step's end, as the caller would bring it about. */
-export type StepOutcome =
-  | { status: 'confirmed'; value: string }
-  | { status: 'declined'; reason: string }
-  | { status: 'incomplete'; partial?: string }
-  /** `once`: only the first call asks; later calls are confirmed with the demo details (a caller who then answers). */
-  | { status: 'question'; question: string; once?: true }
-
-const STEP_LABEL: Record<CollectTool, string> = {
-  get_name: 'name',
-  get_phone_number: 'callback number',
-  get_address: 'address',
-  get_email: 'email address',
-}
-
-export const DEMO_DETAILS: Record<CollectTool, string> = {
-  get_name: 'Dana Ruiz',
-  get_phone_number: '+1 503 555 0177',
-  get_address: '4512 NE Fremont St, Portland, OR 97213',
-  get_email: 'dana.ruiz@example.com',
-}
-
-/** What a collection step returns to the assistant for an outcome (the real describeOutcome). */
-export function stepResult(
-  tool: CollectTool,
-  outcome: StepOutcome | undefined,
-  setup: Setup,
-): { result: string; value: string | null } {
-  const label = tool === 'get_phone_number' ? 'callback number' : STEP_LABEL[tool]
-  const o = outcome ?? { status: 'confirmed', value: DEMO_DETAILS[tool] }
-  const full: CollectOutcome =
-    o.status === 'confirmed'
-      ? { status: 'confirmed', label, value: o.value }
-      : o.status === 'declined'
-        ? { status: 'declined', label, reason: o.reason }
-        : o.status === 'incomplete'
-          ? { status: 'incomplete', label, partial: o.partial ?? null }
-          : { status: 'question', label, question: o.question, partial: null }
-  const callerId = setup.caller?.phone ?? null
-  return {
-    result: describeOutcome(full, { callerId, testCall: setup.caller?.testCall === true }),
-    value: o.status === 'confirmed' ? o.value : null,
-  }
 }
 
 /** Default free times: the next three weekdays after `now`, at 9 AM and 1 PM Portland time (PST). */
@@ -298,7 +244,7 @@ function fakeApi(setup: Setup, sim: SimOptions): ApiClient {
       return { data }
     }
     if (action === shopifyChangeOrder) return { data: changeShopOrder(setup, input) }
-    // Recording the transfer, the urgent flag, ...: the fake API takes it.
+    // Recording the transfer, ...: the fake API takes it.
     return { data: {} }
   }
   return { run } as unknown as ApiClient
@@ -306,8 +252,6 @@ function fakeApi(setup: Setup, sim: SimOptions): ApiClient {
 
 /** What the tools record on the call; only what they read back matters here. */
 export type FakeLog = {
-  confirmedName: string | null
-  confirmedAddress: string | null
   bookings: string[]
   /** What the store-order check reads (storeOrderCall): the caller's lines and whether a Shopify tool ran. */
   lines: { speaker: string; text: string }[]
@@ -330,22 +274,11 @@ export function fakeToolOptions(id: string): llm.ToolOptions {
 export type SimTools = {
   tools: Tools
   log: FakeLog
-  urgent: { flagged: boolean }
 }
 
-/** The real tools of a call with this setup (assistantTools in assistant-tools.ts). */
-export function buildTools(setup: Setup, sim: SimOptions = {}): SimTools {
-  const log: FakeLog = {
-    confirmedName: null,
-    confirmedAddress: null,
-    bookings: [],
-    lines: [],
-    storeOrder: false,
-    record() {},
-    words: teamWords('en'),
-  }
-  const urgent = { flagged: false }
-  const call = {
+/** The call as the worker knows it at its start, for this setup (the tools and the prompt read it). */
+export function simCall(setup: Setup): CallSession {
+  return {
     callId: 'call_llm_test',
     workspaceId: setup.assistant.workspace_id,
     assistant: setup.assistant,
@@ -356,27 +289,31 @@ export function buildTools(setup: Setup, sim: SimOptions = {}): SimTools {
     shopify: setup.shopify,
     caller: setup.caller,
     contact: setup.caller?.phone ? { name: setup.caller.name, phone: setup.caller.phone } : null,
+    timeZone: setup.timeZone,
+    teamLanguage: setup.teamLanguage,
+    businessNumber: BUSINESS_NUMBER,
   } as unknown as CallSession
-  const collect = {
-    log,
-    today: () => setup.booking?.todayDate ?? '2026-11-17',
-    callerId: callerIdOf(call),
-    testCall: setup.caller?.testCall === true,
-  } as unknown as CollectContext
+}
+
+/** The real tools of a call with this setup (assistantTools in assistant-tools.ts). */
+export function buildTools(setup: Setup, sim: SimOptions = {}): SimTools {
+  const log: FakeLog = {
+    bookings: [],
+    lines: [],
+    storeOrder: false,
+    record() {},
+    words: teamWords('en'),
+  }
   const transfer = (setup.transfers.length ? { contacts: setup.transfers } : null) as Transfer
   const tools = assistantTools(
     fakeApi(setup, sim),
-    call,
+    simCall(setup),
     log as unknown as CallLog,
     () => 'end_call is played by the conversation engine',
-    async () => {
-      urgent.flagged = true
-    },
     transfer,
-    collect,
     () => {},
   ) as Tools
-  return { tools, log, urgent }
+  return { tools, log }
 }
 
 /** The tools as LiveKit's OpenAI plugin sends them: sorted by name, the zod parameters as JSON schema, not strict. */

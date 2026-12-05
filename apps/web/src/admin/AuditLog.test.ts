@@ -180,8 +180,6 @@ const AUDITED_ACTION_NAMES = [
   'voiceCloning.set',
   'germanNumbers.set',
   'callQuality.set',
-  'systemPrompt.setPart',
-  'systemPrompt.resetPart',
   'afterCallTranscript.set',
   'setupEmails.set',
   'user.invite',

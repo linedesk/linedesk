@@ -221,6 +221,12 @@ export type HolidayCalendar = {
 export type HolidayChange = { date: string; name: string; open: boolean; start: string | null; end: string | null }
 /** The main language an assistant speaks (missing: the workspace language when calls can be answered in it, else English) and the ones besides it (`languages.ts` in @linedesk/actions validates the codes). */
 export type AssistantLanguages = { main?: string; mode: 'english' | 'allowed' | 'any'; allowed: string[] }
+/** One preset of an assistant's prompt (LIN-964, assistant-template.ts in @linedesk/actions): on or off, and its text (null: the default text). */
+export type AssistantPresetSetting = { on: boolean; text: string | null }
+/** An own variable of an assistant's prompt, `{{name}}`, with its default value. */
+export type AssistantVariable = { name: string; value: string }
+/** The tool descriptions an owner changed, by tool name; null or missing: the default text. */
+export type AssistantToolTexts = Record<string, string | null>
 export type BusinessProfile = {
   /** Free text from the business: what the assistant should know and do. When set, the agent uses it instead of the fields below. */
   instructions?: string

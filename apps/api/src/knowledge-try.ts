@@ -1,24 +1,24 @@
 // Business info (LIN-724): Try a question, and help with one question and answer. Both are reads: they ask the
-// language model and save nothing. Try a question uses the assistant's real call prompt (buildInstructions, the same
-// function the voice agent uses) with the drafted About text, so the answer is the one a caller would get.
+// language model and save nothing. Try a question uses the assistant's real call prompt (buildAssistantPrompt, the same
+// builder the voice agent uses, LIN-964) with the drafted Global instructions, so the answer is the one a caller would get.
 import {
+  buildAssistantPrompt,
   type ImproveKind,
   type KnowledgeImproveData,
   languageNames,
   providerFailureReasonLabel,
   shopifyFindOrders,
 } from '@linedesk/actions'
-import { buildInstructions } from '@linedesk/actions/call-prompt'
 import {
   findOrdersReply,
   findProductsReply,
   SHOP_LOOKUP_TEXT,
-  shopifyInstructions,
+  shopifyContextText,
 } from '@linedesk/actions/shopify-call-text'
 import { workspace_settings } from '@linedesk/db'
 import { eq } from 'drizzle-orm'
 import { assistantIn } from './assistants.ts'
-import { bookingContext, DEFAULT_TIME_ZONE } from './bookings.ts'
+import { DEFAULT_TIME_ZONE } from './bookings.ts'
 import type { Actor } from './context.ts'
 import { db } from './db.ts'
 import {
@@ -30,12 +30,10 @@ import {
   evaluationModel,
 } from './evaluations.ts'
 import { type Handler, Reject } from './handler-context.ts'
-import type { businessHoursFor } from './handlers.ts'
 import { mayRunWhileImpersonating } from './impersonation-guard.ts'
 import { reasonOf } from './provider-errors.ts'
 import { createFailureLimiter } from './rate-limit.ts'
 import { type StoreLookups, storeLookups } from './shopify-calls.ts'
-import { promptOverridesForCall } from './system-prompt.ts'
 import { workspaceLocale } from './workspace-locale.ts'
 
 /** Model requests per workspace and hour (Try a question and help together), per API process. */
@@ -61,16 +59,8 @@ function modelFailed(e: unknown): never {
 
 type TryInput = { assistantId: string; question: string; instructions?: string }
 
-/** The assistant's call prompt for a caller with no number (a test), with `instructions` as its About text. */
-type HoursFor = typeof businessHoursFor
-
-/** handlers.ts passes its businessHoursFor in (as transferHandlers): importing it here would be an import cycle. */
-export async function tryPrompt(
-  hoursFor: HoursFor,
-  workspaceId: string,
-  input: TryInput,
-  now = new Date(),
-): Promise<string> {
+/** The assistant's call prompt for a caller with no number (a test), with `instructions` as its Global instructions. */
+export async function tryPrompt(workspaceId: string, input: TryInput, now = new Date()): Promise<string> {
   // assistantIn refuses an assistant of another workspace; with an id it never returns null.
   const saved = (await assistantIn(db, workspaceId, input.assistantId))!
   const assistant =
@@ -87,21 +77,16 @@ export async function tryPrompt(
     })
     .from(workspace_settings)
     .where(eq(workspace_settings.workspace_id, workspaceId))
-  const iso = now.toISOString()
   const locale = await workspaceLocale(db, workspaceId, zone ?? null)
-  return buildInstructions(
+  return buildAssistantPrompt({
     assistant,
-    await hoursFor(db, workspaceId, iso),
-    await bookingContext(db, workspaceId, iso, { assistantId: assistant.id }),
-    [],
-    null,
-    zone?.timezone ?? DEFAULT_TIME_ZONE,
-    now.getTime(),
-    null,
-    false,
-    locale.resolvedLanguage,
-    await promptOverridesForCall(db),
-  )
+    context: {
+      now: now.getTime(),
+      timeZone: zone?.timezone ?? DEFAULT_TIME_ZONE,
+      workspaceLanguage: locale.resolvedLanguage,
+      direction: 'inbound',
+    },
+  }).text
 }
 
 // Help with one question and answer: text the language model reads (rule 11; a maintainer approved this wording).
@@ -164,9 +149,9 @@ const mayAskStore = (actor: Actor) =>
 /** Lookups one question may make before the answer (each is a few requests to the store); then the model answers with what it has. */
 export const STORE_LOOKUPS_PER_TRY = 3
 
-/** The call prompt with the store's part, joined as the voice agent joins them. */
+/** The call prompt with the store's part last, as the prompt builder adds it on a call. */
 const withStorePart = (prompt: string, store: StoreLookups) =>
-  [prompt, shopifyInstructions(store.setup, store.context)].filter(Boolean).join('\n\n')
+  [prompt, shopifyContextText(store.context)].filter(Boolean).join('\n\n')
 
 const text = { type: 'string' } as const
 const described = <T extends object>(schema: T, description: string) => ({ ...schema, description })
@@ -281,10 +266,10 @@ type ImproveInput = {
   language?: string
 }
 
-export const knowledgeTryHandlers = (hoursFor: HoursFor): Record<string, Handler> => ({
+export const knowledgeTryHandlers = (): Record<string, Handler> => ({
   'knowledge.try': async (ctx, input: TryInput) => {
     const workspaceId = spend(ctx.actor.workspaceId)
-    const prompt = await tryPrompt(hoursFor, workspaceId, input)
+    const prompt = await tryPrompt(workspaceId, input)
     const model = await evaluationModel(db, fetch, { maxTokens: 400, timeoutMs: 30_000, json: false })
     if (!model) throw Reject.t('server.api.knowledge.noModel')
     const store = mayAskStore(ctx.actor) ? await storeLookups(ctx, workspaceId) : null

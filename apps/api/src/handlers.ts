@@ -21,7 +21,6 @@ import {
   buyableAreaCode,
   buyOfferIn,
   countryOfNumber,
-  behaviourOn,
   english,
   isPickable,
   followLanguageDefault,
@@ -132,6 +131,7 @@ import { personalKeyHandlers } from './personal-keys.ts'
 import { oauthHandlers } from './oauth.ts'
 import { recordHandlers } from './records.ts'
 import { assistantForNumber, assistantHandlers, assistantIn } from './assistants.ts'
+import { assistantTemplateHandlers } from './assistant-template.ts'
 import {
   assistantVersionHandlers,
   lockAssistantVersion,
@@ -222,7 +222,6 @@ import { workspaceLocale } from './workspace-locale.ts'
 import { applyCountryDefaults } from './country-defaults.ts'
 import { publicHolidayHandlers } from './public-holidays.ts'
 import { checkAssistantVoice, releaseUnusedClones, voiceHandlers, voicePreparers } from './voices.ts'
-import { promptOverridesForCall, systemPromptHandlers } from './system-prompt.ts'
 import { sampleHandlers } from './sample-calls.ts'
 import { goLiveChecklistHandlers } from './go-live-checklist.ts'
 import {
@@ -678,10 +677,10 @@ async function openCall(
       })
   // "Don't keep" recordings: the agent does not record at all (the transcript comes from live speech recognition).
   const keepRecording = await keepsRecordings(tx, workspace_id)
-  // A returning caller's last calls and upcoming bookings: only a phone caller matched to a contact, and only when the
-  // assistant's owner leaves "Know the caller's previous calls" on.
+  // A returning caller's last calls and upcoming bookings: only a phone caller matched to a contact, and only while the
+  // assistant's contact memory is on (they go into its memory block).
   const history =
-    source !== 'test' && contact && known && !blocked && behaviourOn(assistant?.behaviours, 'caller_history')
+    source !== 'test' && contact && known && !blocked && assistant?.contact_memory !== false
       ? await callerHistory(tx, workspace_id, contact.row, {
           callId: id,
           now,
@@ -729,8 +728,6 @@ async function openCall(
       keys: call!.partner_keys && !blocked ? ('partner' as const) : null,
       // The speech recognition model of the level that answers (Server admin › Features › Call quality).
       sttModel: forCall?.sttModel ?? null,
-      // The instance admin's wording for parts of the system prompt (Server admin › System prompt; LIN-346).
-      promptOverrides: blocked ? {} : await promptOverridesForCall(tx),
     },
   }
 }
@@ -1367,6 +1364,7 @@ const handlers: Record<string, Handler> = {
   ...textHandlers,
   ...providerHealthHandlers,
   ...assistantHandlers,
+  ...assistantTemplateHandlers,
   ...assistantVersionHandlers,
   ...impersonationHandlers,
   ...teamHandlers,
@@ -1382,7 +1380,6 @@ const handlers: Record<string, Handler> = {
   ...insightsHandlers,
   ...transferHandlers(businessHoursFor),
   ...voiceHandlers,
-  ...systemPromptHandlers,
   ...brandingHandlers,
   ...sampleHandlers,
   ...goLiveChecklistHandlers,
@@ -1437,7 +1434,7 @@ const handlers: Record<string, Handler> = {
   ...webhookHandlers,
   ...integrationHandlers,
   ...knowledgeHandlers,
-  ...knowledgeTryHandlers(businessHoursFor),
+  ...knowledgeTryHandlers(),
   ...businessHandlers,
   ...knowledgeQuestionHandlers,
   ...callExportHandlers,

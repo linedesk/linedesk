@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { withoutRecordingSentence, withRecordingSentence } from './assistant-prompt.ts'
+import { withoutRecordingSentence, withRecordingSentence } from './greeting-text.ts'
 
 // The recording notice as part of the greeting text (LIN-819).
 

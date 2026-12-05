@@ -88,6 +88,15 @@ const expectedRights: Record<Right, readonly string[]> = {
     'emailRouting.get',
     'assistant.create',
     'assistant.delete',
+    // The assistant prompt's template model (LIN-964): prompt, template, presets, variables, contact memory, tool
+    // descriptions, Full prompt.
+    'assistant.setPrompt',
+    'assistant.applyTemplate',
+    'assistant.setPreset',
+    'assistant.setVariables',
+    'assistant.setContactMemory',
+    'assistant.setToolText',
+    'assistant.fullPrompt',
     'assistant.versions',
     'assistant.version',
     'assistant.restoreVersion',
@@ -281,9 +290,6 @@ const expectedRights: Record<Right, readonly string[]> = {
     'callQuality.get',
     'callQuality.set',
     // The fixed parts of the assistant's system prompt, for the whole install (LIN-346).
-    'systemPrompt.get',
-    'systemPrompt.setPart',
-    'systemPrompt.resetPart',
     'afterCallTranscript.get',
     'afterCallTranscript.set',
     // Billing through Stripe on or off for the install.

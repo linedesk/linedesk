@@ -34,17 +34,16 @@ function session(agentState = 'thinking') {
   return { session: s as unknown as FillerSession & { agentState: string; userState: string }, callerSays }
 }
 
-test('the slow tools: lookups and the calendar; not end_call, collection steps or transfer_call', () => {
+test('the slow tools: lookups and the calendar; not end_call or transfer_call', () => {
   for (const name of [
     'lookup_order_status',
-    'find_slots',
+    'check_availability',
     'book_appointment',
     'cancel_appointment',
     'reschedule_appointment',
   ])
     expect(isSlowTool(name)).toBe(true)
-  for (const name of ['end_call', 'flag_urgent', 'get_name', 'confirm_digits', 'transfer_call'])
-    expect(isSlowTool(name)).toBe(false)
+  for (const name of ['end_call', 'find_slots', 'transfer_call']) expect(isSlowTool(name)).toBe(false)
 })
 
 // LIN-341: the lookup ran with no words before it, and the caller heard seconds of silence.

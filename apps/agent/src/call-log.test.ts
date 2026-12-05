@@ -34,7 +34,6 @@ function talkedCall(call: CallSession) {
   log.record('agent', 'How can I help?')
   log.record('caller', 'My sink is leaking.')
   log.messages.push('Call back about the sink')
-  log.urgent = true
   return log
 }
 
@@ -74,7 +73,7 @@ test("an outbound call that did not reach the person says so, so call.dial's ret
   )
 })
 
-test('finishes with the summary; messages taken and the urgent flag are kept', async () => {
+test('finishes with the summary; messages taken are kept', async () => {
   const call = fakeCall(undefined, '+15035550142')
   const complete = vi.fn<CompleteJson>(async () => answer)
   await finishCall(call, talkedCall(call), complete, noWait)
@@ -83,7 +82,7 @@ test('finishes with the summary; messages taken and the urgent flag are kept', a
     expect.objectContaining({
       title: 'Leak',
       outcome: 'callback',
-      urgency: 'urgent',
+      urgency: 'normal',
       actionItems: [{ text: 'Call back about the sink' }, { text: 'Send a plumber' }],
     }),
   )
@@ -101,7 +100,6 @@ test('a timed-out summary is not repeated; the message taken becomes title and s
       title: 'Call back about the sink',
       summary: 'Call back about the sink',
       outcome: 'message',
-      urgency: 'urgent',
       actionItems: [{ text: 'Call back about the sink' }],
     }),
   )
@@ -220,7 +218,7 @@ test('the corrected transcript is summarized again and replaces the first summar
   expect(call.finalize).toHaveBeenCalledWith(
     expect.objectContaining({
       title: 'Leak',
-      urgency: 'urgent',
+      urgency: 'normal',
       actionItems: [{ text: 'Call back about the sink' }, { text: 'Send a plumber' }],
       previous: {
         actionItems: ['Listen again'],

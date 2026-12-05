@@ -22,10 +22,6 @@ LiveKit Agents
   (https://github.com/livekit/agents and https://github.com/livekit/agents-js),
   Copyright LiveKit, Inc., licensed under the Apache License 2.0 (a copy is in
   licenses/Apache-2.0.txt):
-  - apps/agent/src/collect/collectors.ts and apps/agent/src/collect/collect-task.ts
-    are ported from LiveKit's Python ready-made tasks (GetPhoneNumberTask,
-    GetNameTask, GetEmailTask, GetAddressTask); their prompts and checks are
-    close to LiveKit's.
   - patches/@livekit__agents.patch changes the LiveKit Agents package itself.
   Linedesk changed these parts. The changes are under the MIT license.
 

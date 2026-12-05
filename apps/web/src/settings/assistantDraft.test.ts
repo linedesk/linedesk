@@ -1,12 +1,6 @@
 import type { Assistant } from '@linedesk/db/types'
 import { describe, expect, it } from 'vitest'
-import {
-  DEFAULT_SILENCE_CLOSING,
-  TRANSFER_CONTACTS_MAX,
-  disclosesAi,
-  withDisclosure,
-  withoutDisclosure,
-} from '@linedesk/actions'
+import { DEFAULT_SILENCE_CLOSING, TRANSFER_CONTACTS_MAX } from '@linedesk/actions'
 import {
   draftOf,
   draftProblem,
@@ -134,24 +128,6 @@ describe('draft', () => {
     expect(spokenLength('Hi.')).toBe('About 1 s')
     expect(spokenLength('  ')).toBe('nothing to say yet')
     expect(spokenLength('Thanks for calling Brightwater, this is Maya. How can I help?')).toBe('About 4 s')
-  })
-})
-
-describe('AI disclosure in the greeting', () => {
-  const greeting = 'Thanks for calling Brightwater Plumbing & Heating. This is Maya, the AI assistant. How can I help?'
-  it('removes and adds it back where the name is', () => {
-    const off = withoutDisclosure(greeting)
-    expect(off).toBe('Thanks for calling Brightwater Plumbing & Heating. This is Maya. How can I help?')
-    expect(disclosesAi(off)).toBe(false)
-    expect(withDisclosure(off, 'Maya')).toBe(greeting)
-  })
-  it('adds a sentence when the greeting does not name the assistant', () => {
-    expect(withDisclosure('Thanks for calling. How can I help?', 'Maya')).toBe(
-      'Thanks for calling. This is Maya, the AI assistant. How can I help?',
-    )
-    expect(withDisclosure('', 'Maya')).toBe('This is Maya, the AI assistant.')
-    expect(withDisclosure(greeting, 'Maya')).toBe(greeting)
-    expect(withoutDisclosure('Hi, this is Maya, a virtual assistant.')).toBe('Hi, this is Maya.')
   })
 })
 

@@ -50,7 +50,7 @@ export type FillerOptions = FillerTimes & { stillLine?: () => string }
 /** The tools that wait on another system; the others answer at once or speak themselves (collection steps, transfer_call). */
 export const isSlowTool = (name: string) =>
   name.startsWith('lookup_') ||
-  ['find_slots', 'book_appointment', 'cancel_appointment', 'reschedule_appointment'].includes(name)
+  ['check_availability', 'book_appointment', 'cancel_appointment', 'reschedule_appointment'].includes(name)
 
 /** The session, as far as the filler needs it. */
 export type FillerSession = {

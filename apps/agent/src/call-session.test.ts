@@ -1,11 +1,11 @@
 import { initializeLogger } from '@livekit/agents'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
-import { DEMO_LINE_LANGUAGES, demoLines, LANGUAGES, spokenLines, voiceSpeaks } from '@linedesk/actions'
+import { DEMO_LINE_LANGUAGES, demoLines, LANGUAGES, languageLine, spokenLines, voiceSpeaks } from '@linedesk/actions'
 import { callLimitOf, callOrigin, startCall, TEST_CALL_LIMIT_MS } from './call-session.ts'
 import { configFromEnv } from './config.ts'
 import { callLanguagesOf, callVoicesOf, createPipeline, deepgramChoice } from './pipeline.ts'
 import { BLOCKED_LINE, BUSY_LINE, OVER_CAP_LINE, unansweredLine } from './busy-line.ts'
-import { buildInstructions } from './prompt.ts'
+import { callerMemoryText } from './prompt.ts'
 
 const sip = { 'sip.phoneNumber': '+15035550191', 'sip.trunkPhoneNumber': '+15035550142' }
 
@@ -301,7 +301,7 @@ test('the usage level call.start decided reaches the call; an install without bi
   expect((await startCall(api({}), phone)).sttModel).toBeNull()
 })
 
-test('the contact call.start matched reaches the instructions with its note; a withheld number brings none', async () => {
+test("the contact call.start matched reaches the caller's memory with its note; a withheld number brings none", async () => {
   const api = (contact: unknown) =>
     ({ run: async () => ({ data: { callId: 'c', workspaceId: 'ws_1', assistant: null, contact } }) }) as never
   const phone = { kind: 'phone', from: '+15035550191', to: '+15035550142' } as const
@@ -309,21 +309,15 @@ test('the contact call.start matched reaches the instructions with its note; a w
     api({ id: 'ct_1', name: 'Dana Ortiz', name_source: 'member', note: 'Prefers mornings.' }),
     phone,
   )
-  expect(buildInstructions(known.assistant, known.businessHours, known.booking, [], known.caller)).toContain(
-    '<caller_notes>Prefers mornings.</caller_notes>',
-  )
+  expect(callerMemoryText(known.caller)).toContain('Prefers mornings.')
   // A name only a caller gave: the notes go in too (no name check).
   const unconfirmed = await startCall(
     api({ id: 'ct_1', name: 'Dana Ortiz', name_source: 'caller', note: 'Prefers mornings.' }),
     phone,
   )
-  expect(
-    buildInstructions(unconfirmed.assistant, unconfirmed.businessHours, unconfirmed.booking, [], unconfirmed.caller),
-  ).toContain('<caller_notes>Prefers mornings.</caller_notes>')
+  expect(callerMemoryText(unconfirmed.caller)).toContain('Prefers mornings.')
   const withheld = await startCall(api(null), { ...phone, from: 'anonymous' })
-  expect(
-    buildInstructions(withheld.assistant, withheld.businessHours, withheld.booking, [], withheld.caller),
-  ).not.toContain('caller_notes')
+  expect(callerMemoryText(withheld.caller)).toBeNull()
 })
 
 test('a returning phone caller hears the usual greeting; their history reaches the prompt, a withheld number brings none', async () => {
@@ -363,7 +357,7 @@ test('a returning phone caller hears the usual greeting; their history reaches t
   }
   // An assistant row of the release before still carries the old text for returning callers: not said.
   const older = await startCall(
-    api({ ...row, greeting_known_caller: 'Welcome back, {first_name}!' }, linda, callerHistory),
+    api({ ...row, greeting_known_caller: 'Welcome back, {first_name}!' } as typeof row, linda, callerHistory),
     phone,
   )
   expect(older.assistant?.greeting).toBe('Hello, this is Maya.')
@@ -384,7 +378,6 @@ test('a public demo call says it is a demo right after the greeting; other test 
     id: 'as_1',
     name: 'Maya',
     greeting: 'Thanks for calling Ridgeline Auto Care. This is Maya, the AI assistant. How can I help?',
-    ai_disclosure: 'at_start',
     business_profile: {},
   }
   const api = {
@@ -428,7 +421,6 @@ describe('a public demo call in the language the visitor picked (mainLanguage in
     id: 'as_1',
     name: 'Maya',
     greeting: 'Thanks for calling Ridgeline Auto Care. This is Maya, the AI assistant. How can I help?',
-    ai_disclosure: 'at_start',
     business_profile: {},
   }
   const api = {
@@ -489,10 +481,8 @@ describe('a public demo call in the language the visitor picked (mainLanguage in
       expect(pipeline.turnHandling?.turnDetection).toBe('stt')
       // The default voice model (ElevenLabs Flash v2.5) speaks it; the voice is told the language (createTts: languages.main).
       expect(voices.every(voice => voiceSpeaks(voice, code))).toBe(true)
-      // The instructions say to speak only that language.
-      expect(buildInstructions(call.assistant, null)).toContain(
-        `Speak ${LANGUAGES[code]} only, whatever language the caller speaks.`,
-      )
+      // The language line says to reply in that language.
+      expect(languageLine(call.assistant!.languages)).toBe(`Always reply in ${LANGUAGES[code]}.`)
     },
   )
 })

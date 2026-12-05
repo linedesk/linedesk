@@ -235,7 +235,7 @@ test("the realtime session is opened with the assistant's voice, and its fixed l
 beforeAll(() => initializeLogger({ pretty: false, level: 'fatal' }))
 
 test('a caller turn may take a whole booking in tool rounds, on the three stages and on a realtime model', async () => {
-  // find_slots, get_name, get_phone_number, get_address, get_email, book_appointment: six rounds in one turn.
+  // Six tool rounds in one turn (lookups, then book_appointment).
   expect(MAX_TOOL_STEPS + 1).toBeGreaterThanOrEqual(6)
   const stages = await configFromEnv({
     DEEPGRAM_API_KEY: 'dg',

@@ -1,29 +1,17 @@
 // One simulated call (LIN-391): the real system prompt and tools, the configured model, and a caller who says the
 // case's lines (or an LLM playing the caller). Text only: no speech, no LiveKit session. It mirrors what the worker
 // does around the model: the greeting as the first assistant message, up to MAX_TOOL_STEPS tool rounds per caller
-// turn (the last one with tools off), no extra round after end_call (skipEndCallReplies) or after flag_urgent when
-// the assistant already spoke (skipQuietToolReplies), the closing flow of end_call (closingFlow, LIN-358), one
-// "go on" nudge after an empty reply (nudgeIfQuiet), and the language rule once the caller switched to another
-// allowed language (spokenLanguageRule).
+// turn (the last one with tools off), no extra round after end_call (skipEndCallReplies), end_call ending the call in
+// one call (LIN-964), and one "go on" nudge after an empty reply (nudgeIfQuiet). The prompt is the one the worker
+// builds (callInstructions, the template model).
 import { type Language, spokenLines } from '@linedesk/actions'
-import { asksAnythingElse, asksCaller, closingFlow, END_CALL_ASKED, END_CALL_ENDS, withoutEndCall } from '../hang-up.ts'
+import { callInstructions } from '../call-instructions.ts'
+import { asksCaller, END_CALL_ENDS } from '../hang-up.ts'
 import { MAX_TOOL_STEPS } from '../pipeline.ts'
-import { buildInstructions, spokenLanguageRule } from '../prompt.ts'
-import { shopifyInstructions } from '../shopify-tools.ts'
-import { SHOP_CONTEXT } from './tools.ts'
 import { connectingLine, notConnectedReply } from '../transfer.ts'
-import { promisesUrgent } from '../urgent-promise.ts'
 import type { ChatMessage, Model, ToolCall } from './model.ts'
 import type { Setup } from './setups.ts'
-import {
-  buildTools,
-  fakeToolOptions,
-  isCollectTool,
-  openAiTools,
-  parseArgs,
-  type SimOptions,
-  stepResult,
-} from './tools.ts'
+import { buildTools, fakeToolOptions, openAiTools, parseArgs, SHOP_CONTEXT, type SimOptions, simCall } from './tools.ts'
 
 /** What happened on the call, in order. `turn`: the caller turn it answers (0: the greeting). */
 export type CallEvent =
@@ -39,7 +27,7 @@ export type CallEvent =
       response: number
       error?: boolean
     }
-  /** A fixed line the agent says itself (the greeting, "anything else?", the goodbye, the transfer's connecting line). */
+  /** A fixed line the agent says itself (the greeting, the goodbye, the transfer's connecting line). */
   | { kind: 'line'; turn: number; text: string; why: string }
   | { kind: 'note'; turn: number; text: string }
 
@@ -47,22 +35,19 @@ export type Transcript = {
   events: CallEvent[]
   ended: boolean
   endedBy: 'end_call' | 'transfer' | 'caller' | null
-  /** flag_urgent called, or the worker's guard would flag it (the assistant said it is flagged). */
-  urgent: boolean
   /** The system prompt of the call (for the report of a failed run). */
   instructions: string
 }
 
-/** A caller turn: a line, optionally with the language it is in (the worker learns it from speech recognition). */
+/** A caller turn: a line, optionally with the language it is in (as speech recognition would report it; the prompt
+ * says how to answer, LIN-964). */
 export type CallerTurn = string | { say: string; lang?: Language }
 
 /** An LLM playing the caller, for open-ended cases. */
-/** `lang`: the language the caller speaks, as speech recognition would report it (the worker's language rule). */
+/** `lang`: the language the caller speaks, as speech recognition would report it. */
 export type SimulatedCaller = { persona: string; goal: string; maxTurns?: number; lang?: Language }
 
 const NUDGE = 'Go on with the call: answer what the caller asked or wanted, or ask for what you still need.'
-/** Tools whose result the caller need not hear when the assistant already spoke (worker.ts QUIET_TOOLS). */
-const QUIET_TOOLS = new Set(['flag_urgent'])
 /** transfer_call's answer to a second try (transfer-tool.ts). */
 const TRANSFER_TRIED = 'You already tried to transfer this call. Take a message instead.'
 
@@ -73,37 +58,21 @@ export async function runCall(
   script: { turns?: CallerTurn[]; caller?: SimulatedCaller },
   { model, callerModel, sim = {} }: RunOptions,
 ): Promise<Transcript> {
-  const { tools, log, urgent } = buildTools(setup, sim)
+  const { tools, log } = buildTools(setup, sim)
   const toolList = openAiTools(tools)
-  let spoken: Language | null = null
-  const instructionsNow = () =>
-    [
-      buildInstructions(
-        setup.assistant,
-        setup.hours,
-        setup.booking,
-        setup.transfers,
-        setup.caller,
-        setup.timeZone,
-        setup.now,
-        setup.callerDetails,
-        setup.lookups.length > 0,
-        setup.teamLanguage,
-      ),
-      // What the worker adds once call.start named a store (shopify-tools.ts): its part of the instructions.
-      setup.shopify ? shopifyInstructions(setup.shopify, SHOP_CONTEXT) : null,
-      spoken ? spokenLanguageRule(setup.assistant, spoken) : null,
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-  const t: Transcript = { events: [], ended: false, endedBy: null, urgent: false, instructions: instructionsNow() }
+  const call = simCall(setup)
+  // What the worker builds (callInstructions): the call-start webhook's details and the store's context arrive with
+  // call.start here.
+  const instructions = callInstructions(call, {
+    details: setup.callerDetails,
+    store: setup.shopify ? SHOP_CONTEXT : null,
+    now: setup.now,
+  })
+  const t: Transcript = { events: [], ended: false, endedBy: null, instructions }
   const history: ChatMessage[] = []
-  const closing = closingFlow()
   let ids = 0
   let responses = 0
   let transferTried = false
-  /** Collection steps that already handed back their `once` question. */
-  const questionsAsked = new Set<string>()
   /** Fixed lines said while a response's tools run: they go into the history after its tool results. */
   let afterTools: string[] = []
   const lines = spokenLines('en')
@@ -112,8 +81,6 @@ export async function runCall(
     const id = `m${++ids}`
     t.events.push({ kind: 'assistant', turn, text, response })
     log.lines.push({ speaker: 'agent', text })
-    closing.assistantSaid(id, withoutEndCall(text))
-    if (promisesUrgent(text)) t.urgent = true
     return id
   }
   const line = (turn: number, text: string, why: string, { duringTools = false } = {}) => {
@@ -123,7 +90,6 @@ export async function runCall(
   }
 
   line(0, setup.greeting, 'greeting')
-  closing.assistantSaid(`m${++ids}`, setup.greeting)
 
   /** The assistant's turn after the caller spoke: replies and tool rounds until it waits for the caller again. */
   async function assistantTurn(turn: number) {
@@ -132,7 +98,7 @@ export async function runCall(
     for (let round = 0; round <= MAX_TOOL_STEPS; round++) {
       // The nudge is an instruction for that one reply (generateReply), not part of the conversation.
       const messages: ChatMessage[] = [
-        { role: 'system', content: instructionsNow() },
+        { role: 'system', content: instructions },
         ...history,
         ...(nudgeNow ? [{ role: 'system', content: NUDGE } as const] : []),
       ]
@@ -150,28 +116,19 @@ export async function runCall(
         continue
       }
       history.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) })
-      const textIds = new Set<string>()
-      if (text) textIds.add(said(turn, text, response))
+      if (text) said(turn, text, response)
       if (!calls.length) return
       let replyNext = false
-      let endCall: 'ask' | 'ends' | null = null
+      let endCall = false
       afterTools = []
-      for (const call of calls) {
-        const { result, next } = await runTool(call, turn, response, text, textIds)
-        history.push({ role: 'tool', tool_call_id: call.id, content: result })
-        if (call.function.name === 'end_call') endCall = endCall ?? (result === END_CALL_ENDS ? 'ends' : 'ask')
+      for (const toolCall of calls) {
+        const { result, next } = await runTool(toolCall, turn, response)
+        history.push({ role: 'tool', tool_call_id: toolCall.id, content: result })
+        if (toolCall.function.name === 'end_call') endCall = true
         if (next) replyNext = true
       }
       for (const fixed of afterTools) history.push({ role: 'assistant', content: fixed })
-      if (endCall === 'ask' && !t.ended) {
-        // The fixed question, unless the assistant just asked it or asked something else (askAnythingElse).
-        if (!(text && (asksAnythingElse(text) || asksCaller(text)))) {
-          closing.questionComing(textIds)
-          line(turn, lines.anythingElse, 'end_call asks')
-          closing.assistantSaid(`m${++ids}`, lines.anythingElse)
-        }
-      }
-      if (endCall === 'ends' && !t.ended) {
+      if (endCall && !t.ended) {
         // hangUpWithGoodbye: words that ask the caller something keep the call going.
         if (text && asksCaller(text)) {
           t.events.push({ kind: 'note', turn, text: 'end_call after a question: the call goes on' })
@@ -188,14 +145,12 @@ export async function runCall(
 
   /** Runs one tool call; `next`: whether the model gets another round for its result. */
   async function runTool(
-    call: ToolCall,
+    toolCall: ToolCall,
     turn: number,
     response: number,
-    text: string,
-    textIds: Set<string>,
   ): Promise<{ result: string; next: boolean }> {
-    const name = call.function.name
-    const raw = call.function.arguments ?? ''
+    const name = toolCall.function.name
+    const raw = toolCall.function.arguments ?? ''
     const record = (result: string, args: Record<string, unknown> = {}, error = false) => {
       t.events.push({ kind: 'tool', turn, name, args, raw, result, response, ...(error ? { error } : {}) })
       return result
@@ -213,19 +168,7 @@ export async function runCall(
     const parsed = parseArgs(tool, raw)
     if (!parsed.ok) return { result: record(parsed.error, {}, true), next: true }
     const args = parsed.args
-    if (name === 'end_call') {
-      const step = closing.step(textIds)
-      return { result: record(step === 'ask' ? END_CALL_ASKED : END_CALL_ENDS, args), next: false }
-    }
-    if (isCollectTool(name)) {
-      const planned = sim.steps?.[name]
-      const askedBefore = planned?.status === 'question' && planned.once && questionsAsked.has(name)
-      if (planned?.status === 'question') questionsAsked.add(name)
-      const { result, value } = stepResult(name, askedBefore ? undefined : planned, setup)
-      if (name === 'get_name' && value) log.confirmedName = value
-      if (name === 'get_address' && value) log.confirmedAddress = value
-      return { result: record(result, args), next: true }
-    }
+    if (name === 'end_call') return { result: record(END_CALL_ENDS, args), next: false }
     if (name === 'transfer_call') {
       if (transferTried) return { result: record(TRANSFER_TRIED, args), next: true }
       transferTried = true
@@ -240,13 +183,9 @@ export async function runCall(
       }
       return { result: record(notConnectedReply(), args), next: true }
     }
-    const result = String((await tool.execute(args, fakeToolOptions(call.id))) ?? '')
-    if (name === 'flag_urgent') t.urgent = urgent.flagged || t.urgent
+    const result = String((await tool.execute(args, fakeToolOptions(toolCall.id))) ?? '')
     record(result, args)
-    // flag_urgent after words: no extra round (skipQuietToolReplies), unless the assistant can put the caller through
-    // or book the visit (worker.ts canAct).
-    const canAct = setup.transfers.length > 0 || setup.booking !== null
-    return { result, next: canAct || !(QUIET_TOOLS.has(name) && text) }
+    return { result, next: true }
   }
 
   const turns = script.turns ?? []
@@ -254,7 +193,6 @@ export async function runCall(
   for (let i = 0; i < maxTurns && !t.ended; i++) {
     const turn = i + 1
     let say: string
-    let lang: Language | undefined
     if (script.caller) {
       if (!callerModel) throw new Error('a simulated caller needs a caller model')
       const next = await callerLine(callerModel, script.caller, t)
@@ -265,19 +203,15 @@ export async function runCall(
         break
       }
       say = next
-      lang = script.caller.lang
     } else {
       const entry = turns[i]!
       say = typeof entry === 'string' ? entry : entry.say
-      lang = typeof entry === 'string' ? undefined : entry.lang
     }
-    if (lang) spoken = lang === (setup.assistant.languages as { main?: string }).main ? null : lang
     t.events.push({ kind: 'caller', turn, text: say })
     log.lines.push({ speaker: 'caller', text: say })
     history.push({ role: 'user', content: say })
     await assistantTurn(turn)
   }
-  t.urgent = t.urgent || urgent.flagged
   return t
 }
 

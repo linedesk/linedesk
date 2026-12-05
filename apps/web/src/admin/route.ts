@@ -38,14 +38,8 @@ export const adminSections = [
   },
   { id: 'billing', label: msg('admin.sections.billing.label'), description: msg('admin.sections.billing.description') },
   {
-    id: 'prompt',
-    group: assistant,
-    label: msg('admin.sections.prompt.label'),
-    description: msg('admin.sections.prompt.description'),
-    help: msg('admin.prompt.intro'),
-  },
-  {
     id: 'call-quality',
+    group: assistant,
     label: msg('admin.sections.callQuality.label'),
     description: msg('admin.sections.callQuality.description'),
   },
@@ -81,8 +75,6 @@ export const adminSections = [
   group?: MessageKey
   label: MessageKey
   description: MessageKey | null
-  /** Behind a (?) after the section's title: what only some admins need (the Prompt's how-to). */
-  help?: MessageKey
 }[]
 export type AdminSection = (typeof adminSections)[number]['id']
 export type AdminPlace = { section: AdminSection; id: string | null }

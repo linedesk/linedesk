@@ -2,6 +2,7 @@ import * as admin from './admin.ts'
 import * as agentSetup from './agent-setup.ts'
 import * as apiKeys from './api-keys.ts'
 import * as apps from './apps.ts'
+import * as assistantTemplate from './assistant-template.ts'
 import * as assistantVersions from './assistant-versions.ts'
 import * as authenticator from './authenticator.ts'
 import * as billing from './billing.ts'
@@ -48,7 +49,6 @@ import * as shopifySetup from './shopify-setup.ts'
 import * as signup from './signup.ts'
 import * as signupAccess from './signup-access.ts'
 import * as star from './star.ts'
-import * as systemPrompt from './system-prompt.ts'
 import * as team from './team.ts'
 import * as texts from './texts.ts'
 import * as transfer from './transfer.ts'
@@ -66,7 +66,7 @@ export * from './agent-token.ts'
 export * from './api-keys.ts'
 export * from './apps.ts'
 export * from './area-codes.ts'
-export * from './assistant-prompt.ts'
+export * from './assistant-template.ts'
 export * from './assistant-versions.ts'
 export * from './authenticator.ts'
 export * from './billing.ts'
@@ -91,6 +91,7 @@ export * from './evaluations.ts'
 export * from './feedback.ts'
 export * from './forwarding.ts'
 export * from './forwarding-guides.ts'
+export * from './greeting-text.ts'
 export * from './input-errors.ts'
 export * from './insights.ts'
 export * from './install-setup.ts'
@@ -118,7 +119,6 @@ export * from './partner-keys.ts'
 export * from './partner-sender.ts'
 export * from './personal-keys.ts'
 export * from './phone-input.ts'
-export * from './prompt-texts.ts'
 export * from './provider-health.ts'
 export * from './provider-status.ts'
 export * from './records.ts'
@@ -133,7 +133,6 @@ export * from './signup.ts'
 export * from './signup-access.ts'
 export * from './spoken-lines.ts'
 export * from './star.ts'
-export * from './system-prompt.ts'
 export * from './team.ts'
 export * from './texts.ts'
 export * from './transfer.ts'
@@ -203,6 +202,13 @@ const all = [
   emailRouting.callEmailsGet,
   settings.assistantCreate,
   settings.assistantDelete,
+  assistantTemplate.assistantSetPrompt,
+  assistantTemplate.assistantApplyTemplate,
+  assistantTemplate.assistantSetPreset,
+  assistantTemplate.assistantSetVariables,
+  assistantTemplate.assistantSetContactMemory,
+  assistantTemplate.assistantSetToolText,
+  assistantTemplate.assistantFullPrompt,
   assistantVersions.assistantVersions,
   assistantVersions.assistantVersion,
   assistantVersions.assistantRestoreVersion,
@@ -213,9 +219,6 @@ const all = [
   voices.voiceCloningSet,
   settings.callQualityGet,
   settings.callQualitySet,
-  systemPrompt.systemPromptGet,
-  systemPrompt.systemPromptSetPart,
-  systemPrompt.systemPromptResetPart,
   settings.afterCallTranscriptGet,
   settings.afterCallTranscriptSet,
   branding.brandingSet,

@@ -1,6 +1,6 @@
 // The voice follows the language the caller speaks, when the assistant may speak it (assistants.languages):
 // it starts in the main language and switches to another allowed one (and back). The language model switches by
-// its instructions (prompt.ts languageInstructions); the voice provider has to be told too: Cartesia reads every
+// its instructions (languageLine in @linedesk/actions); the voice provider has to be told too: Cartesia reads every
 // text as English unless told otherwise, ElevenLabs normalizes numbers and dates by the language it is given.
 // The fixed lines said during the call (still there?, goodbye, quick tool replies) use the language spoken now.
 import type { Language } from '@linedesk/actions'

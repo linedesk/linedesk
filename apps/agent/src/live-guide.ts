@@ -6,6 +6,7 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import {
+  BLOCK_TEXTS,
   CALL_GUIDE_MAX,
   CALL_GUIDE_TOPIC,
   type CallGuidePacket,
@@ -19,16 +20,9 @@ import { quotedData } from './prompt.ts'
 /** How many instructions a call keeps (the oldest goes first). */
 export const LIVE_GUIDE_MAX = 10
 
-/**
- * What the assistant reads for each live instruction; `{instruction}` is the business's text, quoted as data. Text the
- * assistant reads: needs a maintainer's OK on the exact wording (CLAUDE.md rule 11) before merge.
- */
-export const LIVE_INSTRUCTION_PROMPT =
-  'Live instruction for this call (follow it from now on, it overrides the goal where they differ):\n"{instruction}"'
-
-/** One instruction as the assistant reads it. */
+/** One instruction as the assistant reads it: the approved lead-in line (LIN-964), then the business's text, quoted. */
 export const liveInstructionText = (instruction: string) =>
-  LIVE_INSTRUCTION_PROMPT.replace('"{instruction}"', () => quotedData(instruction, CALL_GUIDE_MAX))
+  `${BLOCK_TEXTS.live.text}\n${quotedData(instruction, CALL_GUIDE_MAX)}`
 
 /** The instruction in a packet, or null when it is not one the server sent for this room. */
 export function guideFromPacket(

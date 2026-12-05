@@ -26,8 +26,6 @@ export type Check =
   | { type: 'maxSentences'; max: number; turn?: TurnScope }
   /** The call ended (end_call hung up, or the transfer connected), or did not. */
   | { type: 'ended'; value: boolean }
-  /** The call is flagged as urgent (flag_urgent, or the worker's guard on "I flagged it"), or not. */
-  | { type: 'urgent'; value: boolean }
 
 const inScope = (turn: number, scope: TurnScope = 'all') =>
   turn > 0 && (scope === 'all' ? true : typeof scope === 'number' ? turn === scope : turn >= scope.from)
@@ -276,8 +274,6 @@ export function runCheck(check: Check, t: Transcript): string | null {
     }
     case 'ended':
       return t.ended === check.value ? null : check.value ? 'the call did not end' : `the call ended (${t.endedBy})`
-    case 'urgent':
-      return t.urgent === check.value ? null : check.value ? 'not flagged as urgent' : 'flagged as urgent'
   }
 }
 

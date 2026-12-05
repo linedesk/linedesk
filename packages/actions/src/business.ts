@@ -4,8 +4,8 @@
 // once the owner confirms the hours). The industry templates are data: a few default use cases per trade.
 import { z } from 'zod'
 import { type BusinessKind, kindFor, templateOfKind } from './business-kind.ts'
-import { DEFAULT_AI_DISCLOSURE, greetingWithDisclosure, withRecordingSentence } from './assistant-prompt.ts'
 import { defineAction } from './define.ts'
+import { withRecordingSentence } from './greeting-text.ts'
 import { voiceLanguageOf } from './workspace-locale.ts'
 import { spokenLines } from './spoken-lines.ts'
 import type { BusinessHoursSpan } from './settings.ts'
@@ -42,7 +42,7 @@ export type BusinessTemplate = {
 
 /**
  * Every template starts with what is urgent for that trade. Emergencies (danger to people, fire, a break-in, a gas
- * smell) are not in them: every prompt tells the caller to contact the emergency services already (EMERGENCY_RULE). Whether an urgent call is put
+ * smell) are not in them. Whether an urgent call is put
  * through is up to Settings › Transfers, so the line only says to mark it urgent.
  */
 const urgent = (when: string, take: string) =>
@@ -377,18 +377,13 @@ export const templateFor = (business: Parameters<typeof kindFor>[0]): BusinessTe
 /**
  * The greeting with the business's name, in the shape a new workspace starts with (apps/api/src/onboarding.ts): in the
  * workspace's language (the default greeting of spoken-lines.ts; English for a language calls are not answered in),
- * with the AI note of the default disclosure mode ("This is Maya, the AI assistant."), as the settings write it, and
+ * with the AI note ("This is Maya, the AI assistant."), and
  * the recording notice before its closing question while calls are recorded (`recorded`, the default: calls are
  * recorded unless turned off; LIN-819).
  */
 export const greetingFor = (business: string, assistant: string, language: string | null = 'en', recorded = true) => {
   const lang = voiceLanguageOf(language)
-  const greeting = greetingWithDisclosure(
-    spokenLines(lang).greeting(business.trim(), assistant.trim(), false),
-    assistant.trim(),
-    DEFAULT_AI_DISCLOSURE,
-    lang,
-  )
+  const greeting = spokenLines(lang).greeting(business.trim(), assistant.trim(), true)
   return recorded ? withRecordingSentence(greeting, lang) : greeting
 }
 

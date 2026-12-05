@@ -58,27 +58,13 @@ test('the items the agent adds itself are in the team language', () => {
     actionItems: [],
   }
   // Without a number: what the call was about, in the language of the summary.
-  expect(mergeToolResults(bare, { messages: [], urgent: false }, false, 'es').actionItems).toEqual([
-    { text: 'Elena tiene una fuga.' },
-  ])
-  expect(mergeToolResults(bare, { messages: [], urgent: false }, true, 'es').actionItems).toEqual([
+  expect(mergeToolResults(bare, { messages: [] }, false, 'es').actionItems).toEqual([{ text: 'Elena tiene una fuga.' }])
+  expect(mergeToolResults(bare, { messages: [] }, true, 'es').actionItems).toEqual([
     { text: 'es:call.autoSummary.callBack {"detail":"Elena tiene una fuga."}' },
   ])
   // A "call back" item from the model, without a number: only what it is about.
   const asked = { ...bare, actionItems: [{ text: 'Call the caller back: she has a leak' }] }
-  expect(mergeToolResults(asked, { messages: [], urgent: false }, false, 'es').actionItems).toEqual([
-    { text: 'She has a leak' },
-  ])
-  // Hung up during a collection step.
-  const midStep = mergeToolResults(
-    { ...bare, outcome: 'hangup' },
-    { messages: [], urgent: false, collecting: 'callback number', confirmedName: 'Elena' },
-    true,
-    'es',
-  )
-  expect(midStep.actionItems![0]!.text).toMatch(
-    /^es:call\.autoSummary\.callBackWho .*"who":"Elena".*es:call\.autoSummary\.endedMidStep/,
-  )
+  expect(mergeToolResults(asked, { messages: [] }, false, 'es').actionItems).toEqual([{ text: 'She has a leak' }])
 })
 
 test('voice failures and missed calls are filed in the team language', () => {

@@ -1,17 +1,10 @@
 import type { BookingContext } from '@linedesk/actions'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ActionError, type ApiClient } from './api-client.ts'
-import {
-  ADDRESS_FIRST,
-  bookingTools,
-  daysNote,
-  MAX_DESCRIBE_ATTEMPTS,
-  sameStart,
-  spreadSlots,
-} from './booking-tools.ts'
+import { bookingTools, daysNote, MAX_DESCRIBE_ATTEMPTS, sameStart, spreadSlots } from './booking-tools.ts'
 import { CallLog } from './call-log.ts'
 import type { CallSession } from './call-session.ts'
-import { buildInstructions, CHANGE_BOOKING_INSTRUCTIONS, calendarLine, typeLine } from './prompt.ts'
+import { calendarLine, typeLine } from './prompt.ts'
 import { mergeToolResults } from './summary.ts'
 
 const booking: BookingContext = {
@@ -87,7 +80,7 @@ function fakeApi(
   }
 }
 
-/** An API that offers Day 17 at 17:00 (s1) and Day 19 at 22:00 (s2) on find_slots and answers the rest with `answer`. */
+/** An API that offers Day 17 at 17:00 (s1) and Day 19 at 22:00 (s2) on check_availability and answers the rest with `answer`. */
 const offering = (answer: (name: string, input: Record<string, unknown>) => unknown) =>
   fakeApi((name, input) =>
     name === 'calendar.findSlots' ? { slots: [slot('17', '17:00'), slot('19', '22:00')] } : answer(name, input),
@@ -133,7 +126,7 @@ test('offered times: a single day is spread over the whole day, so an afternoon 
   ])
 })
 
-test('find_slots asks for the chosen calendar and days on this call, and lists the times with their exact start', async () => {
+test('check_availability asks for the chosen calendar and days on this call, and lists the times with their exact start', async () => {
   const call = session()
   const log = new CallLog(call)
   const api = fakeApi(() => ({ slots: [slot('17', '17:00'), slot('17', '18:00')] }))
@@ -150,14 +143,14 @@ test('find_slots asks for the chosen calendar and days on this call, and lists t
   ])
   expect(text).toContain('- Day 17 at 17:00 [s1]')
   // A day not listed is searched before the assistant says anything about it; dates are said as written.
-  expect(text).toContain('call find_slots again with from_date and to_date set to that day')
+  expect(text).toContain('call check_availability again with from_date and to_date set to that day')
   expect(text).toContain('exactly as written; never change the date')
   // The times are local to the owner; another zone is converted.
   expect(text).toContain("All these times are in the owner's time zone (America/Los_Angeles).")
   expect(log.lines.at(-1)).toEqual({ speaker: 'system', text: 'Checked availability · Repair visit · 2 slots' })
 })
 
-test('find_slots says which days today and tomorrow are, and that the asked day has nothing free', async () => {
+test('check_availability says which days today and tomorrow are, and that the asked day has nothing free', async () => {
   // Thursday, December 3; nothing free before Monday: the model said "tomorrow, Monday, December 7".
   expect(daysNote('2026-12-03', '2026-12-07', '2026-12-04')).toBe(
     'Nothing is free on Friday, December 4; the earliest free day is Monday, December 7. Tell the caller so. ' +
@@ -211,7 +204,7 @@ test('book_appointment books for the call and the assistant, and the call ends a
 })
 
 test('booked and transferred only from the tools: the summary guessing them without a booking or transfer falls back', () => {
-  const none = { messages: [], urgent: false }
+  const none = { messages: [] }
   expect(mergeToolResults({ outcome: 'booked', title: 't', summary: 's' }, none).outcome).toBe('callback')
   expect(
     mergeToolResults({ outcome: 'booked', title: 't', summary: 's' }, { ...none, messages: ['Friday works'] }).outcome,
@@ -234,45 +227,16 @@ test('a refused booking is not confirmed: the model hears why and what to do ins
   expect(log.bookings).toEqual([])
 })
 
-test('the prompt lists types and calendars with their notes only when the assistant can book', () => {
-  const withBooking = buildInstructions(null, null, booking)
-  expect(withBooking).toContain('(time zone America/Los_Angeles)')
-  expect(withBooking).not.toContain('Today is')
-  expect(withBooking).toContain(
-    '- Repair visit (60 min, id at_1): use when the caller has something broken. Ask for: name, address.',
-  )
-  expect(withBooking).toContain(
-    '- Appointment (30 min, id at_2): use when no other type fits. Nothing to ask for beyond the reason.',
-  )
-  expect(withBooking).toContain('Pick the appointment type whose name or "use when" fits the request')
-  // The caller's bookings are never in the prompt: the caller describes one, the API checks it.
-  expect(withBooking).toContain(CHANGE_BOOKING_INSTRUCTIONS)
-  expect(withBooking).not.toMatch(/booking id|upcoming appointments/)
-  const noChanges = buildInstructions(null, null, { ...booking, canChangeBookings: false })
-  expect(noChanges).toContain('You cannot cancel or move appointments on this call')
-  expect(noChanges).not.toContain(CHANGE_BOOKING_INSTRUCTIONS)
-  // An API of an older version does not say: no changes.
-  expect(
-    buildInstructions(null, null, { ...booking, canChangeBookings: undefined as unknown as boolean }),
-  ).not.toContain(CHANGE_BOOKING_INSTRUCTIONS)
-  expect(withBooking).toContain('- Office (id acal_office): use when Estimates (default).')
-  expect(withBooking).toContain('- Mike (id acal_mike): use when Emergencies.')
-  expect(withBooking).toContain('Pick the calendar whose "use when" fits the request, else the default.')
-  expect(withBooking).not.toContain('You cannot book appointments')
-  expect(buildInstructions(null, null, null)).toContain('You cannot book appointments')
-})
-
 test('cancel and reschedule name the call and the booking as the caller described it, never a booking id', async () => {
   const call = session()
   const log = new CallLog(call)
-  log.confirmedName = 'Sam Patel'
   const api = offering(name =>
     name === 'appointment.cancel'
       ? { eventDeleted: true, label: 'Tuesday, November 17 at 9:00 AM' }
       : { bookingId: 'bk_1', start: 'x', end: '', label: 'Thursday, November 19 at 2:00 PM', calendarName: 'Office' },
   )
   const tools = bookingTools(api, call, log)
-  const which = { booking_date: '2026-11-17' }
+  const which = { booking_date: '2026-11-17', caller_name: ' Sam Patel ' }
   const searched = { appointment_type_id: 'at_1', calendar_id: 'acal_office' }
   await tools.findSlots(searched)
   expect(await tools.reschedule(which, 's2', searched)).toBe(
@@ -308,16 +272,15 @@ test(`after ${MAX_DESCRIBE_ATTEMPTS} refusals, the assistant stops guessing on t
     refused: 'no booking of this caller matches that day and name: take a message instead',
   }))
   const log = new CallLog(call)
-  log.confirmedName = 'Sam Patel'
   const tools = bookingTools(api, call, log)
   await tools.findSlots(search)
   for (let i = 0; i < MAX_DESCRIBE_ATTEMPTS; i++) {
-    expect(await tools.cancel({ booking_date: '2026-11-17' })).toMatch(
+    expect(await tools.cancel({ booking_date: '2026-11-17', caller_name: 'Sam Patel' })).toMatch(
       /^That did not work \(no booking of this caller matches.*Do not guess another day, name or time/,
     )
   }
   expect(
-    await tools.reschedule({ booking_date: '2026-11-18' }, 's2', {
+    await tools.reschedule({ booking_date: '2026-11-18', caller_name: 'Sam Patel' }, 's2', {
       appointment_type_id: 'at_1',
       calendar_id: 'acal_office',
     }),
@@ -333,11 +296,10 @@ test('a time that is not free on reschedule never reads as moved, and is no fail
     slotTaken: true,
   }))
   const log = new CallLog(call)
-  log.confirmedName = 'Sam Patel'
   const tools = bookingTools(api, call, log)
   await tools.findSlots(search)
   for (let i = 0; i < MAX_DESCRIBE_ATTEMPTS + 1; i++) {
-    const text = await tools.reschedule({ booking_date: '2026-11-17' }, 's2', {
+    const text = await tools.reschedule({ booking_date: '2026-11-17', caller_name: 'Sam Patel' }, 's2', {
       appointment_type_id: 'at_1',
       calendar_id: 'acal_office',
     })
@@ -347,15 +309,15 @@ test('a time that is not free on reschedule never reads as moved, and is no fail
   expect(api.sent).toHaveLength(MAX_DESCRIBE_ATTEMPTS + 2)
 })
 
-test('a start that find_slots never offered is not sent: the model gets the offered keys', async () => {
+test('a start that check_availability never offered is not sent: the model gets the offered keys', async () => {
   const call = session()
   const api = offering(() => ({ bookingId: 'bk_1', start: '', end: '', label: '', calendarName: 'Mike' }))
   const tools = bookingTools(api, call, new CallLog(call))
-  expect(await tools.book({ ...search, start: 's1', reason: 'r' })).toMatch(/none yet, call find_slots first/)
+  expect(await tools.book({ ...search, start: 's1', reason: 'r' })).toMatch(/none yet, call check_availability first/)
   await tools.findSlots(search)
   // 1:00 PM in Portland written as 13:00 UTC: never offered.
   expect(await tools.book({ ...search, start: '2026-11-17T13:00:00.000Z', reason: 'r' })).toBe(
-    'That is not a time find_slots offered. Use the key in brackets of one of these: Day 17 at 17:00 [s1], Day 19 at 22:00 [s2].',
+    'That is not a time check_availability offered. Use the key in brackets of one of these: Day 17 at 17:00 [s1], Day 19 at 22:00 [s2].',
   )
   // The exact start of an offered time still works.
   await tools.book({ ...search, start: '2026-11-19T22:00:00.000Z', reason: 'r' })
@@ -369,7 +331,7 @@ test('a start written without a zone is a time of the zone the times were offere
   await tools.findSlots(search)
   // 17:00 UTC read as a Portland time: never offered.
   expect(await tools.book({ ...search, start: '2026-11-17T17:00:00', reason: 'r' })).toMatch(
-    /^That is not a time find_slots offered/,
+    /^That is not a time check_availability offered/,
   )
   // Day 17 at 17:00 UTC is 9:00 AM in Portland: the model copied the local time (three_stage, LIN-204).
   await tools.book({ ...search, start: '2026-11-17T09:00:00', reason: 'r' })
@@ -397,7 +359,7 @@ test('an email that is not valid is asked for again, not sent: the booking would
   const tools = bookingTools(api, call, new CallLog(call))
   await tools.findSlots(search)
   expect(await tools.book({ ...search, start: 's1', reason: 'r', email: 'test at brightwater dot example' })).toMatch(
-    /is not a valid email address\. Get it with get_email/,
+    /is not a valid email address\. Ask for it again/,
   )
   await tools.book({ ...search, start: 's1', reason: 'r', email: ' test@brightwater.example ' })
   expect(api.sent.map(([name]) => name)).toEqual(['calendar.findSlots', 'appointment.book'])
@@ -433,13 +395,11 @@ test('the same time is not booked twice on one call', async () => {
   expect(api.sent.map(([name]) => name)).toEqual(['calendar.findSlots', 'appointment.book'])
 })
 
-test('conditions: a default calendar without one is used when no other fits; one type needs no picking rule', () => {
+test('conditions: a default calendar without one is used when no other fits', () => {
   expect(calendarLine({ id: 'acal_1', name: 'Office', instruction: ' ', is_default: true })).toBe(
     '- Office (id acal_1) (default).',
   )
   expect(calendarLine({ id: 'acal_2', name: 'Mike', instruction: '', is_default: false })).toBe('- Mike (id acal_2).')
-  const one = buildInstructions(null, null, { ...booking, appointmentTypes: [booking.appointmentTypes[0]!] })
-  expect(one).not.toContain('Pick the appointment type')
 })
 
 test('an API of an older version lists no name and no condition: the name is still asked for', () => {
@@ -469,23 +429,22 @@ test('book_appointment without a name sends none, for a type that does not ask f
   expect(api.sent[1]![1]).not.toHaveProperty('callerName')
 })
 
-test('no cancel or move before the caller confirmed their name on this call: the model never fills in a name', async () => {
+test('no cancel or move without the name the appointment is under: the API checks it against the booking', async () => {
   const call = session()
   const log = new CallLog(call)
   const api = offering(() => ({ eventDeleted: true, label: 'Monday, November 16 at 1:00 PM' }))
   const tools = bookingTools(api, call, log)
   await tools.findSlots(search)
-  expect(await tools.cancel({ booking_date: '2026-11-16' })).toMatch(
-    /^Before you cancel or move an appointment, get the caller's full name with get_name/,
-  )
-  expect(await tools.reschedule({ booking_date: '2026-11-16' }, 's1', search)).toMatch(/^Before you cancel or move/)
+  const nameFirst = 'Ask the caller for the name the appointment is under first, then use this tool again.'
+  expect(await tools.cancel({ booking_date: '2026-11-16' })).toBe(nameFirst)
+  expect(await tools.cancel({ booking_date: '2026-11-16', caller_name: ' ' })).toBe(nameFirst)
+  expect(await tools.reschedule({ booking_date: '2026-11-16', caller_name: null }, 's1', search)).toBe(nameFirst)
   expect(api.sent.map(([name]) => name)).toEqual(['calendar.findSlots'])
-  log.confirmedName = 'Donna Ruiz'
-  await tools.cancel({ booking_date: '2026-11-16' })
+  await tools.cancel({ booking_date: '2026-11-16', caller_name: 'Donna Ruiz' })
   expect(api.sent[1]![1]).toMatchObject({ bookingDate: '2026-11-16', bookedName: 'Donna Ruiz' })
 })
 
-test('find_slots takes the day as the caller said it; an ambiguous one is asked back, nothing searched', async () => {
+test('check_availability takes the day as the caller said it; an ambiguous one is asked back, nothing searched', async () => {
   const call = session()
   const log = new CallLog(call)
   const api = fakeApi(() => ({ slots: [slot('17', '17:00')] }))
@@ -508,7 +467,7 @@ test.each([
   ['2026-11-14', 'Saturday', 'November 18', 'November 25', '2026-11-18'],
   ['2026-11-15', 'Sunday', 'November 18', 'November 25', '2026-11-18'],
 ])(
-  'find_slots on %s (a %s): "next Wednesday" can mean Wednesday, %s or %s; "Wednesday" is %s',
+  'check_availability on %s (a %s): "next Wednesday" can mean Wednesday, %s or %s; "Wednesday" is %s',
   async (today, _weekday, coming, following, plain) => {
     onDay(today)
     const call = session()
@@ -526,19 +485,18 @@ test.each([
 test('cancel_appointment takes the day as the caller said it; a day it cannot read is asked again, not guessed', async () => {
   const call = session()
   const log = new CallLog(call)
-  log.confirmedName = 'Sam Lee'
   const api = fakeApi(() => ({ changed: true, label: 'Tuesday, November 17 at 9:00 AM' }))
   const tools = bookingTools(api, call, log)
-  expect(await tools.cancel({ booking_date: 'sometime' })).toContain('Ask the caller for the date')
+  expect(await tools.cancel({ booking_date: 'sometime', caller_name: 'Sam Lee' })).toContain(
+    'Ask the caller for the date',
+  )
   expect(api.sent).toEqual([])
-  await tools.cancel({ booking_date: 'November 17' })
+  await tools.cancel({ booking_date: 'November 17', caller_name: 'Sam Lee' })
   expect(api.sent[0]?.[1]).toMatchObject({ bookingDate: '2026-11-17', bookedName: 'Sam Lee' })
 })
 
-test('one calendar: not listed in the prompt, and the tools use it when the model leaves calendar_id out', async () => {
+test('one calendar: the tools use it when the model leaves calendar_id out', async () => {
   const single = { ...booking, calendars: [booking.calendars[0]!] }
-  const prompt = buildInstructions(null, null, single)
-  expect(prompt).not.toMatch(/Calendars:|Pick the calendar|acal_office/)
   const call = { ...session(), booking: single }
   const api = fakeApi(() => ({ slots: [slot('17', '17:00')] }))
   await bookingTools(api, call, new CallLog(call)).findSlots({ appointment_type_id: 'at_1', calendar_id: null })
@@ -551,20 +509,7 @@ test('one calendar: not listed in the prompt, and the tools use it when the mode
   expect(two.sent.map(([, input]) => input.calendarId)).toEqual(['acal_mike', 'acal_office'])
 })
 
-test('the booking rules: one short way to book, and the two costly mistakes kept in the prompt', () => {
-  const prompt = buildInstructions(null, null, booking)
-  expect(prompt).toContain(
-    'To book: use find_slots at once for the days the caller wants (no day named: from today) and offer two or three of its times, never more.',
-  )
-  expect(prompt).toContain(
-    'Only offer times find_slots returned, and book only a time the caller said yes to in their own words',
-  )
-  expect(prompt).not.toMatch(
-    /Never make up a free time|pass it to book_appointment|Always confirm the day and time out loud/,
-  )
-})
-
-test('the address booked is the one the caller confirmed in the address step, never one the model wrote (LIN-486)', async () => {
+test('the address the model gives goes with the booking; none, none is sent', async () => {
   const call = session()
   const log = new CallLog(call)
   const api = offering(() => ({
@@ -577,27 +522,9 @@ test('the address booked is the one the caller confirmed in the address step, ne
   const tools = bookingTools(api, call, log)
   await tools.findSlots(search)
   const visit = { ...search, start: 's1', caller_name: 'Pat Lee', reason: 'Dripping faucet' }
-  // The address step paused for a question; the model filled in a placeholder.
-  expect(await tools.book({ ...visit, address: '123 Maple Drive' })).toBe(ADDRESS_FIRST)
-  expect(api.sent.map(([name]) => name)).toEqual(['calendar.findSlots'])
-  log.confirmedAddress = '220 Northeast Alberta Street, Portland, OR 97211'
-  await tools.book({ ...visit, address: '220 NE Alberta St' })
-  expect(api.sent[1]![1]).toMatchObject({ address: '220 Northeast Alberta Street, Portland, OR 97211' })
-})
-
-test('a confirmed address goes with the booking also when the model leaves it out', async () => {
-  const call = session()
-  const log = new CallLog(call)
-  log.confirmedAddress = '88 Northeast Fremont Street, Portland, OR'
-  const api = offering(() => ({
-    bookingId: 'bk_1',
-    start: '2026-11-17T17:00:00.000Z',
-    end: '',
-    label: 'Tuesday',
-    calendarName: 'Mike',
-  }))
-  const tools = bookingTools(api, call, log)
+  await tools.book({ ...visit, address: ' 220 NE Alberta St ' })
+  expect(api.sent[1]![1]).toMatchObject({ address: '220 NE Alberta St' })
   await tools.findSlots(search)
-  await tools.book({ ...search, start: 's1', caller_name: 'Pat Lee', reason: 'Gas smell', address: null })
-  expect(api.sent[1]![1]).toMatchObject({ address: '88 Northeast Fremont Street, Portland, OR' })
+  await tools.book({ ...visit, start: 's4', address: null })
+  expect(api.sent[3]![1]).not.toHaveProperty('address')
 })

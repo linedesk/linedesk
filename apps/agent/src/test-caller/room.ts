@@ -103,7 +103,6 @@ export async function startInRoom(
     languages,
     mainLanguage,
     caller: played,
-    behaviours,
   } = scenarios[name] as Scenario
   const metadata = {
     source: 'test',
@@ -117,7 +116,6 @@ export async function startInRoom(
     ...(languages ? { languages } : {}),
     ...(mainLanguage ? { mainLanguage } : {}),
     ...(played ? { caller: played } : {}),
-    ...(behaviours ? { behaviours } : {}),
   }
   // The caller first, as on a phone call: the caller is in the room when the business's job starts,
   // so the business's own timing from its job start is not the time the test caller takes to join.

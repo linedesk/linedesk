@@ -230,11 +230,11 @@ async function resetCallRoutingOf(tx: Parameters<Parameters<typeof db.transactio
   if (!ids.length) return []
   const transfers = await tx
     .update(assistants)
-    .set({ transfers: DEFAULT_TRANSFERS, transfer_urgent: false, transfer_number: null })
+    .set({ transfers: DEFAULT_TRANSFERS, transfer_number: null })
     .where(
       and(
         inArray(assistants.workspace_id, ids),
-        or(eq(assistants.transfer_urgent, true), isNotNull(assistants.transfer_number), hasTransferNumber),
+        or(isNotNull(assistants.transfer_number), hasTransferNumber),
       ),
     )
     .returning({ workspaceId: assistants.workspace_id })

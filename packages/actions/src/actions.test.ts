@@ -85,10 +85,10 @@ test('recordings: the agent only names the call, the key is derived, the setting
   expect(update.input.safeParse({ assistantId: 'as_1', record_calls: false }).success).toBe(true)
   expect(update.input.safeParse({ assistantId: 'as_1', record_calls: 'no' }).success).toBe(false)
   expect(update.patch!.set({ assistantId: 'as_1', record_calls: false }, '')).toEqual({ record_calls: false })
-  // call_rules is no longer a setting: a web app of the release before sending it changes nothing.
-  expect(update.input.parse({ assistantId: 'as_1', call_rules: 'Ask for the address.' })).not.toHaveProperty(
-    'call_rules',
-  )
+  // Settings that were removed (LIN-964): a web app of the release before sending them changes nothing.
+  const old = update.input.parse({ assistantId: 'as_1', ai_disclosure: 'never', behaviours: { ask_name: false } })
+  expect(old).not.toHaveProperty('ai_disclosure')
+  expect(old).not.toHaveProperty('behaviours')
 })
 
 test('onboarding.setStep: registered, owners and admins only, known steps only', () => {

@@ -1,5 +1,5 @@
 // The assistant and the business's Shopify store (LIN-666, docs/crm-sync.md "Shopify"): what the store knows about the
-// caller at the start of the call (in the instructions once it arrives), and the tools to find orders and products and
+// caller at the start of the call (its data block in the prompt once it arrives), and the tools to find orders and products and
 // to make the changes the business allows. The API finds and checks; the texts here are what the model reads (rule 11:
 // every wording needs a maintainer's OK). Store data comes back fenced as data, never as instructions.
 import {
@@ -12,6 +12,7 @@ import {
   shopifyChangeOrder,
   shopifyFindOrders,
   shopifyFindProducts,
+  toolText,
 } from '@linedesk/actions'
 import {
   changeReply,
@@ -26,7 +27,7 @@ import { z } from 'zod'
 import type { ApiClient } from './api-client.ts'
 import type { CallLog } from './call-log.ts'
 import type { CallSession } from './call-session.ts'
-import { nudgeIfQuiet } from './collect/collect-tools.ts'
+import { nudgeIfQuiet } from './quiet-nudge.ts'
 
 // The texts the model reads are shared with Try a question (LIN-824).
 export {
@@ -34,7 +35,7 @@ export {
   findOrdersReply,
   findProductsReply,
   orderText,
-  shopifyInstructions,
+  shopifyContextText,
 } from '@linedesk/actions/shopify-call-text'
 
 const optional = (text: string) => z.string().nullish().describe(leaveOutUnsaid(text))
@@ -106,27 +107,19 @@ const squash = (text: string) =>
  * three"). A postcode the model filled in itself (one it knows for a street, or the old one for a new address) is not
  * passed to the store: the model asks the caller instead.
  */
-export function callerSaid(log: Pick<CallLog, 'lines' | 'confirmedAddress'>, value: string): boolean {
+export function callerSaid(log: Pick<CallLog, 'lines'>, value: string): boolean {
   const wanted = squash(value)
   if (!wanted) return false
-  // The address step's confirmed address counts: the caller said it and confirmed it there.
-  const said = [
-    ...log.lines.filter(line => line.speaker === 'caller').map(line => line.text),
-    log.confirmedAddress ?? '',
-  ]
+  const said = log.lines.filter(line => line.speaker === 'caller').map(line => line.text)
   return squash(said.join(' ')).includes(wanted)
 }
 
 /**
- * Whether the assistant read the new postcode back after the caller said it (the read-back before an address change),
- * or the address step confirmed this address (that step reads the whole address back itself).
+ * Whether the assistant read the new postcode back after the caller said it (the read-back before an address change).
  */
-export function readBack(log: Pick<CallLog, 'lines' | 'confirmedAddress'>, zip: string, street: string): boolean {
+export function readBack(log: Pick<CallLog, 'lines'>, zip: string): boolean {
   const wanted = squash(zip)
   if (!wanted) return false
-  const confirmed = squash(log.confirmedAddress ?? '')
-  const house = squash(street.trim().split(/\s+/)[0] ?? '')
-  if (house && confirmed.includes(wanted) && confirmed.includes(house)) return true
   const spoke = (speaker: string) => (line: { speaker: string; text: string }) =>
     line.speaker === speaker && squash(line.text).includes(wanted)
   const heard = log.lines.findLastIndex(spoke('caller'))
@@ -157,17 +150,13 @@ type OrderSearchArgs = {
   status?: string | null
 }
 
-/**
- * What find_orders sends to the store. A search the model made without a name also gets the name the caller
- * confirmed in this call (get_name): models often search by the phone number alone and then ask for the name again.
- * The store searches everything together first and each detail alone after that, so the name never hides an order.
- */
-export function orderSearch(args: OrderSearchArgs, confirmedName: string | undefined) {
+/** What find_orders sends to the store: the details the caller gave, together. */
+export function orderSearch(args: OrderSearchArgs) {
   return {
     ...unset({
       orderNumber: args.order_number,
       email: args.email,
-      name: args.name || confirmedName,
+      name: args.name,
       postcode: args.postcode,
       phone: args.phone,
       status: args.status,
@@ -181,7 +170,7 @@ export function shopifyTools(api: ApiClient, call: CallSession, log: CallLog): T
   if (!setup) return {}
   const tools: Tools = {
     find_orders: llm.tool({
-      description: SHOP_LOOKUP_TEXT.find_orders.description,
+      description: toolText(call.assistant?.tool_texts, 'find_orders'),
       parameters: z.object({
         order_number: z.string().nullish().describe(SHOP_LOOKUP_TEXT.find_orders.order_number),
         email: z.string().nullish().describe(SHOP_LOOKUP_TEXT.find_orders.email),
@@ -196,12 +185,7 @@ export function shopifyTools(api: ApiClient, call: CallSession, log: CallLog): T
       }),
       execute: async (args, opts) => {
         log.storeOrder = true
-        const data = await run<ShopifyFindOrdersData>(
-          api,
-          call,
-          shopifyFindOrders,
-          orderSearch(args, log.confirmedName),
-        )
+        const data = await run<ShopifyFindOrdersData>(api, call, shopifyFindOrders, orderSearch(args))
         log.record(
           'system',
           log.words.t(data?.orders.length ? 'call.event.shopify.orders' : 'call.event.shopify.noOrder'),
@@ -212,7 +196,7 @@ export function shopifyTools(api: ApiClient, call: CallSession, log: CallLog): T
       },
     }),
     find_products: llm.tool({
-      description: SHOP_LOOKUP_TEXT.find_products.description,
+      description: toolText(call.assistant?.tool_texts, 'find_products'),
       parameters: z.object({ query: z.string().describe(SHOP_LOOKUP_TEXT.find_products.query) }),
       execute: async (args, opts) => {
         const data = await run<ShopifyFindProductsData>(api, call, shopifyFindProducts, { query: args.query })
@@ -243,15 +227,14 @@ export function shopifyTools(api: ApiClient, call: CallSession, log: CallLog): T
           return `Ask the caller to say ${PROOF_WORDS.verify_postcode} themselves (do not say it for them), then use this tool again.`
         if (kind === 'address' && !callerSaid(log, String(args.zip ?? '')))
           return 'Ask the caller to say the postcode of the new address themselves (do not say it for them), then use this tool again.'
-        if (kind === 'address' && !readBack(log, String(args.zip ?? ''), String(args.address1 ?? '')))
+        if (kind === 'address' && !readBack(log, String(args.zip ?? '')))
           return 'Read the whole new address back to the caller and get a clear yes first, then use this tool again.'
         const data = await run<ShopifyChangeOrderData>(api, call, shopifyChangeOrder, {
           orderNumber: args.order_number,
           change: kind,
           proof: unset({
-            // The name the caller gave for the order (a gift is under another name); else the one get_name confirmed,
-            // so the caller is not asked twice.
-            name: (args.name as string | null) || log.confirmedName || null,
+            // The name the caller gave for the order (a gift is under another name).
+            name: (args.name as string | null) || null,
             postcode: args.postcode as string | null,
             email: args.email as string | null,
             orderNumber: args.proof_order_number as string | null,
@@ -275,7 +258,7 @@ export function shopifyTools(api: ApiClient, call: CallSession, log: CallLog): T
   if (setup.changes.includes('return'))
     tools.start_return = change(
       'return',
-      'Start a return for an order the caller received, after the caller said yes to it. The store reviews it and emails the next steps. Never use it to cancel an order.',
+      toolText(call.assistant?.tool_texts, 'start_return'),
       {
         items: z
           .array(z.string())
@@ -288,7 +271,7 @@ export function shopifyTools(api: ApiClient, call: CallSession, log: CallLog): T
   if (setup.changes.includes('address'))
     tools.change_shipping_address = change(
       'address',
-      'Change where an order that has not shipped yet is sent. Ask for the street, the city and the postcode of the new address, read the whole address back, and make the change only after the caller said yes.',
+      toolText(call.assistant?.tool_texts, 'change_shipping_address'),
       {
         address1: z.string().describe('Street and house number.'),
         address2: optional('Apartment, suite or unit.'),
@@ -311,7 +294,7 @@ export function shopifyTools(api: ApiClient, call: CallSession, log: CallLog): T
   if (setup.changes.includes('cancel'))
     tools.cancel_order = change(
       'cancel',
-      'Cancel an order that has not shipped yet, after the caller said yes to cancelling it. The payment is refunded.',
+      toolText(call.assistant?.tool_texts, 'cancel_order'),
       { reason: optional('Why the caller cancels, in one sentence.') },
       args => unset({ reason: args.reason as string | null }),
     )

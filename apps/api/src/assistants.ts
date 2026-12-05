@@ -7,7 +7,7 @@ import { newAssistantTransfers } from './default-transfers.ts'
 import { workspaceLocale } from './workspace-locale.ts'
 import { releaseUnusedClones } from './voices.ts'
 import type { Assistant } from '@linedesk/db/types'
-import { DEFAULT_AI_DISCLOSURE, forwardsCalls, greetingFor } from '@linedesk/actions'
+import { applyTemplate, DEFAULT_TEMPLATE, forwardsCalls, greetingFor } from '@linedesk/actions'
 import { and, asc, eq, ne } from 'drizzle-orm'
 import { type Handler, Reject } from './handler-context.ts'
 import { newAssistantLevel } from './call-quality.ts'
@@ -102,9 +102,10 @@ export const assistantHandlers: Record<string, Handler> = {
           workspace_id: workspaceId,
           name,
           greeting: greetingFor(org?.name ?? 'us', name, (await workspaceLocale(tx, workspaceId)).resolvedLanguage),
-          ai_disclosure: DEFAULT_AI_DISCLOSURE,
           transfers,
           call_quality: level,
+          // The assistant prompt starts from the default template (LIN-964); a copy keeps the one it copies.
+          ...applyTemplate(DEFAULT_TEMPLATE, { assistantName: name, businessName: org?.name }),
         }
     const rows = await tx.insert(assistants).values(values).returning()
     await recordVersion(tx, workspaceId, rows[0]!.id, { by: actor.actorId, created: true })

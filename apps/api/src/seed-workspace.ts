@@ -19,7 +19,7 @@ import {
   user,
   workspace_settings,
 } from '@linedesk/db'
-import { DEFAULT_AI_DISCLOSURE, RING_SECONDS_DEFAULT } from '@linedesk/actions'
+import { applyTemplate, DEFAULT_TEMPLATE, RING_SECONDS_DEFAULT } from '@linedesk/actions'
 import { and, asc, eq, inArray, isNull, like } from 'drizzle-orm'
 import { db } from './db.ts'
 import { DEMO_ASSISTANT, GREETING, type SeedCall, seedCalls } from './demo-calls.ts'
@@ -327,7 +327,10 @@ const teammateEmail = (tag: string, key: string) => `${key}+${tag}@brightwater.t
 
 async function findOwnerWorkspace(email: string) {
   const [owner] = await db.select().from(user).where(eq(user.email, email.toLowerCase()))
-  if (!owner) throw new Error(`No user ${email}. Create the workspace in Server admin › Workspaces › New workspace (or workspace-create.ts) first.`)
+  if (!owner)
+    throw new Error(
+      `No user ${email}. Create the workspace in Server admin › Workspaces › New workspace (or workspace-create.ts) first.`,
+    )
   const [ws] = await db
     .select({ id: organization.id, name: organization.name })
     .from(organization)
@@ -337,7 +340,10 @@ async function findOwnerWorkspace(email: string) {
     )
     .orderBy(asc(organization.createdAt))
     .limit(1)
-  if (!ws) throw new Error(`${email} owns no workspace. Create the workspace in Server admin › Workspaces › New workspace (or workspace-create.ts) first.`)
+  if (!ws)
+    throw new Error(
+      `${email} owns no workspace. Create the workspace in Server admin › Workspaces › New workspace (or workspace-create.ts) first.`,
+    )
   return { owner, workspace: ws }
 }
 
@@ -395,18 +401,23 @@ async function seedSettings(workspaceId: string, tag: string, business: string) 
     .limit(1)
   if (hasHours) return
   const weekdays = [1, 2, 3, 4, 5].map(weekday => ({ weekday, start_time: '07:00', end_time: '18:00' }))
-  await db
-    .insert(availability_rules)
-    .values(
-      [...weekdays, { weekday: 6, start_time: '08:00', end_time: '12:00' }].map(r => ({
-        ...r,
-        id: seedId(tag, 'ar', r.weekday),
-        workspace_id: workspaceId,
-      })),
-    )
+  await db.insert(availability_rules).values(
+    [...weekdays, { weekday: 6, start_time: '08:00', end_time: '12:00' }].map(r => ({
+      ...r,
+      id: seedId(tag, 'ar', r.weekday),
+      workspace_id: workspaceId,
+    })),
+  )
   await db.insert(availability_exceptions).values([
     { id: seedId(tag, 'ae', 1), workspace_id: workspaceId, date: '2026-11-26', name: 'Thanksgiving' },
-    { id: seedId(tag, 'ae', 2), workspace_id: workspaceId, date: '2026-12-24', name: 'Christmas Eve', start_time: '08:00', end_time: '12:00' },
+    {
+      id: seedId(tag, 'ae', 2),
+      workspace_id: workspaceId,
+      date: '2026-12-24',
+      name: 'Christmas Eve',
+      start_time: '08:00',
+      end_time: '12:00',
+    },
     { id: seedId(tag, 'ae', 3), workspace_id: workspaceId, date: '2026-12-25', name: 'Christmas Day' },
   ])
 }
@@ -419,18 +430,24 @@ async function seedAssistant(workspaceId: string, business: string): Promise<str
     .where(eq(assistants.workspace_id, workspaceId))
     .orderBy(asc(assistants.created_at))
     .limit(1)
+  const hours = 'Mon–Fri 7 am – 6 pm, Sat 8 am – noon'
   const values = {
     name: DEMO_ASSISTANT,
     greeting: renamed(GREETING, business, DEMO_ASSISTANT),
     greeting_outside: `Thanks for calling ${business}. We are closed right now. This is ${DEMO_ASSISTANT}, the AI assistant. How can I help?`,
-    ai_disclosure: DEFAULT_AI_DISCLOSURE,
     business_profile: {
       instructions: INSTRUCTIONS,
       description: 'Family-run plumbing and heating company in Portland, Oregon.',
       services: ['Leak repair', 'Water heaters', 'Drain cleaning', 'Bathroom remodels', 'Furnace service'],
       service_area: 'Portland metro: Portland, Beaverton, Lake Oswego, Tigard, Milwaukie',
-      hours: 'Mon–Fri 7 am – 6 pm, Sat 8 am – noon',
+      hours,
     },
+    // The assistant prompt from the default template (LIN-964), as a new assistant gets it.
+    ...applyTemplate(DEFAULT_TEMPLATE, {
+      assistantName: DEMO_ASSISTANT,
+      businessName: business,
+      openingHours: hours,
+    }),
     transfers: [
       {
         id: 'oncall',
@@ -492,15 +509,13 @@ async function seedTeam(workspaceId: string, tag: string, ownerId: string): Prom
   for (const t of teammates) {
     const id = seedId(tag, 'usr', t.key)
     await db.insert(user).values({ id, name: t.name, email: teammateEmail(tag, t.key), emailVerified: true })
-    await db
-      .insert(member)
-      .values({
-        id: seedId(tag, 'mem', t.key),
-        organizationId: workspaceId,
-        userId: id,
-        role: t.role,
-        createdAt: new Date(),
-      })
+    await db.insert(member).values({
+      id: seedId(tag, 'mem', t.key),
+      organizationId: workspaceId,
+      userId: id,
+      role: t.role,
+      createdAt: new Date(),
+    })
     ids[t.key] = id
   }
   await db.insert(invitation).values({
@@ -648,7 +663,14 @@ function bookingRow(
 async function seedExtraContacts(workspaceId: string, tag: string) {
   await db
     .insert(contacts)
-    .values(extraContacts.map((c, n) => ({ ...c, name_source: 'member' as const, id: seedId(tag, 'ctx', n), workspace_id: workspaceId })))
+    .values(
+      extraContacts.map((c, n) => ({
+        ...c,
+        name_source: 'member' as const,
+        id: seedId(tag, 'ctx', n),
+        workspace_id: workspaceId,
+      })),
+    )
 }
 
 async function countSeeded(workspaceId: string, tag: string) {

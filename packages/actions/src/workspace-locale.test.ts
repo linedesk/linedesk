@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { mainLanguageOf, otherLanguagesOf } from './languages.ts'
 import { phoneFromDigits, phoneGroups } from './phone-input.ts'
-import { callRules, EMERGENCY_RULE, fixedRules } from './assistant-prompt.ts'
 import { workspaceUpdateSettings } from './settings.ts'
 import { TIME_ZONES_BY_COUNTRY } from './time-zone-countries.ts'
 import {
@@ -277,18 +276,6 @@ describe('phone numbers from spoken digits', () => {
     for (const e164 of ['+447400123456', '+525512345678', '+33612345678']) {
       expect(phoneGroups(e164, 'JP').every(g => g.replace('+', '').length <= 5)).toBe(true)
     }
-  })
-})
-
-describe('the emergency rule', () => {
-  test('the emergency rule is the same in every country and names no number', () => {
-    expect(EMERGENCY_RULE).toBe(
-      "A problem that can't wait, even serious damage to property, is urgent: it is for the team, so do not mention the emergency services. Only if the caller says a person is in danger right now (someone hurt, a fire, a break-in happening, a gas smell), tell them at once, before any question, to contact the emergency services now, and keep helping them if they stay on the call.",
-    )
-    // A fixed rule (A3), not one of the call rules the owner's text wins over.
-    expect(fixedRules()).toContain(EMERGENCY_RULE)
-    expect(callRules()).not.toContain(EMERGENCY_RULE)
-    expect(fixedRules()).not.toMatch(/911|hang up/)
   })
 })
 

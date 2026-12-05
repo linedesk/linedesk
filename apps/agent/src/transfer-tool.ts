@@ -8,6 +8,7 @@ import {
   isBriefed,
   type SpokenLines,
   spokenLines,
+  TOOL_TEXTS,
   type TransferResult,
 } from '@linedesk/actions'
 import { llm, type JobContext } from '@livekit/agents'
@@ -230,10 +231,10 @@ export async function startTransfer(
   }
 }
 
-/** The tool's description: every contact with when to put the caller through to them. */
+/** The tool's description (approved, LIN-964): every contact with when to put a caller through to them, one a line. */
 export function transferToolDescription(contacts: readonly Pick<Dialable, 'name' | 'condition'>[]): string {
-  const list = contacts.map(c => `"${c.name}": ${c.condition}`).join('; ')
-  return `Put the caller through to a person. The contacts, with when each one takes calls: ${list}. Use it only when a contact's condition fits the call; contacts with the same condition are tried in the owner's order by themselves. It tells the caller itself that you are trying to reach them: say nothing else in the same response.`
+  const targets = contacts.map(c => `- ${c.name}: ${c.condition.trim()}`).join('\n')
+  return TOOL_TEXTS.transfer_call.text.replace('{targets}', () => targets)
 }
 
 /**
@@ -267,7 +268,7 @@ export function transferTool({
       const plan = transferPlan(contacts, picked)
       if (!plan) return 'None of those is one of the contacts. Only transfer when a contact fits; else take a message.'
       tried = true
-      // The caller is on hold until this returns: no silence reminders and no collection steps meanwhile.
+      // The caller is on hold until this returns: no silence reminders meanwhile.
       log.onHold = true
       await run.waitForPlayout()
       run.disallowInterruptions()
@@ -279,7 +280,7 @@ export function transferTool({
       // The name the caller gave on this call beats the one on file (a shared or test number has someone else's). Only a
       // name the team gave or confirmed is said as the caller's; any other as who they say they are.
       const { name: callerName, confirmed: nameConfirmed } = transferCallerName(
-        caller_name ?? log.confirmedName,
+        caller_name,
         call.contact && { name: call.contact.name, nameConfirmed: call.caller?.nameConfirmed },
       )
       // In the business's language, which the consult leg speaks and hears (TransferSpeech.consult).

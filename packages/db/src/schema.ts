@@ -42,6 +42,9 @@ import {
   type AutoRechargeDisclosure,
   type ExtraCallsDisclosure,
   type AssistantLanguages,
+  type AssistantPresetSetting,
+  type AssistantToolTexts,
+  type AssistantVariable,
   type AssistantVoice,
   type BookingField,
   type BusinessProfile,
@@ -121,23 +124,7 @@ export const assistants = pgTable(
     workspace_id: workspaceId(),
     name: text('name').notNull().default('Maya'),
     greeting: text('greeting').notNull().default(''),
-    /** Whether and when the assistant mentions it is an AI (AI_DISCLOSURE_MODES in @linedesk/actions). */
-    ai_disclosure: text('ai_disclosure', {
-      enum: ['never_confirm', 'never', 'when_asked', 'at_start', 'at_start_consent'],
-    })
-      .notNull()
-      .default('at_start'),
-    /** The tone it uses (COMMUNICATION_STYLES in @linedesk/actions); `standard` adds nothing to the instructions. */
-    communication_style: text('communication_style', {
-      enum: ['standard', 'professional', 'casual', 'formal', 'empathetic'],
-    })
-      .notNull()
-      .default('standard'),
     record_calls: boolean('record_calls').notNull().default(true),
-    /** No longer used: greeting saved contacts by name was removed (0061 turned it off); dropped in a later release. */
-    greet_by_name: boolean('greet_by_name').notNull().default(false),
-    /** No longer used, like `greet_by_name` (0061 emptied it); dropped in a later release. */
-    greeting_known_caller: text('greeting_known_caller').notNull().default(''),
     voice: jsonb('voice').$type<AssistantVoice>().notNull().default({ provider: 'elevenlabs', voice_id: '' }),
     /**
      * The language model of live turns, as the install's language-model provider names it (LANGUAGE_MODEL_LEVELS in
@@ -145,19 +132,13 @@ export const assistants = pgTable(
      */
     llm_model: text('llm_model'),
     business_profile: jsonb('business_profile').$type<BusinessProfile>().notNull().default({}),
-    /** No longer used: the call rules are fixed (callRules in @linedesk/actions); dropped in a later release. */
-    call_rules: text('call_rules'),
     /** Outside business hours (only when the workspace uses them); null: the same as during hours. */
     greeting_outside: text('greeting_outside'),
-    /** No longer used (migration 0053 moved it into business_profile.instructions); dropped in a later release. */
-    instructions_outside: text('instructions_outside'),
     /**
      * Warm transfer: who the assistant puts callers through to, and when, in order (TransferContact).
-     * Replaces transfer_urgent/transfer_number/transfer_hours_only, which stay until the next release (expand/contract).
+     * Replaces transfer_number/transfer_hours_only, which stay until the next release (expand/contract).
      */
     transfers: jsonb('transfers').$type<TransferContact[]>().notNull().default(DEFAULT_TRANSFERS),
-    /** @deprecated read `transfers`; migrated into its first contact (0046). */
-    transfer_urgent: boolean('transfer_urgent').notNull().default(false),
     transfer_number: text('transfer_number'),
     /** Only while the business is open (business hours); outside them the assistant takes a message. */
     transfer_hours_only: boolean('transfer_hours_only').notNull().default(false),
@@ -185,8 +166,6 @@ export const assistants = pgTable(
      * Replaces `talking_speed`, which is still kept in step (the nearest of the three) for the release before.
      */
     talking_speed_pct: integer('talking_speed_pct').notNull().default(100),
-    /** The behaviour checklist (BEHAVIOURS in @linedesk/actions): only the switches the owner changed; the rest use their default. */
-    behaviours: jsonb('behaviours').$type<Record<string, boolean>>().notNull().default({}),
     /** Languages the assistant speaks with callers: English only (the default), English + an allow-list, or any it supports. */
     languages: jsonb('languages').$type<AssistantLanguages>().notNull().default({ mode: 'english', allowed: [] }),
     /**
@@ -220,6 +199,20 @@ export const assistants = pgTable(
      * empty: the assistant texts nothing.
      */
     text_templates: jsonb('text_templates').$type<TextTemplate[]>().notNull().default([]),
+    /**
+     * The assistant prompt (LIN-964, the template model): the owner's own text,
+     * filled once from a template (`template`, TEMPLATE_TEXTS in @linedesk/actions) and then edited. null: none yet.
+     */
+    prompt: text('prompt'),
+    template: text('template'),
+    /** The presets the owner changed (PRESET_TEXTS): on or off and its text (null: the default); a missing key uses its defaults. */
+    presets: jsonb('presets').$type<Record<string, AssistantPresetSetting>>().notNull().default({}),
+    /** The owner's own `{{variables}}` with their default values, in order. */
+    variables: jsonb('variables').$type<AssistantVariable[]>().notNull().default([]),
+    /** What earlier calls taught about a known caller goes into the prompt (the memory block and `{{contact_memory}}`). */
+    contact_memory: boolean('contact_memory').notNull().default(true),
+    /** The tool descriptions the owner changed (EDITABLE_TOOLS in @linedesk/actions), by tool; a missing key or null: the default. */
+    tool_texts: jsonb('tool_texts').$type<AssistantToolTexts>().notNull().default({}),
     created_at: createdAt(),
     version: version(),
   },
@@ -1916,18 +1909,6 @@ export const agent_setup_counts = pgTable(
 export const instance_settings = pgTable('instance_settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
-  updated_at: ts('updated_at').notNull().defaultNow(),
-  updated_by: text('updated_by'),
-})
-
-// The instance admin's own wording for parts of the assistant's system prompt (LIN-346; Server admin › System prompt):
-// one row per edited part, keyed like PROMPT_TEXTS in packages/actions/src/prompt-texts.ts. A part without a row reads
-// its default from the code. `default_text`: the default when the row was saved, so the admin sees when it changed.
-// Install-wide, not synced; apps/api/src/system-prompt.ts.
-export const prompt_overrides = pgTable('prompt_overrides', {
-  key: text('key').primaryKey(),
-  text: text('text').notNull(),
-  default_text: text('default_text').notNull(),
   updated_at: ts('updated_at').notNull().defaultNow(),
   updated_by: text('updated_by'),
 })

@@ -274,7 +274,7 @@ async function askLive<T>(tx: Tx, found: ActiveHook, request: { hook: WebhookHoo
 }
 
 export const assistantOf = async (tx: Tx, assistantId: string) =>
-  (await tx.select({ id: assistants.id, name: assistants.name, behaviours: assistants.behaviours }).from(assistants).where(eq(assistants.id, assistantId)))[0]!
+  (await tx.select({ id: assistants.id, name: assistants.name }).from(assistants).where(eq(assistants.id, assistantId)))[0]!
 
 /**
  * call.lookUpCaller: asks the assistant's call-start webhook about the caller and keeps what it answered on

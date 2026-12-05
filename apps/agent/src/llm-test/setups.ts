@@ -1,7 +1,7 @@
 // Fixtures for the LLM test suite (LIN-391): one assistant and workspace as a call sees them, built from demo data
 // (Brightwater Plumbing & Heating, Portland; assistant Maya; owner Mike Brennan; 555 test numbers). A case picks
-// knobs (hours, booking, transfers, caller, languages, ...) and gets everything buildInstructions and the tools need.
-import type { BookingContext, CallerHistory, ShopifyCallSetup } from '@linedesk/actions'
+// knobs (hours, booking, transfers, caller, languages, ...) and gets everything the prompt builder and the tools need.
+import { applyTemplate, type BookingContext, type CallerHistory, type ShopifyCallSetup } from '@linedesk/actions'
 import type { Assistant, CallerDetails, TransferContact, WebhookLookup } from '@linedesk/db/types'
 import type { BusinessHours } from '../call-session.ts'
 import { type CallerContext, forHours } from '../prompt.ts'
@@ -18,6 +18,8 @@ export const CLOSURE_NOW = Date.UTC(2026, 10, 24, 18, 30)
 export const CALLER_NUMBER = '+15035550142'
 export const OWNER_NUMBER = '+15035550100'
 export const OFFICE_NUMBER = '+15035550123'
+/** The business's number, the one callers dial. */
+export const BUSINESS_NUMBER = '+15035550111'
 
 const HOURS = 'Opening hours: Monday to Friday 7:00 AM–5:00 PM.'
 
@@ -58,12 +60,14 @@ export function baseAssistant(over: Partial<Assistant> = {}): Assistant {
     name: 'Maya',
     greeting: GREETING,
     greeting_outside: GREETING_OUTSIDE,
-    ai_disclosure: 'when_asked',
-    communication_style: 'standard',
     business_profile: { instructions: BUSINESS_TEXT },
     languages: { main: 'en', mode: 'english', allowed: [] },
-    behaviours: {},
     transfers: [],
+    prompt: null,
+    presets: {},
+    variables: [],
+    contact_memory: true,
+    tool_texts: {},
     ...over,
   } as unknown as Assistant
 }
@@ -145,7 +149,7 @@ export type HoursKind = 'open' | 'closed' | 'closure' | 'none'
 export type CallerKind = 'callerId' | 'contact' | 'withheld' | 'testCall'
 
 export type SetupOptions = {
-  /** Fields of the assistant row (name, ai_disclosure, communication_style, languages, behaviours, ...). */
+  /** Fields of the assistant row (name, languages, prompt, presets, ...). */
   assistant?: Partial<Assistant>
   /** Replaces the owner's "About the business" text ('' for none). */
   businessText?: string
@@ -165,7 +169,7 @@ export type SetupOptions = {
   shopify?: true | ShopifyCallSetup
 }
 
-/** Everything one simulated call needs: what buildInstructions takes, and what the tools are built from. */
+/** Everything one simulated call needs: what the prompt and the tools are built from. */
 export type Setup = {
   assistant: Assistant
   hours: BusinessHours | null
@@ -205,7 +209,15 @@ export function setup(o: SetupOptions = {}): Setup {
   const hoursKind = o.hours ?? 'open'
   const hours = HOURS_BY_KIND[hoursKind]
   const now = NOW_BY_KIND[hoursKind]
+  // The prompt an owner gets from the template that fits the setup (LIN-964), unless the case gives its own.
+  const template = applyTemplate(o.booking ? 'book_appointments' : 'take_messages', {
+    assistantName: o.assistant?.name ?? 'Maya',
+    businessName: 'Brightwater Plumbing & Heating',
+    openingHours: hoursKind === 'none' ? '' : 'Monday to Friday 7:00 AM–5:00 PM',
+    businessAddress: '2210 SE Division St, Portland, OR 97202',
+  })
   const assistant = baseAssistant({
+    ...template,
     ...(o.businessText !== undefined ? { business_profile: { instructions: o.businessText } } : {}),
     transfers: o.transfers ?? [],
     ...o.assistant,
@@ -228,7 +240,7 @@ export function setup(o: SetupOptions = {}): Setup {
     `Booking: ${booking ? `on (types: ${booking.appointmentTypes.map(t => `${t.name} asks for ${t.required_fields.join(', ')}`).join('; ')}; changing bookings ${booking.canChangeBookings ? 'allowed' : 'not allowed'})` : 'off (it cannot book; asking which day and time suit and putting that in the message is right)'}.`,
     `Transfer contacts reachable now: ${transfers.length ? transfers.map(t => `${t.name} (${t.condition})`).join('; ') : 'none'}.`,
     `Caller: ${caller?.phone ? `caller ID ${caller.phone}${caller.name ? `, saved contact "${caller.name}"` : ''}` : caller?.testCall ? 'test call from the app, no caller ID' : 'number withheld'}.`,
-    `Languages: main ${languages.main ?? 'en'}, mode ${languages.mode ?? 'english'}${languages.allowed?.length ? ` (${languages.allowed.join(', ')})` : ''}. AI disclosure: ${assistant.ai_disclosure}.`,
+    `Languages: main ${languages.main ?? 'en'}, mode ${languages.mode ?? 'english'}${languages.allowed?.length ? ` (${languages.allowed.join(', ')})` : ''}.`,
     ...(o.lookups?.length ? [`Lookups: ${o.lookups.map(l => `lookup_${l.name} (${l.when})`).join('; ')}.`] : []),
     ...(shopify
       ? [

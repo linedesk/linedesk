@@ -45,7 +45,6 @@ import { SecondPasskeyNote } from './SecondPasskeyNote.tsx'
 import { CallQualityPage } from './Settings.tsx'
 import { SignupAccessPage } from './SignupAccessPage.tsx'
 import { StatusCard } from './StatusCard.tsx'
-import { SystemPrompt } from './SystemPrompt.tsx'
 import { Usage } from './Usage.tsx'
 import { UserDetail, UsersList } from './UsersPage.tsx'
 import { useAdminData } from './useAdminData.ts'
@@ -248,7 +247,6 @@ export function AdminMode({ currentUserId, onExit }: Props) {
     // Pages that load their own data never wait for the lists or the providers.
     if (place.section === 'branding') return <BrandingSettings />
     if (place.section === 'features') return <Features focus={place.id} />
-    if (place.section === 'prompt') return <SystemPrompt />
     if (place.section === 'partners')
       return <Partners notify={notify} waiting={place.id === 'waiting'} keysRef={listKeys} headActions={headActions} />
     if (place.section === 'call-quality')
@@ -391,10 +389,7 @@ export function AdminMode({ currentUserId, onExit }: Props) {
             ) : (
               <>
                 <div className="adm-head-row">
-                  <h2>
-                    {t(meta.label)}
-                    {'help' in meta && meta.help && <HelpTip text={t(meta.help)} />}
-                  </h2>
+                  <h2>{t(meta.label)}</h2>
                   <div className="adm-head-actions" ref={setHeadActions} />
                 </div>
                 {meta.description && <p>{t(meta.description)}</p>}

@@ -460,10 +460,6 @@ export function auditLabel(
           : t('admin.audit.germanNumbersChanged')
     case 'callQuality.set':
       return t('admin.audit.callQualitySet')
-    case 'systemPrompt.setPart':
-      return t('admin.audit.systemPromptSet', { part: String(input.key) })
-    case 'systemPrompt.resetPart':
-      return t('admin.audit.systemPromptReset', { part: String(input.key) })
     case 'afterCallTranscript.set':
       return t('admin.audit.afterCallTranscriptSet')
     case 'setupEmails.set':

@@ -17,7 +17,7 @@ import {
   user,
   workspace_settings,
 } from '@linedesk/db'
-import { DEFAULT_AI_DISCLOSURE, recordingKey } from '@linedesk/actions'
+import { applyTemplate, DEFAULT_TEMPLATE, recordingKey } from '@linedesk/actions'
 import { hashPassword } from 'better-auth/crypto'
 import { parseArgs } from 'node:util'
 import { asc, eq } from 'drizzle-orm'
@@ -90,7 +90,9 @@ async function seedCallsAndContacts(workspace_id: string) {
     if (!contact_id) {
       contact_id = id('ct', i)
       contactIds.set(c.phone, contact_id)
-      await db.insert(contacts).values({ id: contact_id, workspace_id, name: c.name, name_source: c.name ? 'member' : null, phone: c.phone })
+      await db
+        .insert(contacts)
+        .values({ id: contact_id, workspace_id, name: c.name, name_source: c.name ? 'member' : null, phone: c.phone })
     }
     const started = new Date(Date.now() - c.minutesAgo * 60_000)
     await db.insert(calls).values({
@@ -159,12 +161,23 @@ async function seed() {
   const demoUserId = crypto.randomUUID().replaceAll('-', '')
   const hashed = await hashPassword(DEMO.password)
   await db.transaction(async tx => {
-    await tx.insert(user).values({ id: demoUserId, name: 'Mike Brennan', email: DEMO.email, emailVerified: true, instanceAdmin: true })
+    await tx
+      .insert(user)
+      .values({ id: demoUserId, name: 'Mike Brennan', email: DEMO.email, emailVerified: true, instanceAdmin: true })
     await tx
       .insert(account)
-      .values({ id: crypto.randomUUID().replaceAll('-', ''), accountId: demoUserId, providerId: 'credential', userId: demoUserId, password: hashed })
+      .values({
+        id: crypto.randomUUID().replaceAll('-', ''),
+        accountId: demoUserId,
+        providerId: 'credential',
+        userId: demoUserId,
+        password: hashed,
+      })
   })
-  const signedIn = await auth.api.signInEmail({ body: { email: DEMO.email, password: DEMO.password }, returnHeaders: true })
+  const signedIn = await auth.api.signInEmail({
+    body: { email: DEMO.email, password: DEMO.password },
+    returnHeaders: true,
+  })
   const cookie = signedIn.headers
     .getSetCookie()
     .map(c => c.split(';')[0])
@@ -180,12 +193,13 @@ async function seed() {
     workspace_id,
     name: 'Maya',
     greeting: GREETING,
-    ai_disclosure: DEFAULT_AI_DISCLOSURE,
     business_profile: {
       description: 'Family-run plumbing and heating company in Portland, Oregon.',
       services: ['Leak repair', 'Water heaters', 'Drain cleaning', 'Bathroom remodels', 'Furnace service'],
       service_area: 'Portland metro: Portland, Beaverton, Lake Oswego, Tigard, Milwaukie',
     },
+    // The assistant prompt from the default template (LIN-964), as a new assistant gets it.
+    ...applyTemplate(DEFAULT_TEMPLATE, { assistantName: 'Maya', businessName: org!.name }),
   })
   await db.insert(phone_numbers).values({
     id: 'pn_demo',

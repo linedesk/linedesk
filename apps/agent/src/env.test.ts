@@ -1,8 +1,7 @@
 import type { Assistant } from '@linedesk/db/types'
-import { EMERGENCY_RULE } from '@linedesk/actions'
 import { expect, test } from 'vitest'
 import { DEV_LIVEKIT_SECRET, requireEnv, requireLivekitEnv, slowLoopMonitor, turnOffLocalInference } from './env.ts'
-import { buildInstructions } from './prompt.ts'
+import { businessKnowledge } from './prompt.ts'
 
 test('requireEnv names every missing variable', () => {
   const env = { LIVEKIT_URL: 'ws://localhost:7880', AGENT_API_TOKEN: 't', OPENAI_API_KEY: 'o' }
@@ -44,7 +43,6 @@ test('the development LiveKit secret is refused outside local development', () =
 
 const assistant = {
   name: 'Maya',
-  ai_disclosure: 'at_start',
   greeting: 'Thanks for calling Brightwater. This is Maya. How can I help?',
   business_profile: {
     description: 'Family-run plumbing company in Portland.',
@@ -52,56 +50,19 @@ const assistant = {
     hours: 'Mon–Fri 7 am – 6 pm',
     faqs: [{ q: 'Do you serve Lake Oswego?', a: 'Yes.' }],
   },
-} as Assistant
+} as unknown as Assistant
 
-test('the system prompt is built from name and the free-text instructions; the greeting is not in it', () => {
+test('the Global instructions: the free-text instructions, else the structured business profile', () => {
   const instructions = 'We are a plumbing company in Portland. We do not work on Sundays.\nAlways ask for the address.'
-  const prompt = buildInstructions({
-    ...assistant,
-    business_profile: { ...assistant.business_profile, instructions },
-  } as Assistant)
-  expect(prompt).toContain('You are Maya')
-  expect(prompt).not.toContain('Thanks for calling Brightwater') // the model has it as its own first message
-  expect(prompt).toContain(`What the owner wants you to know:\n${instructions}`)
-  expect(prompt).not.toContain('Services: Leak repair') // the free text replaces the structured fields
-})
-
-test('without instructions the prompt falls back to the structured business profile', () => {
-  for (const instructions of [undefined, '', '   ']) {
-    const prompt = buildInstructions({
-      ...assistant,
-      business_profile: { ...assistant.business_profile, instructions },
-    } as Assistant)
-    expect(prompt).toContain('About: Family-run plumbing company in Portland.')
-    expect(prompt).toMatch(/Services: Leak repair, Water heaters/)
-    // FAQs are no longer offered: stored ones stay out of the prompt.
-    expect(prompt).not.toContain('Q: Do you serve Lake Oswego?')
-    expect(prompt).not.toContain('Address:')
+  expect(businessKnowledge({ business_profile: { ...assistant.business_profile, instructions } })).toBe(instructions)
+  for (const blank of [undefined, '', '   ']) {
+    const text = businessKnowledge({ business_profile: { ...assistant.business_profile, instructions: blank } })
+    expect(text).toContain('About: Family-run plumbing company in Portland.')
+    expect(text).toMatch(/Services: Leak repair, Water heaters/)
+    // FAQs are no longer offered: stored ones stay out.
+    expect(text).not.toContain('Do you serve Lake Oswego?')
+    expect(text).not.toContain('Address:')
   }
-})
-
-test('the prompt holds the product rules: messages only, no transfer, no booking, one fixed emergency rule', () => {
-  const prompt = buildInstructions(assistant)
-  expect(prompt).toContain('say truthfully that you are an AI assistant')
-  // Asked, it always says it is an AI; ai_disclosure only changes when it says so on its own.
-  expect(buildInstructions({ ...assistant, ai_disclosure: 'never' })).toContain(
-    'say truthfully that you are an AI assistant',
-  )
-  expect(prompt).toContain(
-    'You cannot book appointments, transfer calls or look up records; for those, take a message.',
-  )
-  expect(prompt).toContain('take a message for that person and say they will call back')
-  expect(prompt).toContain('Appointments: ask which day and time suit the caller')
-  // The one fixed safety rule (#530): someone in danger hears to contact the emergency services, said once.
-  expect(prompt.split(EMERGENCY_RULE)).toHaveLength(2)
-  // Everything else that is urgent comes from the business's own text, not from a fixed (plumbing) list.
-  expect(prompt).not.toMatch(/burst pipe|Emergencies or danger/)
-  // The tools (flag_urgent, take_message …) are described with the tools; the prompt names only what is missing.
-  expect(prompt).not.toContain('You can do')
-  expect(prompt).toContain('say your reply in the same response as the tool call')
-  expect(prompt).not.toMatch(/\brecord(ed|ing)\b/i) // no recording notice unless it is turned on
-  // take_message's own rule (once per call) is in its description now; the prompt points to the collection tools.
-  expect(buildInstructions(null)).toContain('Get details with the collection tools')
 })
 
 test('the worker turns off local inference for itself and its call processes', () => {

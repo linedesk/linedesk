@@ -215,9 +215,6 @@ export const AUDITED_ACTIONS: Record<string, AuditKind> = {
   'germanNumbers.set': 'admin',
   'numbersWithDocuments.set': 'admin',
   'callQuality.set': 'admin',
-  // The wording of the assistant's system prompt for every workspace (LIN-346).
-  'systemPrompt.setPart': 'admin',
-  'systemPrompt.resetPart': 'admin',
   'afterCallTranscript.set': 'admin',
   'setupEmails.set': 'admin',
   'founderEmail.set': 'admin',

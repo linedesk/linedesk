@@ -134,8 +134,7 @@ test("every speaking caller is told to end the call, never reveal the test, and 
   expect(scenarioNames).toEqual([
     'callback-message',
     'burst-pipe',
-    'urgent-promise',
-    'gas-smell',
+    'urgent-caller',
     'price-question',
     'booking',
     'which-calendar',
@@ -183,8 +182,8 @@ test("every speaking caller is told to end the call, never reveal the test, and 
   }
 })
 
-test('a finished urgent-promise call passes, with transcript, summary and latency in the report', () => {
-  const checks = evaluateCall(finished, scenarios['urgent-promise'])
+test('a finished urgent-caller call passes, with transcript, summary and latency in the report', () => {
+  const checks = evaluateCall(finished, scenarios['urgent-caller'])
   expect(checks.every(c => c.ok)).toBe(true)
   const report = formatReport(finished, checks)
   expect(report).toContain('  [6.0 s] caller: A pipe burst under my sink.')
@@ -192,7 +191,7 @@ test('a finished urgent-promise call passes, with transcript, summary and latenc
   expect(report).toContain('greeting 1.8 s; caller turn to next assistant line: 3.5 s, 2.5 s (median 3.5 s)')
   expect(report).toContain('Latency heard by the caller: not measured')
   expect(report).toMatch(
-    /PASS {2}message taken: 1 action item\n {2}PASS {2}flagged urgent: flagged at 7\.0 s\n {2}PASS {2}recording: none \(not expected\)\nCall test passed\.$/,
+    /PASS {2}message taken: 1 action item\n {2}PASS {2}recording: none \(not expected\)\nCall test passed\.$/,
   )
 })
 
@@ -202,23 +201,23 @@ test('latency: greeting time and the gap from each caller turn to the next assis
 })
 
 test('each expectation fails when it is not met', () => {
-  expect(evaluateCall({ ...finished, call: null }, scenarios['urgent-promise'])).toEqual([
+  expect(evaluateCall({ ...finished, call: null }, scenarios['urgent-caller'])).toEqual([
     { ok: false, label: 'call in the inbox', detail: 'no call from the test caller arrived' },
   ])
   expect(
-    check({ ...finished, call: { ...finished.call!, status: 'live' } }, 'urgent-promise', 'call finished')?.ok,
+    check({ ...finished, call: { ...finished.call!, status: 'live' } }, 'urgent-caller', 'call finished')?.ok,
   ).toBe(false)
-  expect(check({ ...finished, turns: { caller: 0, agent: 1, system: 0 } }, 'urgent-promise', 'transcript')?.ok).toBe(
+  expect(check({ ...finished, turns: { caller: 0, agent: 1, system: 0 } }, 'urgent-caller', 'transcript')?.ok).toBe(
     false,
   )
-  expect(check({ ...finished, call: { ...finished.call!, urgency: 'normal' } }, 'urgent-promise', 'urgency')?.ok).toBe(
+  expect(check({ ...finished, call: { ...finished.call!, urgency: 'normal' } }, 'urgent-caller', 'urgency')?.ok).toBe(
     false,
   )
   expect(
     check({ ...finished, call: { ...finished.call!, action_items: 0 } }, 'callback-message', 'message taken')?.ok,
   ).toBe(false)
   expect(
-    evaluateCall(finished, scenarios['urgent-promise'], { expectRecording: true }).find(c => c.label === 'recording'),
+    evaluateCall(finished, scenarios['urgent-caller'], { expectRecording: true }).find(c => c.label === 'recording'),
   ).toMatchObject({ ok: false, detail: 'missing' })
 })
 

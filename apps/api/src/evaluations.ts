@@ -5,14 +5,11 @@
 // read them, in "How <assistant> did" (Assistant area), where each is marked done (`reviewed_at`).
 import {
   type CallEvaluation,
-  callRules,
-  fixedRules,
   type LlmProvider,
   llmEndpoints,
   NEEDS_REVIEW_MAX_SCORE,
   noPrivateEndpointText,
   noTrainingFields,
-  PRICE_RULE,
   type ProviderName,
   providerSpec,
   QUESTION_MAX,
@@ -239,6 +236,22 @@ export const evaluationSystem = (language: string) =>
   `${SYSTEM}
 Write "issues" and "unanswered" in ${language}, the language the business works in, also when the call was in another language.`
 
+/**
+ * The rules the judge checks a call against: the fixed rules and call rules of the prompt before the template model,
+ * word for word, as the judge read them. The judge's own prompt is reworked later; until then this text stays as it
+ * was (rule 11).
+ */
+// i18n-ignore: text the language model reads, not UI
+const JUDGE_CALL_RULES = [
+  'Whenever the caller asks whether you are a person, a robot or an AI, say truthfully that you are an AI assistant. Never claim to be human.',
+  "A problem that can't wait, even serious damage to property, is urgent: it is for the team, so do not mention the emergency services. Only if the caller says a person is in danger right now (someone hurt, a fire, a break-in happening, a gas smell), tell them at once, before any question, to contact the emergency services now, and keep helping them if they stay on the call.",
+  "Take a message for every request you cannot handle yourself. To take a message, get what the owner needs to act on it (what the caller wants, and a callback number only if there is no caller ID). If the caller told you their name, even in the same sentence as a question, confirm it with get_name (not needed for a saved contact). Then tell the caller someone will get back to them. If the caller asks to be called back at a certain time, say you can't promise that time, but someone will get back to them as soon as possible.",
+  'Appointments: if you can book, follow the booking steps. If not, ask which day and time suit the caller, put that in the message and say someone will confirm.',
+  'If the caller asks for a specific person: put them through if a transfer contact covers it, otherwise take a message for that person and say they will call back.',
+  'If the call is a sales pitch or spam, stay polite, keep it short and say goodbye.',
+  "Only state facts and prices the owner gave you above, exactly as written; never guess or estimate one. If you don't know something, say so; for a price, say someone will get back to them with one, and take a message.",
+].join('\n')
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
 
 type CallForEvaluation = {
@@ -323,9 +336,7 @@ export async function evaluateCall(
   const prompt = evaluationPrompt({
     summary: call.summary,
     instructions: assistant?.business_profile?.instructions ?? '',
-    // The rules of every setup (booking and transfer either way): the call's own setup is not kept. The honesty rule
-    // follows the assistant's AI disclosure, so a "Never, not even when asked" answer is not marked as an issue.
-    callRules: `${fixedRules(assistant?.ai_disclosure)}\n${callRules()}\n${PRICE_RULE}`,
+    callRules: JUDGE_CALL_RULES,
     transcript,
   })
   const language = workspaceLanguageName(await callLanguage(tx, call.workspace_id, callId))

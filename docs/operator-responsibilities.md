@@ -31,7 +31,7 @@ Many places require that callers are told about a recording, and some, including
 
 ## AI disclosure
 
-By default the assistant says it is an AI in its greeting. Some US states require this, and so does the EU AI Act. Leave it on unless you are sure you don't need it.
+By default the assistant says it is an AI in its greeting, and when a caller asks (the "Say it is an AI" preset in Settings › Assistant). Some US states require this, and so does the EU AI Act. Keep both unless you are sure you don't need them.
 
 ## Calls Linedesk makes
 
@@ -39,7 +39,7 @@ Calls with an AI voice fall under robocall and telemarketing laws in many places
 
 ## Emergencies
 
-Linedesk is not an emergency service and can fail like any phone line. Don't make it the only way people can reach you in an emergency. If you get emergency calls, set up an on-call contact and tell callers to hang up and dial the emergency number when someone is in danger.
+Linedesk is not an emergency service and can fail like any phone line. Don't make it the only way people can reach you in an emergency. The assistant has no built-in emergency advice: if you get emergency calls, say in its prompt what to tell callers (for example to hang up and dial the emergency number when someone is in danger), and set up an on-call contact.
 
 ## What the assistant says
 

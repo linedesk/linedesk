@@ -1,5 +1,5 @@
-// Settings › Assistant › Business info (LIN-724): About the business as two parts, the business's own text and the
-// questions and answers (aboutModel.ts), with Try a question, a health check and an editor in a side panel. The
+// Settings › Assistant › Business info (LIN-724): About the business as two parts, the business's own text (edited
+// under Prompt › Global instructions since LIN-964, useBusinessText) and the questions and answers (aboutModel.ts), with Try a question, a health check and an editor in a side panel. The
 // assistant still reads one text (draft.instructions, saved with Save); Write with help (WriteWithHelp.tsx) drafts it.
 // Questions callers asked that it could not answer are the first rows, "No answer yet" (OpenQuestions.tsx, LIN-797).
 import { INSTRUCTIONS_MAX, type KnowledgeImproveData, type QuestionGroup } from '@linedesk/actions'
@@ -27,13 +27,14 @@ import {
   written,
 } from './aboutModel.ts'
 import type { Draft } from './assistantDraft.ts'
-import { Section, TextArea } from './fields.tsx'
+import { Section } from './fields.tsx'
 import { hasKnowledge } from './knowledgeModel.ts'
 import { callAction } from './settings-api.ts'
 import { WriteWithHelp } from './WriteWithHelp.tsx'
 import { OpenQuestionRow, useOpenQuestions } from './OpenQuestions.tsx'
 import { SuggestedRow, useSuggestions } from './SuggestedQuestions.tsx'
 import { ListEmpty } from '../ui/list.tsx'
+import { GlobalMovedNote } from './Prompt.tsx'
 import './knowledge.css'
 
 type Props = {
@@ -101,7 +102,7 @@ export function Knowledge(props: Props) {
       }
       help={t('settings.knowledge.help', { name })}
     >
-      <BusinessText parts={all} update={update} name={name} />
+      <GlobalMovedNote assistantId={props.assistant.id} name={name} />
       <Questions {...props} parts={all} update={update} name={name} addDraft={q => setDrafts(d => [...d, q])} />
       {draft.instructions.trim().length >= INSTRUCTIONS_MAX * COUNT_FROM && (
         <span className="help kn-total">
@@ -118,25 +119,23 @@ export function Knowledge(props: Props) {
 
 // --- What the assistant should know ---------------------------------------------------------
 
-/** The business's own text (everything but the question lines), always a text field. */
-function BusinessText(props: { parts: AboutParts; update: (p: AboutParts) => void; name: string }) {
-  const { parts, update, name } = props
-  const t = useT()
+/**
+ * The business's own text (everything but the question lines): Prompt › Global instructions edits it (LIN-964).
+ * Returns the text as typed and its setter, which writes it back into the business info with the question lines.
+ */
+export function useBusinessText(
+  instructions: string,
+  set: (key: 'instructions', value: string) => void,
+): [string, (text: string) => void] {
+  const parts = useMemo(() => parseAbout(instructions), [instructions])
   const [text, setText] = useTyped(parts.profile, 'text')
-  return (
-    <FormField id="as-instr" label={t('settings.knowledge.label', { name })}>
-      <TextArea
-        id="as-instr"
-        tall
-        value={text}
-        onChange={v => {
-          setText(v)
-          update({ ...parts, profile: v })
-        }}
-        placeholder={t('settings.knowledge.placeholder')}
-      />
-    </FormField>
-  )
+  return [
+    text,
+    v => {
+      setText(v)
+      set('instructions', joinAbout({ ...parts, profile: v }))
+    },
+  ]
 }
 
 // --- Questions and answers -----------------------------------------------------------------

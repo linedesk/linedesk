@@ -28,7 +28,6 @@ import {
   type StoredTest,
   type TranscriptService,
   type TryOutKind,
-  type PromptTextKey,
   providers as providerRegistry,
 } from '@linedesk/actions'
 import type { AdminSecondFactor } from '../auth.ts'
@@ -361,9 +360,6 @@ export type AdminInputs = {
     }
     restore?: { level: 'premium' | 'ultra'; assistantIds: string[] }
   }
-  'systemPrompt.get': Record<string, never>
-  'systemPrompt.setPart': { key: PromptTextKey; text: string }
-  'systemPrompt.resetPart': { key: PromptTextKey }
   'afterCallTranscript.get': Record<string, never>
   'afterCallTranscript.set': { service: TranscriptService | null }
   'calendarTools.get': Record<string, never>

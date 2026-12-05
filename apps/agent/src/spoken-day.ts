@@ -1,7 +1,5 @@
 // The day a caller names, worked out in code: models count weekdays wrong ("next Wednesday" a day off), so the
 // tools take the caller's words and this turns them into a date, or into a question when they can mean two days.
-import { parseDate } from './collect/collectors.ts'
-
 export type Day = { date: string } | { ask: string } | { unknown: string }
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
@@ -92,4 +90,47 @@ export function resolveDay(said: string, today: string, { end = false } = {}): D
   return {
     unknown: `Could not tell which day "${said.trim()}" is. Ask the caller for the date (like "Tuesday" or "November 17").`,
   }
+}
+
+const MONTHS = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+]
+
+/** "2026-11-14", "11/14/2026", "November 14th 2026", "Nov 14" (year from today) → "2026-11-14"; null when not a real date. */
+export function parseDate(said: string, today: string): string | null {
+  const s = said.trim().toLowerCase().replace(/,/g, ' ')
+  const thisYear = Number(today.slice(0, 4))
+  let y: number | undefined
+  let m: number | undefined
+  let d: number | undefined
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  const us = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/)
+  const words = s.match(
+    /^(?:the\s+)?(?:([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]+))(?:\s+(\d{2,4}))?$/,
+  )
+  if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+  else if (us) [m, d, y] = [Number(us[1]), Number(us[2]), us[3] ? Number(us[3]) : thisYear]
+  else if (words) {
+    const month = (words[1] ?? words[4])!
+    const index = MONTHS.findIndex(name => name.startsWith(month.slice(0, 3)) && month.length >= 3)
+    if (index < 0) return null
+    m = index + 1
+    d = Number(words[2] ?? words[3])
+    y = words[5] ? Number(words[5]) : thisYear
+  } else return null
+  if (y! < 100) y = y! + (y! > (thisYear % 100) + 1 ? 1900 : 2000)
+  const date = new Date(Date.UTC(y!, m! - 1, d!))
+  if (date.getUTCMonth() !== m! - 1 || date.getUTCDate() !== d) return null
+  return date.toISOString().slice(0, 10)
 }

@@ -3,7 +3,6 @@ import type { Assistant } from '@linedesk/db/types'
 import { expect, test, vi } from 'vitest'
 import { ringbackFrame } from './audio-bridge.ts'
 import { parseTestMetadata } from './call-session.ts'
-import { buildInstructions } from './prompt.ts'
 import { mergeToolResults } from './summary.ts'
 import { phoneRefused, type Scenario, scenarios } from './test-caller/scenarios.ts'
 import { dialerLookup, isPhoneCallTest, liveTransferTestAllows, onCallDialerFor } from './transfer-tool.ts'
@@ -161,8 +160,9 @@ test("only the contact's name the team gave or confirmed counts as confirmed; an
 
 test('the tool names every contact with its condition', () => {
   const description = transferToolDescription([contact(), office])
-  expect(description).toContain('"Mike": Urgent: a burst pipe, a gas smell, no heat')
-  expect(description).toContain('"Office": Billing questions')
+  expect(description).toContain('\n- Mike: Urgent: a burst pipe, a gas smell, no heat')
+  expect(description).toContain('\n- Office: Billing questions')
+  expect(description).not.toContain('{targets}')
 })
 
 test("the call test's simulated on-call person is one contact for urgent calls", () => {
@@ -367,19 +367,6 @@ test('what the call shows for each result', () => {
   expect(transferLabel('connected', '+15035550199', 'Mike')).toBe('Transferred to Mike (+1 503 555 0199)')
 })
 
-test("the prompt offers transfer_call only when the assistant transfers on this call, with each contact's condition", () => {
-  const withTransfer = buildInstructions(assistant(), null, null, [contact(), office])
-  expect(withTransfer).toContain(
-    "Putting a caller through with transfer_call comes before the rules above, also outside opening hours: when a contact's condition fits, don't take a message first.",
-  )
-  // The contacts and how to use the tool are in transfer_call's description, not repeated in the prompt.
-  expect(withTransfer).not.toContain('1. Mike:')
-  expect(withTransfer).not.toContain('transfer calls')
-  const without = buildInstructions(assistant(), null, null, [])
-  expect(without).toContain('You cannot book appointments, transfer calls or look up records')
-  expect(without).not.toContain('transfer_call')
-})
-
 test('a connected transfer makes the call transferred, whatever the summary says', () => {
   const summary = {
     outcome: 'message' as const,
@@ -387,13 +374,9 @@ test('a connected transfer makes the call transferred, whatever the summary says
     title: 'Burst pipe',
     summary: 'Put through.',
   }
-  expect(mergeToolResults(summary, { messages: [], urgent: true, transferred: true })).toMatchObject({
-    outcome: 'transferred',
-    urgency: 'urgent',
-  })
-  expect(mergeToolResults(summary, { messages: ['Call Dana back'], urgent: true, transferred: false })).toMatchObject({
+  expect(mergeToolResults(summary, { messages: [], transferred: true })).toMatchObject({ outcome: 'transferred' })
+  expect(mergeToolResults(summary, { messages: ['Call Dana back'], transferred: false })).toMatchObject({
     outcome: 'message',
-    urgency: 'urgent',
   })
 })
 
@@ -484,7 +467,6 @@ test('the caller hears that the assistant is trying to reach the contact, in the
   expect(connectingLine(spokenLines('de'), 'Sarah', 'Mike')).toBe(
     'Mike kann den Anruf gerade nicht annehmen. Ich versuche es bei Sarah. Bitte bleiben Sie dran.',
   )
-  expect(transferToolDescription([contact()])).toContain('It tells the caller itself that you are trying to reach them')
 })
 
 /** transfer_call run outside a live session: the caller is on hold, nothing is said, every API request is kept. */
@@ -531,14 +513,13 @@ function runTransfer(contacts: Dialable[], dialable: (c: Dialable) => boolean) {
 test('a contact that cannot be dialled counts as not answered: the next one only when its setting says so', async () => {
   const first = { ...contact({ if_no_answer: 'next' }), number: '+15035550199' }
   const backup = { ...contact({ id: 'backup', name: 'Sarah', number: '+15035550188' }), number: '+15035550188' }
-  const { execute, requests, dialed, log } = runTransfer([first, backup], () => false)
+  const { execute, requests, dialed } = runTransfer([first, backup], () => false)
   expect(await execute(['Mike'])).toBe(notConnectedReply())
   expect(dialed).toEqual(['Mike', 'Sarah'])
   // Nothing was started at the API (no `dialing`): both are recorded as failed, and the team gets the message.
   expect(requests.filter(r => r.name === 'call.transfer').map(r => r.input.result)).toEqual(['failed', 'failed'])
   expect(requests.some(r => r.name === 'call.takeMessage')).toBe(true)
   // A transfer never makes the call urgent.
-  expect(log.urgent).toBe(false)
   expect(requests.every(r => !('urgent' in r.input))).toBe(true)
 
   // "If nobody accepts: take a message": the backup with the same condition is not tried.

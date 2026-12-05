@@ -1,6 +1,5 @@
 // One call as the agent sees it: start, append transcript segments, finish.
 import {
-  BEHAVIOUR_IDS,
   type BookingContext,
   type CallerHistory,
   callAppendTranscript,
@@ -19,7 +18,6 @@ import {
   callStartOutbound,
   type OutboundDialMetadata,
   ASSISTANT_CALL_DEFAULT_MINUTES,
-  type PromptOverrides,
   type KeySource,
   type KeySources,
   type UsageLevel,
@@ -28,13 +26,11 @@ import {
   DEMO_CALL_MAX_SECONDS,
   demoLines,
   type SpokenLines,
-  withSentenceBeforeQuestion,
   type Language,
   languageCodes,
   localizedDefault,
   mainLanguageOf,
   silenceClosingOf,
-  spokenLines,
   VOICE_PIPELINES,
   type VoiceFailure,
   type VoicePipeline,
@@ -142,7 +138,7 @@ export interface CallSession {
    * limit line, and its opening says it is a demo (demoLines, in the call's main language). Missing on every other call.
    */
   demo?: boolean
-  /** An outbound call call.dial started: whom the assistant phoned and why (buildOutboundInstructions). Missing otherwise. */
+  /** An outbound call call.dial started: whom the assistant phoned and why (the Outbound call template, call-instructions.ts). Missing otherwise. */
   outbound?: { to: string; goal: string }
   /** An outbound call: the longest it may last, the outbound minutes the API left it (call.startOutbound). */
   outboundMaxMinutes?: number
@@ -156,8 +152,6 @@ export interface CallSession {
    * what the title, summary, next steps and messages for the team are written in. Missing: 'en'.
    */
   teamLanguage?: string
-  /** The instance admin's wording for parts of the system prompt (Server admin › System prompt); missing: the defaults. */
-  promptOverrides?: PromptOverrides
   append(speaker: Speaker, text: string, toolEvent?: ToolEvent): Promise<void>
   /** `{ held: true }` (CallFinishData): the call's news waits for call.finalize (result.awaitTranscript, after-call transcription on). */
   finish(result: CallResult & { keySources?: KeySources }): Promise<unknown>
@@ -213,8 +207,6 @@ type StartData = Pick<CallSession, 'callId' | 'workspaceId' | 'assistant' | 'con
   usageLevel?: UsageLevel | null
   /** The speech recognition model of the level that answers; null: the provider's default. */
   sttModel?: string | null
-  /** The instance admin's wording for parts of the system prompt; missing from an older API. */
-  promptOverrides?: PromptOverrides
 }
 
 /**
@@ -387,21 +379,10 @@ type TestMetadata = {
   realtimeUnreachable?: boolean
   /** A returning caller this test call plays (call-test returning-caller): a saved contact with a note and history. */
   caller?: TestCaller
-  /** Behaviour switches this test call uses instead of the assistant's (a call-test scenario's `behaviours`). */
-  behaviours?: Record<string, boolean>
 }
 
 /** The caller a call test plays: the contact's name, the team's note and the records call.start would send. */
 export type TestCaller = { name: string; note?: string; phone: string; history?: CallerHistory }
-
-/** Behaviour switches from job metadata: only known ids with true or false. */
-function testBehaviours(value: unknown): Record<string, boolean> | undefined {
-  if (!value || typeof value !== 'object') return undefined
-  const entries = Object.entries(value).filter(
-    ([id, on]) => (BEHAVIOUR_IDS as readonly string[]).includes(id) && typeof on === 'boolean',
-  )
-  return entries.length ? (Object.fromEntries(entries) as Record<string, boolean>) : undefined
-}
 
 /** A test caller from job metadata; only plain strings and the history's shape, else none. */
 function parseTestCaller(value: unknown): TestCaller | undefined {
@@ -469,13 +450,11 @@ export async function startCall(api: ApiClient, origin: CallOrigin): Promise<Cal
       `call ${callId}: the call test's pipeline or realtime model is ignored (usage level ${started.usageLevel})`,
     )
   const pipeline = origin.kind === 'test' && !billed ? origin.pipeline : undefined
-  const behaviours = origin.kind === 'test' ? origin.behaviours : undefined
   const own = withWorkspaceLanguage(started.assistant, started.workspaceLanguage)
   const configured =
-    own && (outsideGreeting || onCall || languages || mainLanguage || pipeline || behaviours)
+    own && (outsideGreeting || onCall || languages || mainLanguage || pipeline)
       ? {
           ...own,
-          ...(behaviours ? { behaviours: { ...(own.behaviours ?? {}), ...behaviours } } : {}),
           ...(outsideGreeting ? { greeting_outside: outsideGreeting } : {}),
           ...(onCall ? { transfers: simulatedContacts(onCall) } : {}),
           ...(languages
@@ -492,7 +471,7 @@ export async function startCall(api: ApiClient, origin: CallOrigin): Promise<Cal
         }
       : own
   // The greeting and instructions that apply now: outside business hours, the outside variants.
-  // The greeting is said as the owner saved it; the prompt has the AI note said next if it does not say it.
+  // The greeting is said as the owner saved it.
   // The recording notice is part of the greeting text (LIN-819): the agent adds nothing.
   // A public demo call says that it is one right after the greeting.
   const demo = origin.kind === 'test' && origin.demo === true
@@ -546,7 +525,6 @@ export async function startCall(api: ApiClient, origin: CallOrigin): Promise<Cal
     business: started.business ?? null,
     country: started.workspaceCountry ?? 'US',
     teamLanguage: callLanguageOf(assistant, started.workspaceLanguage),
-    promptOverrides: started.promptOverrides ?? {},
     businessNumber: origin.kind === 'phone' ? origin.to : origin.kind === 'outbound' ? origin.from : null,
     ...(origin.kind === 'outbound'
       ? {
@@ -671,7 +649,6 @@ export function parseTestMetadata(metadata: string): TestMetadata | null {
       realtimeModel?: unknown
       realtimeUnreachable?: unknown
       caller?: unknown
-      behaviours?: unknown
     }
     if (parsed.source !== 'test' || typeof parsed.workspaceId !== 'string' || !parsed.workspaceId) return null
     const hours = parsed.businessHours as Partial<BusinessHours> | undefined
@@ -704,7 +681,6 @@ export function parseTestMetadata(metadata: string): TestMetadata | null {
       ...(isRealtimeModelId(parsed.realtimeModel) ? { realtimeModel: parsed.realtimeModel } : {}),
       ...(parsed.realtimeUnreachable === true ? { realtimeUnreachable: true } : {}),
       ...(parseTestCaller(parsed.caller) ? { caller: parseTestCaller(parsed.caller) } : {}),
-      ...(testBehaviours(parsed.behaviours) ? { behaviours: testBehaviours(parsed.behaviours) } : {}),
     }
   } catch {
     return null

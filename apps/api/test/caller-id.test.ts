@@ -1,6 +1,6 @@
 // The caller ID names the caller in every country (the contact's name, the team's note, the history): Germany and
 // Australia have no STIR/SHAKEN, so the carrier's check is not read at all (LIN-956).
-import { appointment_types, assistants, bookings, calls, contacts } from '@linedesk/db'
+import { appointment_types, bookings, calls, contacts } from '@linedesk/db'
 import { eq } from 'drizzle-orm'
 import { expect, test } from 'vitest'
 import { db } from '../src/db.ts'
@@ -46,17 +46,18 @@ const start = async (ws: { number: string; contact: { phone: string } }, extra: 
 test('the caller ID names the caller: name, note and history', async () => {
   const ws = await knownCaller()
   const data = await start(ws)
-  expect(data.contact).toMatchObject({ id: ws.contact.id, name: 'Linda Park', note: 'Gate code 4411', name_source: 'member' })
+  expect(data.contact).toMatchObject({
+    id: ws.contact.id,
+    name: 'Linda Park',
+    note: 'Gate code 4411',
+    name_source: 'member',
+  })
   expect(data.callerHistory).toMatchObject({ recentCalls: expect.any(Array), upcomingBookings: expect.any(Array) })
   expect(await callRow(data.callId)).toMatchObject({ contact_id: ws.contact.id, caller_attestation: null })
 })
 
-test('an attestation an older agent still sends and a stored "verified_caller_only" are ignored', async () => {
+test('an attestation an older agent still sends is ignored', async () => {
   const ws = await knownCaller()
-  await db
-    .update(assistants)
-    .set({ behaviours: { verified_caller_only: true } })
-    .where(eq(assistants.workspace_id, ws.id))
   const data = await start(ws, { attestation: 'none' })
   expect(data.contact).toMatchObject({ name: 'Linda Park', note: 'Gate code 4411' })
   expect(await callRow(data.callId)).toMatchObject({ caller_attestation: null })

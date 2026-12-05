@@ -186,6 +186,12 @@ export const VERSIONED_ACTIONS: ReadonlySet<string> = new Set([
   'assistantCalendar.update',
   'assistantCalendar.setDefault',
   'assistantCalendar.remove',
+  'assistant.setPrompt',
+  'assistant.applyTemplate',
+  'assistant.setPreset',
+  'assistant.setVariables',
+  'assistant.setContactMemory',
+  'assistant.setToolText',
 ])
 
 async function assistantOfCalendar(tx: Tx, workspaceId: string, assistantCalendarId: string): Promise<string | null> {

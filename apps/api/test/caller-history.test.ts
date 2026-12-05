@@ -100,12 +100,9 @@ test("the last three calls and the upcoming bookings under the contact's name, c
   expect(elsewhere.body.data.callerHistory).toEqual({ recentCalls: [], upcomingBookings: [] })
   // A new caller: empty; a withheld number: none at all.
   expect(
-    (await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })).body.data
-      .callerHistory.recentCalls,
+    (await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })).body.data.callerHistory.recentCalls,
   ).toEqual([])
-  expect(
-    (await act(agent(), 'call.start', { from: 'anonymous', to: ws.number })).body.data.callerHistory,
-  ).toBeNull()
+  expect((await act(agent(), 'call.start', { from: 'anonymous', to: ws.number })).body.data.callerHistory).toBeNull()
 })
 
 /** One finished phone call from `from`, in which the summary found the caller's name `callerName`. */
@@ -134,11 +131,8 @@ test("any matched contact gets its history, also one named only by a caller; the
   await act(agent(ws.id), 'call.finish', { callId: body.data.callId, callerName: 'Someone Else' })
   expect(await getContact(first.contact.id)).toMatchObject({ name: 'Linda Park', name_source: 'caller' })
 
-  // "Know the caller's previous calls" off: call.start sends no history at all.
-  await db
-    .update(assistants)
-    .set({ behaviours: { caller_history: false } })
-    .where(eq(assistants.workspace_id, ws.id))
+  // Contact memory off: call.start sends no history at all.
+  await db.update(assistants).set({ contact_memory: false }).where(eq(assistants.workspace_id, ws.id))
   const off = await act(agent(), 'call.start', { from: number, to: ws.number })
   expect(off.body.data.callerHistory).toBeNull()
 })

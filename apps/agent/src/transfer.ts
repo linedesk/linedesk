@@ -99,7 +99,7 @@ export function briefingText(
 
 /**
  * The caller's name for a transfer, and whether the team confirmed it: the name the caller gave on this call (the tool's
- * argument, else the one confirmed with get_name), else the contact's. Confirmed only when it is the contact's name and
+ * argument), else the contact's. Confirmed only when it is the contact's name and
  * the team gave or confirmed that (`nameConfirmed`).
  */
 export function transferCallerName(

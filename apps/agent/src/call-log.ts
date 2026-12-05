@@ -4,7 +4,6 @@ import type { CallResult, CallSession, CallTimings, Speaker } from './call-sessi
 import { callerIdOf, hasCallbackNumber } from './callback-number.ts'
 import { type RetryOptions, withRetry } from './retry.ts'
 import {
-  type CollectedDetail,
   type CompleteJson,
   mergeToolResults,
   type NotReachedReason,
@@ -44,25 +43,14 @@ export function repeatFilter(now: () => number = Date.now) {
 export class CallLog {
   readonly lines: TranscriptLine[] = []
   readonly messages: string[] = []
-  urgent = false
   /** What the assistant booked on this call ("Repair visit, Tuesday, November 17 at 9:00 AM"). */
   readonly bookings: string[] = []
   /** The caller was put through to the on-call person (a warm transfer that connected). */
   transferred = false
   /** A transfer is ringing or the person is being briefed: the caller is on hold, so nobody asks them anything. */
   onHold = false
-  /** The caller's name as they confirmed it in the name step (get_name): bookings go under it. */
-  confirmedName: string | undefined
   /** A Shopify tool ran on this call (shopify-tools.ts): the call is about an order of the business's online store. */
   storeOrder = false
-  /** The address the caller confirmed in the address step (get_address): the only one a booking takes. */
-  confirmedAddress: string | undefined
-  /** Phone numbers the caller confirmed with get_phone_number (E.164): the only ones the team gets besides caller ID. */
-  readonly confirmedNumbers: string[] = []
-  /** What the collection steps got, confirmed or a best guess: the summary takes the team's next step from these. */
-  readonly details: CollectedDetail[] = []
-  /** The value a collection step is getting right now (its label); null between steps. A call that ends meanwhile still files a call back. */
-  collecting: string | null = null
   /** How long each reply took (ReplyTimes), sent at hang-up for the admin overview; `timing` says which pipeline and providers. */
   readonly replies: ReplyTimes[] = []
   timing: Omit<CallTimings, 'replies'> | null = null
@@ -126,7 +114,6 @@ export async function finishCall(
   const silent = !log.lines.some(l => l.speaker === 'caller')
   // No caller ID and no number given: no action item asks the owner to call back (B4).
   const callbackKnown = hasCallbackNumber(callerIdOf(call), {
-    confirmed: log.confirmedNumbers,
     saved: log.messages,
     country: call.country,
   })
@@ -137,7 +124,7 @@ export async function finishCall(
         ? voiceFailedResult(log.voiceFailed, call.teamLanguage)
         : await summarizeWithRetry(call, log.lines, log, complete, callbackKnown, retry).catch(e => {
             console.error(`could not summarize call ${call.callId}, finishing it without a summary: ${message(e)}`)
-            return unsummarizedResult(log.lines, log.messages, call.teamLanguage, log.details)
+            return unsummarizedResult(log.lines, log.messages, call.teamLanguage)
           })
   const result = mergeToolResults(summary, log, callbackKnown, call.teamLanguage)
   // A silent call has no caller line to correct.
@@ -186,7 +173,6 @@ export async function finalizeCall(
   const lines = corrected?.status === 'updated' ? withCorrectedCallerLines(log.lines, corrected.lines ?? []) : null
   if (lines) {
     const callbackKnown = hasCallbackNumber(callerIdOf(call), {
-      confirmed: log.confirmedNumbers,
       saved: log.messages,
       country: call.country,
     })
@@ -260,7 +246,6 @@ async function summarizeWithRetry(
   try {
     return await summarizeCall(lines, complete, log.messages, call.teamLanguage, {
       callbackKnown,
-      details: log.details,
       outboundGoal: call.outbound?.goal ?? null,
     })
   } catch (e) {
@@ -270,7 +255,6 @@ async function summarizeWithRetry(
     await pause(SUMMARY_RETRY_DELAY_MS)
     return summarizeCall(lines, complete, log.messages, call.teamLanguage, {
       callbackKnown,
-      details: log.details,
       outboundGoal: call.outbound?.goal ?? null,
     })
   }

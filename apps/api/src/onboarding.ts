@@ -1,9 +1,10 @@
 // What the web app needs to show onboarding: where the workspace is, and whether phone setup can work here.
 import {
+  applyTemplate,
   BASE_BUY_OFFERS,
   type BuyOffer,
   type CallQuality,
-  DEFAULT_AI_DISCLOSURE,
+  DEFAULT_TEMPLATE,
   greetingFor,
   type OnboardingStep,
   resumeStep,
@@ -142,9 +143,10 @@ export const newAssistant = (
   id: `as_${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`,
   workspace_id: workspaceId,
   greeting: greetingFor(businessName, 'Maya', language),
-  ai_disclosure: DEFAULT_AI_DISCLOSURE,
   transfers,
   call_quality: callQuality,
+  // The assistant prompt starts from the default template (LIN-964), its variables filled from the settings.
+  ...applyTemplate(DEFAULT_TEMPLATE, { assistantName: 'Maya', businessName }),
 })
 
 /** The rows every workspace needs besides the organization: its assistant and its settings. Missing ones are added. */

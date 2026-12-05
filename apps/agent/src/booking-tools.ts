@@ -22,7 +22,7 @@ const MAX_OFFERED = 6
 const SEARCH_LIMIT = 60
 
 /** A booking as the caller described it: its day (as the caller said it, resolveDay) and the name it is under; the API checks both. */
-export type DescribedBooking = { booking_date: string }
+export type DescribedBooking = { booking_date: string; caller_name?: string | null }
 /** Descriptions that matched no booking before the assistant stops trying on a call (no guessing names or days). */
 export const MAX_DESCRIBE_ATTEMPTS = 2
 
@@ -68,7 +68,7 @@ export function spreadSlots(slots: FindSlotsData['slots']): FindSlotsData['slots
  */
 const SLOT_RULES =
   'Say each time with its weekday and date exactly as written; never change the date. These are only the earliest free days: ' +
-  'if the caller wants a day that is not listed, call find_slots again with from_date and to_date set to that day before you say anything about it.'
+  'if the caller wants a day that is not listed, call check_availability again with from_date and to_date set to that day before you say anything about it.'
 
 /**
  * Said before the free times: which days today and tomorrow are, and that the asked day has nothing free when the
@@ -121,22 +121,18 @@ export function sameStart(start: string, given: string, timeZone: string): boole
 const failure = (e: unknown) =>
   e instanceof ActionError ? e.message.replace(/^[\w.]+ failed \(\d+\): /, '') : 'the calendar did not answer'
 
-/** book_appointment with an address but none confirmed on this call. */
-export const ADDRESS_FIRST =
-  'No address was confirmed on this call. Get it with get_address, then book. Never make up an address.'
-
 export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
   const { callId } = call
   const typeName = (id: string) => call.booking?.appointmentTypes.find(t => t.id === id)?.name ?? 'appointment'
 
   /**
-   * The times find_slots offered on this call, by key ("s3"). Models wrote starts of their own (1:00 PM as 13:00 UTC,
+   * The times check_availability offered on this call, by key ("s3"). Models wrote starts of their own (1:00 PM as 13:00 UTC,
    * five in the morning in Portland); a key they copy, and a start nobody offered is never sent.
    */
   const offeredSlots = new Map<string, FindSlotsData['slots'][number]>()
   /** What this call booked, by start. */
   const bookedHere = new Map<string, string>()
-  /** The zone find_slots read its times in: a start the model writes without a zone is a time of that zone. */
+  /** The zone check_availability read its times in: a start the model writes without a zone is a time of that zone. */
   let offeredZone = call.booking?.timeZone ?? 'America/New_York'
   const offeredStart = (given: string) => {
     const key = given
@@ -151,11 +147,11 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
     return slot?.start ?? null
   }
   const notOffered = () =>
-    `That is not a time find_slots offered. Use the key in brackets of one of these: ${
+    `That is not a time check_availability offered. Use the key in brackets of one of these: ${
       [...offeredSlots]
         .slice(-6)
         .map(([key, s]) => `${s.label} [${key}]`)
-        .join(', ') || 'none yet, call find_slots first'
+        .join(', ') || 'none yet, call check_availability first'
     }.`
 
   /** The day the caller named, worked out from today where the business is; a question or a miss is said back as is. */
@@ -220,11 +216,8 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
     if (again)
       return `That time is already booked on this call: ${again}. Do not book it again; tell the caller it is booked.`
     // A garbled spoken email made the whole booking fail: ask for it again, or book without it.
-    // The address is the one the caller confirmed in the address step, never the model's: after a step paused for a
-    // question, models booked a made-up one ("123 Maple Drive") and read it to the caller as booked (LIN-486).
-    if (args.address?.trim() && !log.confirmedAddress) return ADDRESS_FIRST
     if (args.email?.trim() && !z.email().safeParse(args.email.trim()).success)
-      return `"${args.email}" is not a valid email address. Get it with get_email, or book without an email (then there is no confirmation email).`
+      return `"${args.email}" is not a valid email address. Ask for it again, or book without an email (then there is no confirmation email).`
     try {
       const { data } = await api.run(
         appointmentBook,
@@ -234,7 +227,7 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
           start,
           reason: args.reason,
           ...(args.caller_name?.trim() ? { callerName: args.caller_name.trim() } : {}),
-          ...(log.confirmedAddress ? { address: log.confirmedAddress } : {}),
+          ...(args.address?.trim() ? { address: args.address.trim() } : {}),
           ...(args.email?.trim() ? { callerEmail: args.email.trim() } : {}),
           callId,
           ...(call.assistant ? { assistantId: call.assistant.id } : {}),
@@ -260,17 +253,16 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
   /** Failed attempts to describe a booking on this call: after MAX_DESCRIBE_ATTEMPTS, no more guesses. */
   let failedDescriptions = 0
   /**
-   * The name is the one the caller said and confirmed in the name step on this call, never the model's: it knows the
-   * contact's name (caller ID, caller history) and once cancelled an appointment before the caller had said any name.
-   * Caller ID is cheap to fake, so the name the caller says is the check.
+   * The day and the name the caller said the appointment is under: caller ID is cheap to fake, so the API checks the
+   * name against the booking.
    */
-  const described = ({ booking_date }: Pick<DescribedBooking, 'booking_date'>) => ({
+  const described = ({ booking_date }: Pick<DescribedBooking, 'booking_date'>, name: string) => ({
     bookingDate: booking_date,
-    bookedName: log.confirmedName ?? '',
+    bookedName: name,
     callId,
   })
-  const NAME_FIRST =
-    "Before you cancel or move an appointment, get the caller's full name with get_name: they say it and confirm it. Never use a name from your notes or the greeting."
+  // i18n-ignore: text the assistant reads (rule 11)
+  const NAME_FIRST = 'Ask the caller for the name the appointment is under first, then use this tool again.'
   const outOfAttempts = () => failedDescriptions >= MAX_DESCRIBE_ATTEMPTS
   const refused = (e: unknown, what: string) =>
     `${what} did not work (${failure(e)}). Do not guess another day or name: take a message instead.`
@@ -290,12 +282,13 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
 
   async function cancel(said: DescribedBooking): Promise<string> {
     if (outOfAttempts()) return NO_MORE
-    if (!log.confirmedName) return NAME_FIRST
+    const name = said.caller_name?.trim()
+    if (!name) return NAME_FIRST
     const day = dayOf(said.booking_date)
     if (!day || !('date' in day)) return notADay(day) ?? 'Ask the caller which day the appointment is on.'
     const which = { booking_date: day.date }
     try {
-      const { data } = await api.run(appointmentCancel, { ...described(which), readsRefusals: true }, call)
+      const { data } = await api.run(appointmentCancel, { ...described(which, name), readsRefusals: true }, call)
       const no = declined(data)
       if (no) {
         log.record('system', log.words.t('call.event.cancelFailed'), appointmentCancel.name)
@@ -310,14 +303,15 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
     }
   }
 
-  /** `searched`: the appointment type and calendar find_slots was asked with; the API checks the time with them first. */
+  /** `searched`: the appointment type and calendar check_availability was asked with; the API checks the time with them first. */
   async function reschedule(
     said: DescribedBooking,
     newStart: string,
     searched: { appointment_type_id: string; calendar_id?: string | null },
   ): Promise<string> {
     if (outOfAttempts()) return NO_MORE
-    if (!log.confirmedName) return NAME_FIRST
+    const name = said.caller_name?.trim()
+    if (!name) return NAME_FIRST
     const day = dayOf(said.booking_date)
     if (!day || !('date' in day)) return notADay(day) ?? 'Ask the caller which day the appointment is on.'
     const which = { booking_date: day.date }
@@ -327,7 +321,7 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
       const { data } = await api.run(
         appointmentReschedule,
         {
-          ...described(which),
+          ...described(which, name),
           start,
           appointmentTypeId: searched.appointment_type_id,
           calendarId: calendarOf(searched.calendar_id),

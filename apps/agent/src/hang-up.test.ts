@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { DEFAULT_SILENCE_CLOSING, DEMO_CALL_MAX_SECONDS, spokenLines } from '@linedesk/actions'
+import { DEFAULT_SILENCE_CLOSING, DEMO_CALL_MAX_SECONDS } from '@linedesk/actions'
 import { voice } from '@livekit/agents'
 import { EventEmitter } from 'node:events'
 import {
-  asksAnythingElse,
   asksCaller,
   callerNotDone,
-  closingFlow,
   endRoom,
   greetingPlayed,
   ROOM_DELETE_ATTEMPTS,
@@ -199,43 +197,6 @@ test('skipEndCallReplies: the model says nothing after end_call; other tools kee
   expect(executed('take_message')).not.toHaveBeenCalled()
 })
 
-test('asksAnythingElse: the fixed line in every language, or the model asking it in its own words', () => {
-  expect(asksAnythingElse(spokenLines('en').anythingElse)).toBe(true)
-  expect(asksAnythingElse(spokenLines('de').anythingElse)).toBe(true)
-  expect(asksAnythingElse(spokenLines('zh').anythingElse)).toBe(true)
-  expect(asksAnythingElse('Got it, someone will call you back today. Is there anything else I can help with?')).toBe(
-    true,
-  )
-  expect(asksAnythingElse('Kann ich sonst noch etwas für Sie tun?')).toBe(true)
-  expect(asksAnythingElse('What is the address?')).toBe(false)
-  expect(asksAnythingElse('Anything else? No? Then goodbye!')).toBe(false)
-  expect(asksAnythingElse("I've noted that for the team.")).toBe(false)
-})
-
-test('closingFlow: end_call asks first; it hangs up only when the last thing said was the question', () => {
-  const flow = closingFlow()
-  expect(flow.step()).toBe('ask') // nothing said yet
-  flow.assistantSaid('a1', 'Got it, the plumber comes tomorrow at 9.')
-  expect(flow.step()).toBe('ask')
-  flow.assistantSaid('a2', 'Is there anything else I can help you with?')
-  expect(flow.step()).toBe('hang_up')
-  // the reply that calls end_call does not count, even when it says something
-  flow.assistantSaid('a3', 'Okay.')
-  expect(flow.step(new Set(['a3']))).toBe('hang_up')
-  expect(flow.step()).toBe('ask')
-  // the caller had one more thing: the assistant answered, so end_call asks again
-  flow.assistantSaid('a4', 'Sure, we also fix water heaters.')
-  expect(flow.step()).toBe('ask')
-})
-
-test('closingFlow: a silence reminder after "anything else?" does not make end_call ask again (LIN-499)', () => {
-  const flow = closingFlow()
-  flow.assistantSaid('a1', 'Can I help you with anything else?')
-  flow.assistantSaid('r1', 'Sind Sie noch da?', true)
-  flow.assistantSaid('r2', 'Sind Sie noch da?', true)
-  expect(flow.step()).toBe('hang_up')
-})
-
 test('end_call while the caller is still speaking: no goodbye, the call goes on (LIN-499)', async () => {
   const toolReply = reply()
   const hangUp = vi.fn()
@@ -254,17 +215,6 @@ test('end_call while the caller is still speaking: no goodbye, the call goes on 
   expect(sayGoodbye).not.toHaveBeenCalled()
   expect(stopListening).not.toHaveBeenCalled()
   expect(hangUp).not.toHaveBeenCalled()
-})
-
-test('closingFlow: the fixed question counts once it is said, also when its words are not known (realtime, translated)', () => {
-  const flow = closingFlow()
-  flow.assistantSaid('a1', 'Okay, noted.')
-  flow.questionComing(new Set(['a1']))
-  flow.assistantSaid('a1', 'Okay, noted.') // the tool reply's own words, not the question
-  flow.assistantSaid('q', 'Puis-je vous aider pour autre chose ?')
-  expect(flow.step()).toBe('hang_up')
-  flow.assistantSaid('a2', 'Bien sûr.')
-  expect(flow.step()).toBe('ask')
 })
 
 function userStates() {
@@ -713,26 +663,4 @@ test('a demo call still ends by the stale-call sweep backstop: limit, last line 
   const deleting =
     ROOM_DELETE_ATTEMPTS * ROOM_DELETE_TIMEOUT_MS + ROOM_DELETE_RETRY_MS * (2 ** (ROOM_DELETE_ATTEMPTS - 1) - 1)
   expect(DEMO_CALL_MAX_SECONDS * 1000 + LINE_PLAYOUT_MAX_MS + deleting).toBeLessThanOrEqual(demoRoomMaxMs)
-})
-
-test("silence after an outbound call's thanks (closeOnSilence): the closing line at the first gap, no reminder", () => {
-  const { session, emit } = userStates()
-  const remind = vi.fn()
-  const close = vi.fn()
-  let waiting = false
-  remindOnSilence(session, policy, { remind, close, transferred: () => false, closeOnSilence: () => waiting })
-  waiting = true
-  emit('away')
-  expect(remind).not.toHaveBeenCalled()
-  expect(close).toHaveBeenCalledOnce()
-})
-
-test('saysGoodbye: German and English goodbyes, not thanks alone', async () => {
-  const { saysGoodbye, saysFarewell } = await import('./hang-up.ts')
-  expect(saysFarewell('Super, ist notiert. Bis dann!')).toBe(true)
-  expect(saysFarewell('Einen schönen Abend noch!')).toBe(true)
-  expect(saysFarewell('Um 20 Uhr ist leider voll.')).toBe(false)
-  expect(saysGoodbye('Tschüss, bis dann!')).toBe(true)
-  expect(saysGoodbye('Auf Wiederhören!')).toBe(true)
-  expect(saysGoodbye('Super, vielen Dank, dann bis 20:30!')).toBe(false)
 })

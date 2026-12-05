@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { toE164 } from './collectors.ts'
+import { toE164 } from './phone-numbers.ts'
 import { spokenDigits, WORDS } from './spoken-digits.ts'
 
 const cases: Record<string, [said: string, digits: string][]> = {

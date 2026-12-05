@@ -3,7 +3,6 @@
 // Save is live; an older version comes back by restoring it, which is saved as a new version.
 import type { Assistant, AssistantCalendar } from '@linedesk/db/types'
 import { z } from 'zod'
-import { AI_DISCLOSURE_LABELS, BEHAVIOURS, behaviourOn, COMMUNICATION_STYLE_LABELS } from './assistant-prompt.ts'
 import { defineAction } from './define.ts'
 import { LANGUAGES, type Language, languageNames, mainLanguageOf, otherLanguagesOf } from './languages.ts'
 import {
@@ -23,9 +22,6 @@ export const VERSIONED_FIELDS = [
   'name',
   'greeting',
   'greeting_outside',
-  'ai_disclosure',
-  'communication_style',
-  'behaviours',
   'business_profile',
   'transfers',
   'voice',
@@ -44,6 +40,13 @@ export const VERSIONED_FIELDS = [
   'call_quality',
   'realtime_voice',
   'realtime_model',
+  // The template model (LIN-964).
+  'prompt',
+  'template',
+  'presets',
+  'variables',
+  'contact_memory',
+  'tool_texts',
 ] as const satisfies readonly (keyof Assistant)[]
 export type VersionedField = (typeof VERSIONED_FIELDS)[number]
 
@@ -69,7 +72,7 @@ export function snapshotOf(a: Assistant, calendars: readonly AssistantCalendar[]
   return { ...fields, calendars: kept }
 }
 
-/** A saved version's settings without keys of fields that were removed since (e.g. `emergency_note`, `keypad_menu`, `greeting_known_caller`, `call_rules`). */
+/** A saved version's settings without keys of fields that were removed since (e.g. `emergency_note`, `keypad_menu`, `ai_disclosure`, `behaviours`). */
 export function storedSnapshot(settings: unknown): AssistantSnapshot {
   const stored = settings as Record<string, unknown>
   const fields = Object.fromEntries(VERSIONED_FIELDS.filter(k => k in stored).map(k => [k, stored[k]]))
@@ -92,10 +95,48 @@ export function stableJson(value: unknown): string {
 }
 
 const lines = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join('\n')
-const onOff = (on: boolean) => (on ? 'On' : 'Off')
 
 /** One part of the settings as a person reads it: the History panel compares these texts line by line. */
 export type VersionPart = { id: string; label: string; text: (s: AssistantSnapshot) => string }
+
+/**
+ * The template model's parts (LIN-964). A version from before it has none of these: shown as their defaults.
+ */
+// i18n-ignore: names in version summaries for the API and the MCP server; the app shows no History (CallView names only the number)
+const TEMPLATE_MODEL_PARTS: readonly VersionPart[] = [
+  { id: 'prompt', label: 'Assistant prompt', text: s => s.prompt?.trim() || 'Empty' },
+  { id: 'template', label: 'Template', text: s => s.template || 'None' },
+  {
+    id: 'presets',
+    label: 'Presets',
+    text: s =>
+      Object.entries(s.presets ?? {})
+        .filter(([, p]) => p)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, p]) => lines(`${key}: ${p!.on ? 'on' : 'off'}`, p!.text != null && p!.text))
+        .join('\n') || 'Defaults',
+  },
+  {
+    id: 'variables',
+    label: 'Variables',
+    text: s => (s.variables ?? []).map(v => `${v.name}: ${v.value}`).join('\n') || 'None',
+  },
+  {
+    id: 'contact_memory',
+    label: 'Contact memory',
+    text: s => (s.contact_memory === false ? 'Off' : 'On'),
+  },
+  {
+    id: 'tool_texts',
+    label: 'Tool descriptions',
+    text: s =>
+      Object.entries(s.tool_texts ?? {})
+        .filter(([, text]) => text?.trim())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, text]) => `${key}: ${text}`)
+        .join('\n') || 'Defaults',
+  },
+]
 
 export const VERSION_PARTS: readonly VersionPart[] = [
   { id: 'name', label: 'Name', text: s => s.name },
@@ -104,21 +145,6 @@ export const VERSION_PARTS: readonly VersionPart[] = [
     id: 'greeting_outside',
     label: 'Greeting outside business hours',
     text: s => s.greeting_outside || 'Same as during hours',
-  },
-  {
-    id: 'ai_disclosure',
-    label: 'Says it is an AI',
-    text: s => AI_DISCLOSURE_LABELS[s.ai_disclosure] ?? s.ai_disclosure,
-  },
-  {
-    id: 'communication_style',
-    label: 'Style',
-    text: s => COMMUNICATION_STYLE_LABELS[s.communication_style] ?? s.communication_style,
-  },
-  {
-    id: 'behaviours',
-    label: 'Checklist',
-    text: s => BEHAVIOURS.map(b => `${onOff(behaviourOn(s.behaviours, b.id))}: ${b.label}`).join('\n'),
   },
   {
     id: 'about',
@@ -135,6 +161,7 @@ export const VERSION_PARTS: readonly VersionPart[] = [
           ),
       ) || 'Empty',
   },
+  ...TEMPLATE_MODEL_PARTS,
   {
     id: 'transfers',
     label: 'Transfer contacts',

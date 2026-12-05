@@ -78,6 +78,9 @@ function inputFor(def: ActionDef, ws: Workspace): Record<string, unknown> {
     'call.setActionItems': { items: [{ text: 'changed', done: true }] },
     'call.assign': { userId: null },
     'call.setUrgency': { urgency: 'normal' },
+    'assistant.setPrompt': { prompt: 'changed' },
+    'assistant.setVariables': { variables: [{ name: 'promo', value: 'changed' }] },
+    'assistant.setContactMemory': { on: false },
   }
   const byTable: Record<string, Record<string, unknown>> = {
     calls: { callId: ws.call.id },
