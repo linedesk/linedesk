@@ -102,8 +102,26 @@ export function templateUseCases(template: BusinessTemplateId | null, fromSite: 
   return unique([...templateUseCasesIn(template, language), ...fromSite.filter(l => !any.has(l))])
 }
 
-/** The draft the review starts from. Hours are offered on (the owner unticks them), only when Google has them. */
-export function draftFrom(proposal: BusinessImportData, language = 'en'): ProfileDraft {
+/**
+ * A default greeting (greetingFor with the business's name, in any language) in `language`; null when it is not a
+ * default one (the owner wrote it), so it stays as it is.
+ */
+function defaultGreetingIn(greeting: string, name: string, assistantName: string, language: string): string | null {
+  const business = name.trim()
+  if (!business) return null
+  const isDefault = languageCodes.some(l => greetingFor(business, assistantName, l) === greeting.trim())
+  return isDefault ? greetingFor(business, assistantName, language) : null
+}
+
+/**
+ * The draft the review starts from. Hours are offered on (the owner unticks them), only when Google has them. With
+ * `assistantName`, a default greeting in another language (the one the workspace was made with, from an older API)
+ * starts in `language`, the business's: a Portland plumber found from a German IP greets in English.
+ */
+export function draftFrom(proposal: BusinessImportData, language = 'en', assistantName?: string): ProfileDraft {
+  const greeting =
+    (assistantName !== undefined && defaultGreetingIn(proposal.greeting, proposal.name, assistantName, language)) ||
+    proposal.greeting
   return {
     name: proposal.name,
     address: proposal.address ?? '',
@@ -116,8 +134,8 @@ export function draftFrom(proposal: BusinessImportData, language = 'en'): Profil
     services: proposal.services.join('\n'),
     about: proposal.about,
     useCases: templateUseCases(proposal.template, proposal.useCases, language).join('\n'),
-    greeting: proposal.greeting,
-    greetingFrom: { text: proposal.greeting, name: proposal.name.trim() },
+    greeting,
+    greetingFrom: { text: greeting, name: proposal.name.trim() },
     useHours: !!proposal.hours?.length,
     hours: proposal.hours,
     hoursText: proposal.hoursText,
@@ -135,11 +153,9 @@ export function draftInLanguage(draft: ProfileDraft, language: string, assistant
   const useCases = draft.template
     ? templateUseCases(draft.template, lines(draft.useCases), language).join('\n')
     : draft.useCases
-  const name = draft.name.trim()
-  const isDefault = name && languageCodes.some(l => greetingFor(name, assistantName, l) === draft.greeting.trim())
-  if (!isDefault) return { ...draft, useCases, language }
-  const greeting = greetingFor(name, assistantName, language)
-  return { ...draft, useCases, language, greeting, greetingFrom: { text: greeting, name } }
+  const greeting = defaultGreetingIn(draft.greeting, draft.name, assistantName, language)
+  if (!greeting) return { ...draft, useCases, language }
+  return { ...draft, useCases, language, greeting, greetingFrom: { text: greeting, name: draft.name.trim() } }
 }
 
 /**

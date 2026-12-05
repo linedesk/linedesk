@@ -414,7 +414,6 @@
   "forwarding.settingsOffCheck": "Pour le désactiver : {steps} Vérifiez dans {where}.",
   "forwarding.source": "Source : {links}",
   "forwarding.systemModes": "{modes, select, both {Appels manqués ou chaque appel} all {Chaque appel uniquement} other {Appels manqués uniquement}}",
-  "forwarding.systemOtherMode": "{system} peut renvoyer {mode, select, all {chaque appel, mais pas seulement les appels que vous manquez} other {les appels que vous manquez, mais pas chaque appel}}. Pour l'utiliser, réglez votre numéro pour renvoyer {mode, select, all {chaque appel} other {les appels que vous manquez}}.",
   "forwarding.thenTest": "Testez ensuite le renvoi : « Vérifier le renvoi » appelle votre numéro et attend l'appel renvoyé, comme avec un téléphone mobile.",
   "forwarding.titleDesk": "{count, plural, one {Composez ceci sur le téléphone fixe de votre numéro} many {Composez ces codes sur le téléphone fixe de votre numéro, l'un après l'autre} other {Composez ces codes sur le téléphone fixe de votre numéro, l'un après l'autre}}",
   "forwarding.titleMobile": "{count, plural, one {Composez ceci sur le mobile de votre entreprise} many {Composez ces codes sur le mobile de votre entreprise, l'un après l'autre} other {Composez ces codes sur le mobile de votre entreprise, l'un après l'autre}}",

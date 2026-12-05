@@ -1369,10 +1369,12 @@ export function doneState(
     forwardingVerified: boolean
     admin: boolean
     assistant: string
+    /** How the number is written (usePhoneFormat: national in the workspace's country); with the country code if left out. */
+    format?: (e164: string) => string
   },
   word: Words = same,
 ): { live: boolean; title: string; lede: string; left: DoneLeft[]; callNow: string | null } {
-  const { number, voiceMissing, forwardingVerified, admin, assistant } = facts
+  const { number, voiceMissing, forwardingVerified, admin, assistant, format = formatNumber } = facts
   const { t } = i18n()
   const voice: DoneLeft = admin
     ? {
@@ -1398,7 +1400,7 @@ export function doneState(
       ],
       callNow: null,
     }
-  const shown = formatNumber(number.e164)
+  const shown = format(number.e164)
   const callNow = !voiceMissing && number.carrier_account !== 'sip' ? number.e164 : null
   const forwarding = (number.mode === 'forward_conditional' || number.mode === 'forward_all') && !forwardingVerified
   const left: DoneLeft[] = [

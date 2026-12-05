@@ -13,19 +13,18 @@ import { FormField } from '../ui/form.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { PhoneInput } from '../ui/PhoneInput.tsx'
 import { CopyButton } from './Frame.tsx'
-import { e164Of, localPhone } from './NumberWays.tsx'
+import { localPhone } from './NumberWays.tsx'
 
 const E164 = /^\+[1-9]\d{6,14}$/
 
 /** The state of the import: what Continue does, and the body that shows it. */
-export function useImportNumber(businessPhone: string | null, connected: string | null, name: string) {
+export function useImportNumber(connected: string | null, name: string) {
   const t = useT()
   const query = useSipTrunk()
   const trunk = query.data ?? null
   const write = useWriteAction()
-  // The business phone of the first step until one is typed here (the settings may load after the first render).
-  const [ownTyped, setTyped] = useState<string | null>(null)
-  const typed = ownTyped ?? e164Of(businessPhone) ?? ''
+  // Typed here: never the phone from the first step, which is often a main or cell number, not the line to connect.
+  const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   // "New password": the first click asks once (the old password stops working at once), the second replaces it.
   const [confirming, setConfirming] = useState(false)
@@ -96,7 +95,7 @@ export function useImportNumber(businessPhone: string | null, connected: string 
 
   const body = (
     <div className="ob-import">
-      {!e164Of(businessPhone) && !connected && (
+      {!connected && (
         <FormField
           id="ob-import-number"
           label={t('onboarding.phone.way.picture.yourNumber')}
@@ -145,7 +144,7 @@ export function useImportNumber(businessPhone: string | null, connected: string 
         </p>
       )}
       {password && <Note tone="warning">{t('settings.sip.password.once')}</Note>}
-      {(e164Of(businessPhone) || connected) && problem && <Note tone="danger">{problem}</Note>}
+      {connected && problem && <Note tone="danger">{problem}</Note>}
       <p className="help">{t('onboarding.phone.import.help', { name })}</p>
       {connected && trunk?.username && (
         <SetupGuide guide={guide} onGuide={setGuide} trunk={trunk} username={trunk.username} number={connected} />

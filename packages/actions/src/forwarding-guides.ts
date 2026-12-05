@@ -24,6 +24,7 @@ import { phoneSystemGuides } from './forwarding-guides/phone-systems.ts'
 import {
   type DialCode,
   type DialGuide,
+  type DialSteps,
   type ForwardingGuide,
   type ForwardingMode,
   GSM_CHECK,
@@ -1170,3 +1171,53 @@ function writtenNumber(e164: string): string {
 /** The modes a guide has instructions for. */
 export const guideModes = (guide: ForwardingGuide): ForwardingMode[] =>
   (['forward_conditional', 'forward_all'] as const).filter(m => !!guide.modes[m])
+
+// --- What the guide offers for the mode chosen (LIN-1015) ------------------------------------------------------------
+
+/** The two parts of "the calls you miss": calls not answered, and calls while the line is busy. */
+export type MissedPart = 'no_answer' | 'busy'
+
+/**
+ * The parts of the calls you miss that a guide's codes cover, read from each code's `when` ("Not answered within 20
+ * seconds", "Busy", "Busy or not answered", Verizon's "Calls you miss"). Null when no code says (one code without a
+ * `when`, or a phone system's steps): nothing is claimed missing then.
+ */
+export function coveredMissedParts(steps: DialSteps): MissedPart[] | null {
+  const parts = new Set<MissedPart>()
+  for (const { when } of steps.on) {
+    if (!when) continue
+    if (/not answered|no answer|unanswered|calls you miss/i.test(when)) parts.add('no_answer')
+    if (/busy|calls you miss/i.test(when)) parts.add('busy')
+  }
+  return parts.size ? [...parts] : null
+}
+
+/**
+ * What the forwarding guide shows for the mode the number is set to; one rule for every carrier, country, line type
+ * and phone system (decided in LIN-1015, Janik 2026-12-05: whatever is not, or only partly, available comes with the
+ * matching alternative as a real choice):
+ * - `steps`: the mode has codes or steps. `missing`: the parts of the calls you miss no code covers (no busy code),
+ *   said plainly; empty when all are covered or the guide does not say.
+ * - `switch`: the mode has none, the other mode does: that mode as a one-click choice with its codes (`mode`, the one
+ *   to switch to). A carrier (not a phone system) can still be asked for the mode chosen (`ask`).
+ * - `ask`: neither mode has a way here, or nothing is known: the carrier's own page, a request to send it (`ask`, for a
+ *   carrier) and the assistant's own number as the fallback way.
+ * "Check forwarding" stays the proof under every one of them.
+ */
+export type ForwardingPath =
+  | { kind: 'steps'; mode: ForwardingMode; missing: MissedPart[] }
+  | { kind: 'switch'; mode: ForwardingMode; ask: boolean }
+  | { kind: 'ask'; ask: boolean }
+
+export function forwardingPath(guide: ForwardingGuide, mode: ForwardingMode): ForwardingPath {
+  const carrier = guide.kind !== 'phone_system'
+  if (guide.modes[mode]) {
+    const steps = guide.how === 'dial' ? guide.modes[mode] : undefined
+    const covered = mode === 'forward_conditional' && steps ? coveredMissedParts(steps) : null
+    const missing = covered ? (['no_answer', 'busy'] as const).filter(p => !covered.includes(p)) : []
+    return { kind: 'steps', mode, missing }
+  }
+  const other: ForwardingMode = mode === 'forward_all' ? 'forward_conditional' : 'forward_all'
+  if (guide.modes[other]) return { kind: 'switch', mode: other, ask: carrier }
+  return { kind: 'ask', ask: carrier }
+}

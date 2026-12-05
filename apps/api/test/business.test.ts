@@ -1,6 +1,7 @@
 // Find your business (onboarding): business.search and business.import. Google and the language model are
 // replaced by a stubbed fetch; the key comes from the environment of this test file's worker only.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { greetingFor } from '@linedesk/actions'
 import { business_lookup_usage, organization } from '@linedesk/db'
 import { and, eq, sql } from 'drizzle-orm'
 import {
@@ -354,6 +355,40 @@ describe('business.import', () => {
     expect(prompt).toMatch(/^<listing>\nName: Brightwater Plumbing & Heating/)
     // Read-only: the assistant is as it was.
     expect((await getAssistant(ws.assistant.id))!.version).toBe(before!.version)
+  })
+
+  test("written in the listing's language, read in the owner's (staging run 2026-12-05: a German greeting for a US business)", async () => {
+    vi.stubEnv('GOOGLE_PLACES_API_KEY', 'places-key-test-0001')
+    vi.stubEnv('OPENROUTER_API_KEY', 'model-key-test-0001')
+    const assistant = await getAssistant(ws.assistant.id)
+    const honduras = {
+      ...LISTING,
+      displayName: { text: 'Fontanería Mejía' },
+      addressComponents: [
+        { longText: 'Tegucigalpa', types: ['locality'] },
+        { longText: 'Honduras', shortText: 'HN', types: ['country'] },
+      ],
+    }
+    const calls = stubFetch({
+      'https://places.googleapis.com/v1/places/': () => honduras,
+      'https://openrouter.ai/api/v1/chat/completions': () => ({
+        choices: [{ message: { content: JSON.stringify({ about: '', services: [], area: '', use_cases: [] }) } }],
+      }),
+    })
+    const res = await act(ws.owner, 'business.import', {
+      assistantId: ws.assistant.id,
+      placeId: LISTING.id,
+      language: 'en',
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.data.country).toBe('HN')
+    // The greeting and what the model writes: Spanish, the language the assistant will speak there.
+    expect(res.body.data.greeting).toBe(greetingFor('Fontanería Mejía', assistant!.name, 'es'))
+    const system = JSON.parse(calls.find(c => c.url.includes('openrouter'))!.init.body as string).messages[0].content
+    expect(system).toMatch(/in Spanish/)
+    // The listing (address, hours) in the owner's UI language.
+    const place = calls.map(c => new URL(c.url)).find(u => u.hostname === 'places.googleapis.com')
+    expect(place?.searchParams.get('languageCode')).toBe('en')
   })
 
   test('without a key or a model: the name alone gives a template and a greeting; a listing says the key is missing', async () => {

@@ -22,29 +22,36 @@ export const forwards = (number: Pick<PhoneNumber, 'mode' | 'carrier_account'>):
   return way === 'forward_conditional' || way === 'forward_all'
 }
 
-/** Without the number customers call, forwarding can't be tested: the grey line asks for it. */
-const addYourNumber = (how: string, business: string | null) =>
-  business ? how : i18n().t('settings.phone.card.how.addYourNumber', { how })
+/** How a sentence writes a number: the workspace's way (usePhoneFormat); with the country code when left out. */
+type Format = (e164: string) => string
 
-/** A number card's title and the grey line under it: who answers what, then how. */
-export function numberSentence(number: NumberRow, assistant: string): { title: string; how: string } {
+/**
+ * A number card's title and the grey line under it: who answers what, then how. The business number is only the one
+ * a forwarding check saw (`forwarded_from`), never the phone from onboarding's first step (often a main or cell number
+ * that does not forward); until then "your number", and Test forwarding asks for it.
+ */
+export function numberSentence(
+  number: NumberRow,
+  assistant: string,
+  format: Format = formatNumber,
+): { title: string; how: string } {
   const { t } = i18n()
-  const own = formatNumber(number.e164)
-  const business = number.forwarded_from ? formatNumber(number.forwarded_from) : null
+  const own = format(number.e164)
+  const business = number.forwarded_from ? format(number.forwarded_from) : null
   switch (numberWay(number)) {
     case 'forward_conditional':
       return {
         title: business
           ? t('settings.phone.card.title.forwardConditional', { business, assistant })
           : t('settings.phone.card.title.forwardConditionalUnknown', { assistant }),
-        how: addYourNumber(t('settings.phone.card.how.forwardConditional', { number: own, assistant }), business),
+        how: t('settings.phone.card.how.forwardConditional', { number: own, assistant }),
       }
     case 'forward_all':
       return {
         title: business
           ? t('settings.phone.card.title.forwardAll', { business, assistant })
           : t('settings.phone.card.title.forwardAllUnknown', { assistant }),
-        how: addYourNumber(t('settings.phone.card.how.forwardAll', { number: own, assistant }), business),
+        how: t('settings.phone.card.how.forwardAll', { number: own, assistant }),
       }
     case 'new':
       return {
@@ -78,9 +85,9 @@ export function wayValue(number: Pick<PhoneNumber, 'mode' | 'carrier_account'>):
 }
 
 /** The Settings overview's line under an assistant: the number customers dial, and how. */
-export function dialLine(number: NumberRow): string {
+export function dialLine(number: NumberRow, format: Format = formatNumber): string {
   const { t } = i18n()
-  const business = number.forwarded_from ? formatNumber(number.forwarded_from) : null
+  const business = number.forwarded_from ? format(number.forwarded_from) : null
   switch (numberWay(number)) {
     case 'forward_conditional':
       return business
@@ -91,7 +98,7 @@ export function dialLine(number: NumberRow): string {
         ? t('settings.home.assistant.dial.forwardAll', { number: business })
         : t('settings.home.assistant.dial.forwardAllUnknown')
     default:
-      return t('settings.home.assistant.dial.direct', { number: formatNumber(number.e164) })
+      return t('settings.home.assistant.dial.direct', { number: format(number.e164) })
   }
 }
 

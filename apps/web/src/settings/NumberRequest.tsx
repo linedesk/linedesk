@@ -35,6 +35,7 @@ import { Checkbox, Select } from '../ui/controls.tsx'
 import { Card, DateInput, FormField, Input, Textarea } from '../ui/form.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
 import { Button, Note } from '../ui/kit.tsx'
+import { PhoneInput } from '../ui/PhoneInput.tsx'
 import { callAction, readAction } from './settings-api.ts'
 import { SuggestInput } from './SuggestInput.tsx'
 
@@ -423,15 +424,16 @@ export function NumberRequestForm({
                 onChange={v => setContact('email', v)}
                 invalid={!!contactField && tried && !draft.contact?.email?.trim()}
               />
-              <TextField
-                id="nr-phone"
-                label={t('settings.phone.request.phone')}
-                type="tel"
-                value={draft.contact?.phone}
-                onChange={v => setContact('phone', v.replace(/[^\d+]/g, ''))}
-                placeholder="+"
-                invalid={!!contactField && tried && !draft.contact?.phone?.trim()}
-              />
+              {/* The app's phone field: written as people in the country write it, saved as E.164 for the carrier. */}
+              <FormField id="nr-phone" label={t('settings.phone.request.phone')} className="nr-field">
+                <PhoneInput
+                  id="nr-phone"
+                  value={draft.contact?.phone ?? ''}
+                  onChange={v => setContact('phone', v)}
+                  defaultCountry={country}
+                  invalid={!!contactField && tried && !draft.contact?.phone?.trim()}
+                />
+              </FormField>
             </div>
           </Section>
 

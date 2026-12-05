@@ -27,7 +27,6 @@ import {
   type DoneLeft,
   doneState,
   draftOpenedFrom,
-  formatNumber,
   mobileErrorText,
   NO_PICKUP_MEMORY,
   nextStep,
@@ -49,6 +48,7 @@ import { PickupStep } from './PickupStep.tsx'
 import { PARTNER_CLIENTS_HASH } from './setup-choice.ts'
 import './onboarding.css'
 import { useSetupKeys } from './setup-keys.ts'
+import { usePhoneFormat } from '../workspaceLocale.ts'
 
 type Props = {
   me: Me
@@ -435,6 +435,7 @@ function StarLine() {
  * (us-42). One quiet line: the number dials on a phone (tel:), and Copy for a computer.
  */
 function CallNow({ number, assistant }: { number: string; assistant: string }) {
+  const format = usePhoneFormat()
   return (
     <p className="ob-call-now">
       <span>
@@ -442,7 +443,7 @@ function CallNow({ number, assistant }: { number: string; assistant: string }) {
           k="onboarding.flow.done.callNow"
           values={{
             assistant,
-            number: formatNumber(number),
+            number: format(number),
             tel: chunks => <TelLink number={number}>{chunks}</TelLink>,
           }}
         />
@@ -476,6 +477,7 @@ function Done({
   const t = useT()
   const word = useClientWord()
   const name = useAssistantName()
+  const format = usePhoneFormat()
   const number = useRows('phone_numbers')[0] ?? null
   const presence = usePresence()
   // The inbox, whatever page the address still named (one from before signing up).
@@ -495,6 +497,7 @@ function Done({
       forwardingVerified: !!number && !forwardingUnverified(number),
       admin,
       assistant: name,
+      format,
     },
     word,
   )

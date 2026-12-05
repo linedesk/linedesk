@@ -414,7 +414,6 @@
   "forwarding.settingsOffCheck": "オフにするには：{steps}{where}で確認できます。",
   "forwarding.source": "出典：{links}",
   "forwarding.systemModes": "{modes, select, both {不在着信またはすべての通話} all {すべての通話のみ} other {不在着信のみ}}",
-  "forwarding.systemOtherMode": "{system}は{mode, select, all {すべての通話を転送できますが、出られなかった通話だけを転送することはできません} other {出られなかった通話を転送できますが、すべての通話を転送することはできません}}。使うには、あなたの番号の転送を{mode, select, all {すべての通話} other {出られなかった通話}}に設定してください。",
   "forwarding.thenTest": "その後、転送をテストします。「転送を確認」があなたの番号に電話をかけ、転送された通話を確認します。携帯電話の場合と同じです。",
   "forwarding.titleDesk": "{count, plural, =1 {あなたの番号の固定電話でこれをダイヤルしてください} other {あなたの番号の固定電話で、これらを順番にダイヤルしてください}}",
   "forwarding.titleMobile": "{count, plural, =1 {ビジネス用の携帯電話でこれをダイヤルしてください} other {ビジネス用の携帯電話で、これらを順番にダイヤルしてください}}",

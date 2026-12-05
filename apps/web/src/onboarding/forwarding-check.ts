@@ -1,6 +1,6 @@
 // What the owner sees after a forwarding check (onboarding concept, 6c): one line on what happened and the one
 // next thing to try. The check itself runs on the server (phoneNumber.checkForwarding).
-import type { ForwardingCheckView, LineLookupData } from '@linedesk/actions'
+import { type ForwardingCheckView, forwardingGuideById, isFallbackGuide, type LineLookupData } from '@linedesk/actions'
 import type { PhoneNumber } from '@linedesk/db/types'
 import { type MessageKey, msg } from '@linedesk/i18n'
 import { brandName } from '../brand.ts'
@@ -128,10 +128,35 @@ const lineTypeText: Record<LineLookupData['lineType'], MessageKey | null> = {
   unknown: null,
 }
 
-/** "Verizon Wireless · mobile", or null when the lookup found nothing worth showing. */
+/**
+ * A carrier's name as the lookup gives it, readable: "QWEST CORPORATION" → "Qwest Corporation", "T-MOBILE USA, INC."
+ * → "T-Mobile USA, INC.". Only a name all in capitals is changed, and only its words of four letters or more: short
+ * ones are mostly initials (LLC, USA), and a word with a sign ("AT&T") keeps its own.
+ */
+export function carrierWords(raw: string): string {
+  const name = raw.trim()
+  if (name !== name.toUpperCase() || !/[A-Z]/.test(name)) return name
+  return name
+    .split(/([\s-]+)/)
+    .map(word =>
+      word.replace(
+        /^([A-Z])([A-Z]{3,})([.,]*)$/,
+        (_, first: string, rest: string, end: string) => first + rest.toLowerCase() + end,
+      ),
+    )
+    .join('')
+}
+
+/**
+ * "Verizon · mobile", or null when the lookup found nothing worth showing. A carrier with a forwarding guide is named
+ * as the guide names it (the lookup's "QWEST CORPORATION" is "CenturyLink (Lumen)", the guide that shows); another
+ * one by its looked-up name (carrierWords).
+ */
 export function lineText(found: LineLookupData): string | null {
   const type = lineTypeText[found.lineType]
-  const parts = [found.carrier, type && i18n().t(type)].filter(Boolean)
+  const guide = forwardingGuideById(found.carrierId)
+  const carrier = guide && !isFallbackGuide(guide) ? guide.name : found.carrier && carrierWords(found.carrier)
+  const parts = [carrier, type && i18n().t(type)].filter(Boolean)
   return parts.length ? parts.join(' · ') : null
 }
 

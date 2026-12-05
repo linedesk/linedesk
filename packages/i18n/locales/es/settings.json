@@ -1565,7 +1565,6 @@
   "phone.card.forwarding.testingLine": "El teléfono de tu negocio suena hasta {seconds} segundos. Déjalo sonar.",
   "phone.card.forwarding.title": "Desvío de llamadas",
   "phone.card.forwarding.unchecked": "Aún sin comprobar",
-  "phone.card.how.addYourNumber": "{how} Agrega tu número para probar el desvío.",
   "phone.card.how.forwardAll": "Tu número las desvía al número de {assistant}, {number}. No te suena a ti.",
   "phone.card.how.forwardConditional": "Tu número las desvía al número de {assistant}, {number}.",
   "phone.card.how.new": "Un número propio, para tu sitio web y tus anuncios.",

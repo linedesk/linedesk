@@ -414,7 +414,6 @@
   "forwarding.settingsOffCheck": "Zum Ausschalten: {steps} Prüfen unter {where}.",
   "forwarding.source": "Quelle: {links}",
   "forwarding.systemModes": "{modes, select, both {Verpasste Anrufe oder jeder Anruf} all {Nur jeder Anruf} other {Nur verpasste Anrufe}}",
-  "forwarding.systemOtherMode": "{system} kann {mode, select, all {jeden Anruf umleiten, aber nicht nur die Anrufe, die du verpasst} other {die Anrufe umleiten, die du verpasst, aber nicht jeden Anruf}}. Um es zu nutzen, stell bei deiner Nummer {mode, select, all {die Umleitung jedes Anrufs} other {die Umleitung verpasster Anrufe}} ein.",
   "forwarding.thenTest": "Teste dann die Rufumleitung: „Rufumleitung prüfen“ ruft deine Nummer an und achtet auf den umgeleiteten Anruf, genau wie bei einem Handy.",
   "forwarding.titleDesk": "{count, plural, one {Wähle das am Tischtelefon mit deiner Nummer} other {Wähle diese Codes nacheinander am Tischtelefon mit deiner Nummer}}",
   "forwarding.titleMobile": "{count, plural, one {Wähle das auf deinem Geschäftshandy} other {Wähle diese Codes nacheinander auf deinem Geschäftshandy}}",

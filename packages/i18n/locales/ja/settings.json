@@ -1565,7 +1565,6 @@
   "phone.card.forwarding.testingLine": "ビジネスの電話が最大{seconds}秒鳴ります。そのまま鳴らしてください。",
   "phone.card.forwarding.title": "転送",
   "phone.card.forwarding.unchecked": "未確認",
-  "phone.card.how.addYourNumber": "{how}転送をテストするには、あなたの番号を追加してください。",
   "phone.card.how.forwardAll": "あなたの番号から{assistant}の番号{number}に転送されます。あなたの電話は鳴りません。",
   "phone.card.how.forwardConditional": "あなたの番号から{assistant}の番号{number}に転送されます。",
   "phone.card.how.new": "Webサイトや広告に載せる専用の番号です。",
