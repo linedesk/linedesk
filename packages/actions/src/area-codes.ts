@@ -588,3 +588,44 @@ export function searchAreaCodes(list: readonly AreaCode[], query: string): AreaC
   if (!searched.length) return [...list]
   return list.filter(a => searched.every(w => fits(a, w)))
 }
+
+/**
+ * The area code a business address ("1420 SE Hawthorne Blvd, Portland, OR 97214, USA", one line as onboarding's first
+ * step keeps it) is most likely in, for a workspace in `country`: the code of its city and state when the list has
+ * that city, else the first code of its state, else the city's code when only one state has a city of that name.
+ * Empty when the address names neither (or the country sells no numbers by area code). Only a suggestion for the field:
+ * the owner sees it and can pick another; the stock check runs on it like on any code.
+ */
+export function areaCodeNear(address: string | null | undefined, country: string | null | undefined): string {
+  const list = country ? areaCodesIn(country) : []
+  if (!list.length || !address?.trim()) return ''
+  const parts = address
+    .split(/[,\n]/)
+    .map(p => p.trim())
+    .filter(Boolean)
+  const states = new Set(list.map(a => a.state))
+  const byName = new Map(
+    Object.entries(REGION_NAMES)
+      .filter(([code]) => states.has(code))
+      .map(([code, name]) => [name.toLowerCase(), code]),
+  )
+  const stateOf = (part: string): string | null => {
+    const first = part.split(/\s+/)[0] ?? ''
+    if (/^[A-Z]{2}$/.test(first) && states.has(first)) return first
+    return byName.get(part.replace(/\s*\d[\d -]*$/, '').toLowerCase()) ?? null
+  }
+  const plain = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '')
+  // The state is never the first part (that is the street).
+  const at = parts.findIndex((p, i) => i > 0 && stateOf(p))
+  if (at > 0) {
+    const state = stateOf(parts[at]!)!
+    const city = plain(parts[at - 1]!)
+    const inState = list.filter(a => a.state === state)
+    return (inState.find(a => plain(a.city) === city) ?? inState[0])?.code ?? ''
+  }
+  for (const part of parts.slice(1)) {
+    const same = list.filter(a => plain(a.city) === plain(part))
+    if (same.length && new Set(same.map(a => a.state)).size === 1) return same[0]!.code
+  }
+  return ''
+}

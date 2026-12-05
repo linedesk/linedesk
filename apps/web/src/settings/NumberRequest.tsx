@@ -4,6 +4,10 @@
 // Sent once; the carrier's review usually takes 1 to 3 business days, the number then appears by itself. The list of
 // requests and their state is NumberRequests (Settings › Phone numbers).
 import {
+  type AddressDetailsData,
+  type AddressParts,
+  type AddressSuggestion,
+  type AddressSuggestionsData,
   type CoverageNumberType,
   formatPhoneIn,
   type LetterOfIntentData,
@@ -18,18 +22,21 @@ import {
   type RegulatoryProfileData,
   type RequirementField,
   regulatoryDocumentTypes,
+  requirementInput,
   requirementLabel,
+  requirementValueProblem,
 } from '@linedesk/actions'
 import { dollars } from '../onboarding/numberChoiceText.ts'
 import { useT } from '@linedesk/i18n/react'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { refreshQuery, useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
-import { Checkbox } from '../ui/controls.tsx'
-import { Card, FormField, Input, Textarea } from '../ui/form.tsx'
+import { Checkbox, Select } from '../ui/controls.tsx'
+import { Card, DateInput, FormField, Input, Textarea } from '../ui/form.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { callAction, readAction } from './settings-api.ts'
+import { SuggestInput } from './SuggestInput.tsx'
 
 type Loaded = { form: NumberRequirementsData; profile: RegulatoryProfileData; list: NumberRequestListData }
 
@@ -157,6 +164,23 @@ export function NumberRequestForm({
   const set = (key: 'legal_name' | 'registration_number' | 'tax_id' | 'website' | 'use_case', value: string) =>
     setDraft(d => ({ ...d, [key]: value }))
   const setValue = (id: string, value: string) => setDraft(d => ({ ...d, values: { ...d.values, [id]: value } }))
+  // A picked address fills its parts; a floor or suite Google doesn't know stays as typed.
+  const fillAddress = (parts: AddressParts) =>
+    setDraft(d => ({
+      ...d,
+      address: {
+        ...d.address,
+        ...parts,
+        region: parts.region ?? '',
+        extended: parts.extended ?? d.address?.extended,
+        country: parts.country ?? d.address?.country ?? country,
+      },
+    }))
+  // Where the address is looked up: the number's country when the carrier wants the address there, else the business's.
+  const addressCountry =
+    form.addressScope === 'any' || form.addressScope === null ? (draft.address?.country ?? country) : country
+  // A value of its own that won't pass the carrier's rules (its list, length or pattern): marked once Send was pressed.
+  const valueProblem = (field: RequirementField) => requirementValueProblem(field, draft.values?.[field.id])
   const isMissing = (id: string) => tried && missing.includes(id)
   const needs = (field: string) => form.profile.includes(field as never)
   const contactField = fields.find(f => 'contact' in f.source)
@@ -201,7 +225,8 @@ export function NumberRequestForm({
 
   async function send() {
     setTried(true)
-    if (!approved && missing.length) return setProblem(t('settings.phone.request.missing'))
+    if (!approved && (missing.length || own.some(f => 'text' in f.source && valueProblem(f))))
+      return setProblem(t('settings.phone.request.missing'))
     if (form?.byArea && !locality) {
       setAreaMissing(true)
       return setProblem(t('settings.phone.request.pickArea'))
@@ -329,13 +354,16 @@ export function NumberRequestForm({
           </Section>
 
           <Section title={t('settings.phone.request.address')} note={addressNote(form.addressScope, countryName)}>
-            <TextField
-              id="nr-street"
-              label={t('settings.phone.request.street')}
-              value={draft.address?.street}
-              onChange={v => setAddress('street', v)}
-              invalid={!!addressField && isMissing(addressField.id) && !draft.address?.street?.trim()}
-            />
+            <FormField id="nr-street" label={t('settings.phone.request.street')} className="nr-field">
+              <AddressStreetInput
+                id="nr-street"
+                value={draft.address?.street ?? ''}
+                country={addressCountry}
+                onText={v => setAddress('street', v)}
+                onPick={fillAddress}
+                invalid={!!addressField && isMissing(addressField.id) && !draft.address?.street?.trim()}
+              />
+            </FormField>
             <TextField
               id="nr-extended"
               label={t('settings.phone.request.extended')}
@@ -358,6 +386,15 @@ export function NumberRequestForm({
                 invalid={!!addressField && isMissing(addressField.id) && !draft.address?.city?.trim()}
               />
             </div>
+            {/* The state or region, where the address has one (from Google or the first step); the carrier takes it. */}
+            {draft.address?.region !== undefined && draft.address.region !== '' && (
+              <TextField
+                id="nr-region"
+                label={t('settings.phone.request.region')}
+                value={draft.address.region}
+                onChange={v => setAddress('region', v)}
+              />
+            )}
           </Section>
 
           <Section title={t('settings.phone.request.contact')}>
@@ -410,18 +447,13 @@ export function NumberRequestForm({
                     onFile={file => void upload(field, file)}
                   />
                 ) : (
-                  <TextField
+                  <RequirementValue
                     key={field.id}
-                    id={`nr-v-${field.id}`}
-                    label={requirementLabel(field.name).label}
-                    description={
-                      requirementLabel(field.name).hint ??
-                      (field.description && field.description.length <= 140 ? field.description : undefined)
-                    }
-                    placeholder={field.example}
-                    value={draft.values?.[field.id]}
+                    field={field}
+                    value={draft.values?.[field.id] ?? ''}
                     onChange={v => setValue(field.id, v)}
-                    invalid={isMissing(field.id)}
+                    missing={isMissing(field.id)}
+                    problem={tried ? valueProblem(field) : null}
                   />
                 ),
               )}
@@ -543,13 +575,161 @@ function TextField({
   )
 }
 
-/** The carrier's own explanation of a requirement (English, often long): folded, one click away. */
-function CarrierNote({ text }: { text: string }) {
+/**
+ * The carrier's own explanation of a requirement (English, often long) and its examples (for a document, the kinds it
+ * takes: "certificate of incorporation, business license, …"): folded, one click away.
+ */
+function CarrierNote({ text, example }: { text?: string; example?: string }) {
   const t = useT()
   return (
     <FoldOut className="nr-note" summary={t('settings.phone.request.whatCounts')}>
-      <p className="help">{text}</p>
+      {text && <p className="help">{text}</p>}
+      {example && <p className="help">{example}</p>}
     </FoldOut>
+  )
+}
+
+/**
+ * A requirement of its own (`text` source) in the shape the carrier takes: its fixed list as a pick list, a day as a
+ * date field, else a text field with its example as the placeholder and its longest length. A value its pattern or
+ * length refuses is marked under the field once Send was pressed.
+ */
+function RequirementValue({
+  field,
+  value,
+  onChange,
+  missing,
+  problem,
+}: {
+  field: RequirementField
+  value: string
+  onChange: (value: string) => void
+  missing: boolean
+  problem: ReturnType<typeof requirementValueProblem>
+}) {
+  const t = useT()
+  const id = `nr-v-${field.id}`
+  const { label, hint } = requirementLabel(field.name)
+  const kind = requirementInput(field)
+  const description = hint ?? (field.description && field.description.length <= 140 ? field.description : undefined)
+  return (
+    <FormField
+      id={id}
+      label={label}
+      description={description}
+      error={problem ? t('settings.phone.request.valueProblem', { problem }) : undefined}
+      className="nr-field"
+    >
+      {kind === 'choice' ? (
+        <Select
+          id={id}
+          label={label}
+          value={value}
+          options={(field.acceptance.values ?? []).map(v => ({ value: v, label: v }))}
+          onChange={onChange}
+        />
+      ) : kind === 'date' ? (
+        <DateInput id={id} value={value} onChange={onChange} invalid={missing || !!problem} />
+      ) : (
+        <Input
+          id={id}
+          value={value}
+          placeholder={field.example}
+          maxLength={field.acceptance.maxLength}
+          invalid={missing || !!problem}
+          onChange={e => onChange(e.target.value)}
+        />
+      )}
+    </FormField>
+  )
+}
+
+/** A new id per address typed: Google bills the keystrokes and the pick of one address as one session. */
+const newSession = () => crypto.randomUUID().replaceAll('-', '')
+
+/**
+ * The street field with addresses from Google Places under it while typing (numberRequest.addressSuggestions, only in
+ * `country`, in the UI language): a pick fills street, postal code, city and region. Never forced: what is typed is
+ * kept as typed, and without business lookup on the server (or when Google fails) it is a plain text field.
+ */
+function AddressStreetInput({
+  id,
+  value,
+  country,
+  onText,
+  onPick,
+  invalid,
+}: {
+  id: string
+  value: string
+  country: string
+  onText: (text: string) => void
+  onPick: (parts: AddressParts) => void
+  invalid: boolean
+}) {
+  const t = useT()
+  const [typed, setTyped] = useState<string | null>(null)
+  const [results, setResults] = useState<AddressSuggestion[]>([])
+  // Off for the rest of the form once the server says it has no lookup.
+  const [lookup, setLookup] = useState(true)
+  const session = useRef(newSession())
+  useEffect(() => {
+    const query = typed?.trim() ?? ''
+    if (!lookup || query.length < 3) return setResults([])
+    let live = true
+    const timer = setTimeout(() => {
+      readAction<AddressSuggestionsData>('numberRequest.addressSuggestions', {
+        query,
+        country,
+        session: session.current,
+        language: i18n().locale,
+      })
+        .then(data => {
+          if (!live) return
+          if (!data.lookup) setLookup(false)
+          setResults(data.results)
+        })
+        .catch(() => live && setResults([]))
+    }, 250)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [typed, country, lookup])
+
+  async function pick(placeId: string, main: string) {
+    setResults([])
+    setTyped(null)
+    onText(main)
+    try {
+      const { address } = await readAction<AddressDetailsData>('numberRequest.addressDetails', {
+        placeId,
+        session: session.current,
+        language: i18n().locale,
+      })
+      if (address) onPick(address)
+    } catch {
+      // The street stays as picked; the rest is typed.
+    } finally {
+      session.current = newSession()
+    }
+  }
+
+  return (
+    <SuggestInput
+      id={id}
+      value={value}
+      autoComplete="street-address"
+      invalid={invalid}
+      listLabel={t('settings.phone.request.addressSuggestions')}
+      suggestions={results.map(r => ({ key: r.placeId, label: r.main, detail: r.secondary }))}
+      onText={text => {
+        onText(text)
+        setTyped(text)
+      }}
+      onPick={s => void pick(s.key, s.label)}
+      footer={t('settings.phone.request.addressFromGoogle')}
+    />
   )
 }
 
@@ -569,7 +749,7 @@ function DocumentField({
   const { label, hint } = requirementLabel(field.name)
   return (
     <FormField id={id} label={label} description={hint ?? undefined} className="nr-field">
-      {field.description && <CarrierNote text={field.description} />}
+      {(field.description || field.example) && <CarrierNote text={field.description} example={field.example} />}
       <div className={invalid ? 'nr-doc is-invalid' : 'nr-doc'}>
         <span className={file ? 'nr-doc-name' : 'nr-doc-name help'}>{file ?? t('settings.phone.request.noFile')}</span>
         <label className="k-btn k-btn-secondary k-btn-sm" htmlFor={id}>

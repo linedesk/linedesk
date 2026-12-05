@@ -2,6 +2,7 @@
 // It leads with keeping the business's number: a new number to give out reaches the assistant only when dialled.
 
 import {
+  areaCodeNear,
   buyableAreaCode,
   buyOfferIn,
   type CoverageNumberType,
@@ -300,7 +301,9 @@ function Choose({
   const phoneCountry = useDefaultPhoneCountry()
   // Prefilled from a number the owner already gave, else the country's first offered code (Germany: one by default);
   // empty otherwise (no example that looks filled in).
-  const [picked, setAreaCode] = useState(firstAreaCode)
+  // No number gave a code of the country: the business address of step 1 suggests one (its city's, else its state's).
+  const businessAddress = useAssistant()?.business_profile.address ?? null
+  const [picked, setAreaCode] = useState(() => firstAreaCode || areaCodeNear(businessAddress, country))
   // Only a code of the workspace's country (its list): a prefilled one of another country is dropped.
   const areaCode = areaCodeIn(picked, country, offers) ? picked : (offer?.areaCodes?.[0] ?? '')
   // Whether the owner picked the code (else it is the prefilled one, which a nearby code with stock may replace).

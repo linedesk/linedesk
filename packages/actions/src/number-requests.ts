@@ -329,6 +329,46 @@ export function requirementLabel(name: string): { label: string; hint: string | 
   return { label, hint: hint || null }
 }
 
+/**
+ * How the form asks for a requirement of its own (`text` source): `choice` when the carrier takes only a fixed list
+ * (its acceptable values: a pick list, nothing else is accepted), `date` when it wants a day (an ISO date pattern, or a
+ * name saying "date of"), else `text`.
+ */
+export function requirementInput(field: Pick<RequirementField, 'name' | 'acceptance'>): 'choice' | 'date' | 'text' {
+  if (field.acceptance.values?.length) return 'choice'
+  const regex = field.acceptance.regex?.replace(/\\d/g, '[0-9]') ?? ''
+  if (/^\^?\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$?$/.test(regex)) return 'date'
+  if (/\bdate of\b|\(iso 8601/i.test(field.name)) return 'date'
+  return 'text'
+}
+
+/**
+ * Why a value of a requirement of its own won't pass the carrier's rules, before it is sent: not one of its values
+ * (`choice`), too short or too long (`length`), not in its pattern (`format`); null when it passes or is empty (a
+ * missing value is missingRequirements' part). A pattern JavaScript can't read is not checked: the carrier still is.
+ */
+export function requirementValueProblem(
+  field: Pick<RequirementField, 'acceptance'>,
+  value: string | undefined,
+): 'choice' | 'length' | 'format' | null {
+  const text = value?.trim() ?? ''
+  if (!text) return null
+  const { values, minLength, maxLength, regex } = field.acceptance
+  if (values?.length && !values.includes(text)) return 'choice'
+  if ((minLength !== undefined && text.length < minLength) || (maxLength !== undefined && text.length > maxLength))
+    return 'length'
+  if (regex) {
+    let pattern: RegExp | null = null
+    try {
+      pattern = new RegExp(regex, 'u')
+    } catch {
+      pattern = null
+    }
+    if (pattern && !pattern.test(text)) return 'format'
+  }
+  return null
+}
+
 /** A requirement group of the workspace, as the app shows it. */
 export type NumberGroupSummary = {
   id: string
