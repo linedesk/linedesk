@@ -13,6 +13,9 @@ export type MenuActions = {
   quit: () => void
 }
 
+// The help center, the same address the web app's Help › Documentation opens
+// (HELP_BASE in apps/web/src/help.ts): the desktop app cannot import from
+// apps/web, so the value is copied here.
 const DOCS_URL = 'https://linedesk.ai/help'
 const isMac = process.platform === 'darwin'
 
