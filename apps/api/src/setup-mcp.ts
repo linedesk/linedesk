@@ -993,6 +993,8 @@ function optionalSteps(groups: GroupStatus[]) {
     domains: [english.t('server.setupAgent.optional.domains'), ...guideLines(recommendedProviders.domains)],
     // Push for the install's own iOS and Android app (LIN-874): Apple's key and Google's, each with its guide.
     mobile: [...guideLines('apns'), ...guideLines('fcm')],
+    // In-call SMS (LIN-941): the install texts callers from the business's own numbers on a Telnyx messaging profile.
+    messaging: guideLines('telnyx_sms'),
     apps: [
       ...guideLines(recommendedProviders.apps),
       'The OAuth app needs the redirect URI that providers_list gives (redirect_uris).',
