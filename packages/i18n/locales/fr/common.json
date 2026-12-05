@@ -1,4 +1,5 @@
 {
+  "action.back": "Retour",
   "action.cancel": "Annuler",
   "action.change": "Modifier",
   "action.close": "Fermer",
@@ -66,6 +67,7 @@
   "dangerConfirm.typeToConfirm": "Saisissez « <b>{text}</b> » pour confirmer",
   "dateInput.placeholder": "Choisissez un jour",
   "help.learnMore": "En savoir plus dans la documentation",
+  "help.learnMoreShort": "En savoir plus",
   "help.more": "Plus d'informations",
   "image.tooLarge": "{what} est trop volumineuse une fois convertie : utilisez une image plus simple ({kb, number} Ko au maximum).",
   "image.unreadable": "Ce fichier n'est pas une image que ce navigateur peut lire. Utilisez un PNG, JPEG, WebP ou SVG.",

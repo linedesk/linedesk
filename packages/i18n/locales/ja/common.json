@@ -1,4 +1,5 @@
 {
+  "action.back": "戻る",
   "action.cancel": "キャンセル",
   "action.change": "変更",
   "action.close": "閉じる",
@@ -66,6 +67,7 @@
   "dangerConfirm.typeToConfirm": "確認のため「<b>{text}</b>」と入力してください",
   "dateInput.placeholder": "日付を選択",
   "help.learnMore": "詳しくはドキュメントをご覧ください",
+  "help.learnMoreShort": "詳細",
   "help.more": "詳細",
   "image.tooLarge": "{what}は変換後のサイズが大きすぎます。よりシンプルな画像を使ってください（最大{kb, number} KB）。",
   "image.unreadable": "このファイルはこのブラウザで読み込める画像ではありません。PNG、JPEG、WebP、SVGを使ってください。",
