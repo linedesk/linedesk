@@ -250,6 +250,21 @@ export function formatPhoneNumber(e164: string): string {
 }
 
 /**
+ * A number in E.164 as people in `country` write it: a number of that country in its national format ("(503) 555-0177",
+ * "06221 4567890"), one from elsewhere internationally (formatPhoneNumber: "+1 971 555 0142" seen from Honduras). No
+ * country: internationally.
+ */
+export function formatPhoneIn(e164: string, country: string | null | undefined): string {
+  if (!country || !/^\+\d{7,15}$/.test(e164)) return formatPhoneNumber(e164)
+  const parsed = parsePhoneNumberFromString(e164)
+  if (!parsed) return formatPhoneNumber(e164)
+  const home =
+    parsed.country === country.toUpperCase() ||
+    (!parsed.country && isPhoneCountry(country) && callingCodeOf(country) === parsed.countryCallingCode)
+  return home ? parsed.formatNational() : formatPhoneNumber(e164)
+}
+
+/**
  * A number in E.164 in the groups people say it in, as written in `country`: a number of that country in its national
  * format ("0151 2345 6789" → ["0151", "2345", "6789"], "010-1234-5678" → ["010", "1234", "5678"]), one from elsewhere
  * with its country code first (["+44", "20", "7946", "0958"]). Long groups are split (spokenGroups).

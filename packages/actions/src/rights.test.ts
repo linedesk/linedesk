@@ -108,6 +108,7 @@ const expectedRights: Record<Right, readonly string[]> = {
     'numberRequest.cancel',
     'phoneNumber.listCarrierNumbers',
     'phoneNumber.searchNearby',
+    'phoneNumber.areaCodeStock',
     'phoneNumber.update',
     'phoneNumber.release',
     'phoneNumber.lookupLine',

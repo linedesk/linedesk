@@ -1,4 +1,4 @@
-// The shared keys of every setup page (setup-keys.ts): one rule set for Enter and Esc.
+// The shared keys of every setup page (setup-keys.ts): one rule set for Enter; Esc never moves between steps.
 import { expect, test } from 'vitest'
 import { setupKeyFor } from './setup-keys.ts'
 
@@ -39,8 +39,9 @@ test('fields "ignore": nothing while a field has the focus', () => {
   expect(setupKeyFor(key('Enter'), el([]), 'ignore', noDialog)).toBe('enter')
 })
 
-test('Esc goes back; Shift+Esc stays the top bar’s; a modal dialog and a form take their own keys', () => {
-  expect(setupKeyFor(key('Escape'), el([]), 'continue', noDialog)).toBe('escape')
+test('Esc is never the page’s (it only closes what is open); a modal dialog and a form take their own keys', () => {
+  expect(setupKeyFor(key('Escape'), el([]), 'continue', noDialog)).toBe(null)
+  expect(setupKeyFor(key('Escape'), el(['input']), 'continue', noDialog)).toBe(null)
   expect(setupKeyFor(key('Escape', { shiftKey: true }), el([]), 'continue', noDialog)).toBe(null)
   expect(setupKeyFor(key('Enter'), el([]), 'continue', dialog)).toBe(null)
   expect(setupKeyFor(key('Escape'), el([]), 'continue', dialog)).toBe(null)

@@ -102,7 +102,7 @@ function NotifyForm({ assistant, actorId, emailConfirmed, onBack, onNext }: Prop
     if (transfers) void run('assistant.update', { assistantId: assistant.id, transfers })
     onNext()
   }
-  useSetupKeys({ onEnter: next, onEscape: onBack })
+  useSetupKeys({ onEnter: next })
 
   const shownProblem = shown ? problem : null
   const message = error?.message ?? shownProblem?.message ?? null

@@ -216,6 +216,7 @@ export type CustomerContact = { name: string | null; email: string | null }
  * Numbers with documents start their form from it (apps/api/src/number-requests.ts).
  */
 export type CustomerBusiness = {
+  /** The business's name; null when Checkout took only the card holder's (a person's) name. */
   name: string | null
   address: {
     street: string

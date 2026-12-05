@@ -21,10 +21,10 @@ import type { PhoneSetupStatus } from '../auth.ts'
 import { i18n } from '../i18n/index.tsx'
 import { isNativeApp } from '../native/mobile/platform.ts'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
-import { AreaCodeInput } from '../settings/AreaCodeInput.tsx'
+import { AreaCodeInput, areaCodeText } from '../settings/AreaCodeInput.tsx'
 import { CarrierNumberInput } from '../settings/CarrierNumberInput.tsx'
 import { ConnectOwnCarrier } from '../settings/Carrier.tsx'
-import { NearbyAreaCodes } from '../settings/NearbyAreaCodes.tsx'
+import { NearbyAreaCodes, useAreaCodeStock } from '../settings/NearbyAreaCodes.tsx'
 import { NumberChoiceTable } from '../settings/NumberChoiceTable.tsx'
 import { NumberRequestForm } from '../settings/NumberRequest.tsx'
 import { useSipTrunkAvailable } from '../settings/OwnPhoneSystem.tsx'
@@ -34,7 +34,7 @@ import { appLink, LinkButton } from '../ui/AppLink.tsx'
 import { RadioCard } from '../ui/controls.tsx'
 import { FormField } from '../ui/form.tsx'
 import { Button, Note } from '../ui/kit.tsx'
-import { useWorkspaceCountry } from '../workspaceLocale.ts'
+import { usePhoneFormat, useWorkspaceCountry } from '../workspaceLocale.ts'
 import { useClientWord } from './clientWords.tsx'
 import { ForwardingCheck } from './ForwardingCheck.tsx'
 import { AbroadWarning, ForwardingSteps, GuidePickers, useForwardingPick } from './ForwardingGuide.tsx'
@@ -63,7 +63,6 @@ import {
   carrierName,
   existingLinkText,
   firstPickup,
-  formatNumber,
   forwardingOffer,
   isNoneFreeText,
   numbersBeingSetUp,
@@ -171,8 +170,6 @@ function Unavailable({
 }) {
   const t = useT()
   const later = useLater()
-  // Nothing to connect: Enter does nothing (no primary), Esc goes back.
-  useSetupKeys({ onEscape: onBack })
   return (
     <>
       <div className="ob-body">
@@ -306,6 +303,10 @@ function Choose({
   const [picked, setAreaCode] = useState(firstAreaCode)
   // Only a code of the workspace's country (its list): a prefilled one of another country is dropped.
   const areaCode = areaCodeIn(picked, country, offers) ? picked : (offer?.areaCodes?.[0] ?? '')
+  // Whether the owner picked the code (else it is the prefilled one, which a nearby code with stock may replace).
+  const [ownCode, setOwnCode] = useState(false)
+  // The prefilled code had no free number, and the closest code with one was picked instead: said under the field.
+  const [movedFrom, setMovedFrom] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const carrier = carrierName(status.provider)
@@ -318,6 +319,10 @@ function Choose({
     : pickupNumberMode(pickup)
   const buying = option !== 'existing'
   const dev = status.provider === 'dev'
+  // The code is checked at the carrier before Continue buys there: one without a free number says so at once.
+  const checksStock = buying && !noAreaCode && !byRequest && !otherType && !!buyableAreaCode(areaCode)
+  const stock = useAreaCodeStock(checksStock ? areaCode : null)
+  const noStock = checksStock && stock === false
 
   // A rejection ends the wait; success shows up as the new phone_numbers row (this screen then unmounts).
   useEffect(() => {
@@ -361,7 +366,6 @@ function Choose({
   const toChoices = () => pick(phoneOptions[0]!)
   useSetupKeys({
     onEnter: () => (requesting ? undefined : nothingToConnect ? onNext() : primary()),
-    onEscape: () => (requesting ? setRequesting(null) : option === 'existing' && buyable ? toChoices() : onBack()),
   })
 
   const error = problem ?? setupError
@@ -559,14 +563,7 @@ function Choose({
             </FormField>
             {buyable && (
               <p className="help">
-                <LinkButton
-                  onClick={toChoices}
-                  title={t('onboarding.phone.choose.backToChoicesTip', {
-                    key: 'Esc',
-                  })}
-                >
-                  {t('onboarding.phone.choose.backToChoices')}
-                </LinkButton>
+                <LinkButton onClick={toChoices}>{t('onboarding.phone.choose.backToChoices')}</LinkButton>
               </p>
             )}
           </>
@@ -588,10 +585,17 @@ function Choose({
                   value={areaCode}
                   onChange={v => {
                     setAreaCode(v)
+                    setOwnCode(true)
+                    setMovedFrom(null)
                     setProblem(null)
                     clearError()
                   }}
                 />
+                {movedFrom && !noStock && (
+                  <p className="help">
+                    {t('settings.areaCode.moved', { from: areaCodeText(movedFrom), to: areaCodeText(areaCode) })}
+                  </p>
+                )}
               </FormField>
             )}
             {!table && !partnerManaged && (
@@ -616,7 +620,27 @@ function Choose({
             )}
           </>
         )}
-        {error && buying && !otherType && buyableAreaCode(areaCode) && isNoneFreeText(error) ? (
+        {noStock && !error ? (
+          <NearbyAreaCodes
+            key={areaCode}
+            areaCode={areaCode}
+            message={t('settings.areaCode.noStock', { code: areaCodeText(areaCode) })}
+            autoSearch
+            onFound={data => {
+              // A code the owner did not pick: the closest one with a free number takes its place.
+              const first = data.free[0]
+              if (ownCode || !first) return
+              setMovedFrom(areaCode)
+              setAreaCode(first.code)
+            }}
+            onPick={code => {
+              setAreaCode(code)
+              setOwnCode(true)
+              setMovedFrom(null)
+              setProblem(null)
+            }}
+          />
+        ) : error && buying && !otherType && buyableAreaCode(areaCode) && isNoneFreeText(error) ? (
           <NearbyAreaCodes
             areaCode={areaCode}
             message={error}
@@ -650,6 +674,8 @@ function Choose({
           onSkipStep={onNext}
           {...later}
           busy={sending}
+          // A code without a free number: the note above says so and lists the nearby ones to pick.
+          canContinue={!noStock}
           label={buying ? t('onboarding.action.continue') : t('onboarding.phone.choose.connectNumber')}
         />
       )}
@@ -675,6 +701,7 @@ function Connected({
 }) {
   const t = useT()
   const word = useClientWord()
+  const phone = usePhoneFormat()
   // No carrier is assumed: until the owner picks one or the lookup finds it, the picker is empty and no codes show.
   const {
     country,
@@ -683,6 +710,8 @@ function Connected({
     guideId: carrierId,
     setGuide: setCarrierId,
     pickedByOwner,
+    lineType,
+    setLineType,
   } = useForwardingPick(number)
   const all = number.mode === 'forward_all'
   const forwards = all || number.mode === 'forward_conditional'
@@ -714,7 +743,7 @@ function Connected({
       event: 'forwarding_instructions_shown',
     })
   }, [forwards, run])
-  useSetupKeys({ onEnter: onNext, onEscape: onBack })
+  useSetupKeys({ onEnter: onNext })
   return (
     <>
       <div className="ob-body">
@@ -732,7 +761,7 @@ function Connected({
           <Note tone="success">
             {t('onboarding.phone.connected.answers', {
               name,
-              number: formatNumber(number.e164),
+              number: phone(number.e164),
             })}
           </Note>
         )}
@@ -741,7 +770,7 @@ function Connected({
             <p className="ob-lede">
               {t(word('onboarding.phone.connected.onlyNew'), {
                 name,
-                number: formatNumber(number.e164),
+                number: phone(number.e164),
               })}
             </p>
             <div className="ob2-row">
@@ -765,6 +794,7 @@ function Connected({
               number={number}
               businessNumber={businessNumber}
               onCarrier={setCarrierId}
+              onLineType={setLineType}
               pickedByOwner={pickedByOwner}
               lookupOnOpen
               rows
@@ -780,6 +810,7 @@ function Connected({
                     onCountry={setCountry}
                     guideId={carrierId}
                     onGuide={setCarrierId}
+                    lineType={lineType}
                   />
                 </div>
               }
@@ -797,6 +828,7 @@ function Connected({
                   mode={all ? 'forward_all' : 'forward_conditional'}
                   e164={number.e164}
                   country={country}
+                  lineType={lineType}
                 />
               ) : (
                 <p className="help">{t(word('onboarding.phone.connected.pickCarrier'))}</p>

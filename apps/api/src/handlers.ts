@@ -46,6 +46,7 @@ import {
   type CallTestFinding,
   type CarrierNumbersData,
   type NearbyNumbersData,
+  type AreaCodeStockData,
   nearbyAreaCodes,
   type ReplyTiming,
   type KeySource,
@@ -2143,11 +2144,10 @@ const handlers: Record<string, Handler> = {
   // carrier (free) and kept when it has a number not set up here yet. Never buys anything.
   'phoneNumber.searchNearby': async ({ tx, actor, telephony }, input) => {
     if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
-    const { provider } = await setupCarrier(tx, actor.workspaceId, telephony)
+    const { provider, account } = await setupCarrier(tx, actor.workspaceId, telephony)
     const candidates = nearbyAreaCodes(input.areaCode)
-    const found = await Promise.allSettled(
-      candidates.map(a => atCarrier(() => provider.searchNumbers({ country: a.country, areaCode: a.code, limit: 5 }))),
-    )
+    const key = carrierCacheKey(telephony, provider, account, actor.workspaceId)
+    const found = await Promise.allSettled(candidates.map(a => areaCodeCandidates(provider, key, a)))
     // One code the carrier refused is passed over; a carrier that refuses every search (a bad key) is told as such.
     const failed = found.find((r): r is PromiseRejectedResult => r.status === 'rejected')
     if (failed && found.every(r => r.status === 'rejected')) throw failed.reason
@@ -2158,6 +2158,18 @@ const handlers: Record<string, Handler> = {
         free.push({ code: a.code, sameArea: a.sameArea })
     }
     const data: NearbyNumbersData = { areaCode: input.areaCode, searched: candidates.map(a => a.code), free }
+    return { rows: {}, data }
+  },
+
+  // Whether an area code has a free number before the owner presses Continue (the phone step checks the code picked, so
+  // a code without stock says so at once instead of failing the purchase). One cached search at the carrier, free.
+  'phoneNumber.areaCodeStock': async ({ tx, actor, telephony }, input) => {
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
+    const { provider, account } = await setupCarrier(tx, actor.workspaceId, telephony)
+    const code = buyableAreaCode(input.areaCode)!
+    const key = carrierCacheKey(telephony, provider, account, actor.workspaceId)
+    const candidates = await areaCodeCandidates(provider, key, code)
+    const data: AreaCodeStockData = { areaCode: code.code, inStock: !!(await firstFreeNumber(tx, null, candidates)) }
     return { rows: {}, data }
   },
 
@@ -2541,6 +2553,48 @@ export function runHandler(ctx: HandlerCtx, def: ActionDef, input: unknown) {
   const run = () => (handlers[def.name] ? handlers[def.name]!(ctx, input) : runPatch(ctx, def, input))
   // A change of an assistant's call settings is kept as a version (assistant-versions.ts).
   return VERSIONED_ACTIONS.has(def.name) ? withVersion(ctx, input as { assistantId?: string }, run) : run()
+}
+
+/** How long a carrier's search of an area code is kept for the stock checks (phoneNumber.areaCodeStock, searchNearby). */
+export const AREA_CODE_SEARCH_TTL_MS = 5 * 60_000
+const areaCodeSearches = new Map<unknown, Map<string, { at: number; numbers: { e164: string }[] }>>()
+
+/**
+ * Whose carrier search a cached one is: the install's account is shared by every workspace on it, a workspace's own only
+ * by that workspace; a provider handed in (tests) is its own.
+ */
+const carrierCacheKey = (
+  telephony: TelephonyProvider | undefined,
+  provider: TelephonyProvider,
+  account: CarrierAccount,
+  workspaceId: string,
+): unknown =>
+  telephony ?? (account === 'install' ? `install:${provider.name}` : `workspace:${workspaceId}:${provider.name}`)
+
+/**
+ * The carrier's candidates in an area code (a few, as a purchase searches), kept for AREA_CODE_SEARCH_TTL_MS: picking
+ * codes back and forth in the phone step asks the carrier once per code. Whether one is free here is decided by the
+ * caller each time (firstFreeNumber), so a number set up meanwhile is never offered. A purchase always searches anew.
+ */
+async function areaCodeCandidates(
+  provider: TelephonyProvider,
+  key: unknown,
+  code: { code: string; country: string },
+  now = Date.now(),
+): Promise<{ e164: string }[]> {
+  let byCode = areaCodeSearches.get(key)
+  if (!byCode) {
+    if (areaCodeSearches.size > 1_000) areaCodeSearches.clear()
+    byCode = new Map()
+    areaCodeSearches.set(key, byCode)
+  }
+  const hit = byCode.get(code.code)
+  if (hit && now - hit.at < AREA_CODE_SEARCH_TTL_MS) return hit.numbers
+  const numbers = await atCarrier(() =>
+    provider.searchNumbers({ country: code.country, areaCode: code.code, limit: 5 }),
+  )
+  byCode.set(code.code, { at: now, numbers })
+  return numbers
 }
 
 /**

@@ -222,6 +222,7 @@ const all = [
   settings.phoneNumberSetup,
   settings.phoneNumberListCarrierNumbers,
   settings.phoneNumberSearchNearby,
+  settings.phoneNumberAreaCodeStock,
   settings.phoneNumberUpdate,
   settings.phoneNumberRelease,
   forwarding.phoneNumberLookupLine,

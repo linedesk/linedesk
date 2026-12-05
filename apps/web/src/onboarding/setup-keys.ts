@@ -1,13 +1,12 @@
 // The keys of every setup page (onboarding, step by step, the install by hand, the agent setup, the partner setup, a
-// Checkout's result): Enter runs the page's main action (its button shows ⏎), Esc goes back. One rule set for all of
-// them, so a key never means one thing on one setup page and another on the next.
+// Checkout's result): Enter runs the page's main action (its button shows ⏎). Esc never moves between steps: it only
+// closes what is open (a list, a popover, a dialog), so pressing it to close a list can never throw a step away. One
+// rule set for all of them, so a key never means one thing on one setup page and another on the next.
 import { useEffect, useRef } from 'react'
 
 export type SetupKeys = {
   /** The page's main action; none: Enter does nothing here. */
   onEnter?: (() => void) | null
-  /** Back; none: Esc does nothing here (Shift+Esc stays the top bar's Finish later or Close). */
-  onEscape?: (() => void) | null
 }
 
 export type SetupKeyOptions = {
@@ -23,23 +22,22 @@ const MODAL = '[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[
 const FIELD = 'input, textarea, select, [contenteditable="true"]'
 
 /**
- * Whether Enter or Esc (`key`) on `target` belongs to the page, by the shared rules: never while a modal dialog is open
- * or inside a form (it submits itself); Enter never on a button, link or summary (they take it), in a text area only
- * with ⌘/Ctrl, and not with Shift or Alt; Esc never with a modifier.
+ * Whether Enter on `target` belongs to the page, by the shared rules: never while a modal dialog is open or inside a
+ * form (it submits itself), never on a button, link or summary (they take it), in a text area only with ⌘/Ctrl, and not
+ * with Shift or Alt. Esc is never the page's (Shift+Esc is the top bar's Finish later or Close).
  */
 export function setupKeyFor(
   e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'altKey' | 'isComposing' | 'defaultPrevented'>,
   target: Element | null,
   fields: 'continue' | 'ignore',
   root: Pick<Document, 'querySelector'> = document,
-): 'enter' | 'escape' | null {
+): 'enter' | null {
   if (e.isComposing || e.defaultPrevented) return null
-  if (e.key !== 'Enter' && e.key !== 'Escape') return null
+  if (e.key !== 'Enter') return null
   if (root.querySelector(MODAL)) return null
   if (target?.closest('form')) return null
   const inField = !!target?.matches(FIELD)
   if (fields === 'ignore' && inField) return null
-  if (e.key === 'Escape') return e.shiftKey || e.metaKey || e.ctrlKey || e.altKey ? null : 'escape'
   if (e.shiftKey || e.altKey) return null
   if (target?.matches('button, a, summary')) return null
   const textArea = target?.matches('textarea') ?? false
@@ -54,7 +52,7 @@ export function useSetupKeys(keys: SetupKeys, { fields = 'continue' }: SetupKeyO
     function onKey(e: KeyboardEvent) {
       const { keys, fields } = ref.current
       const key = setupKeyFor(e, e.target instanceof Element ? e.target : null, fields)
-      const run = key === 'enter' ? keys.onEnter : key === 'escape' ? keys.onEscape : null
+      const run = key === 'enter' ? keys.onEnter : null
       if (!run) return
       e.preventDefault()
       run()

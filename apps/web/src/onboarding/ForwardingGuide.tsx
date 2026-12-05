@@ -12,10 +12,12 @@ import {
   forwardingInstructions,
   guideCountry,
   guideInCountry,
+  guideKindForLine,
   guideKindLabels,
   guideModes,
   guidesForCountry,
   hasForwardingCountry,
+  isFallbackGuide,
   OTHER_COUNTRY,
   phoneCountryName,
   preselectForwardingCountry,
@@ -135,7 +137,9 @@ export function useForwardingPick(number: { id: string; e164: string }) {
     if (home) setCountry(home)
     setGuideId(id, by)
   }
-  return { country, setCountry, guide, guideId: guide?.id ?? null, setGuide, pickedByOwner }
+  // The business line's type from the carrier lookup (ForwardingCheck `onLineType`): the list and the steps follow it.
+  const [lineType, setLineType] = useState<string | null>(null)
+  return { country, setCountry, guide, guideId: guide?.id ?? null, setGuide, pickedByOwner, lineType, setLineType }
 }
 
 /** `group`: the heading the item is listed under (Carriers, Phone systems); consecutive items share one. */
@@ -320,17 +324,20 @@ export function CarrierPicker({
   id,
   label,
   country,
+  lineType,
 }: {
   value: string | null
   onChange: (guideId: string) => void
   id: string
   label?: string
   country: string
+  /** The business line's type from the carrier lookup: carriers of its kind are listed first. */
+  lineType?: string | null
 }) {
   const t = useT()
   const items = useCallback(
     (query: string) =>
-      searchForwardingGuides(query, country).map(g => ({
+      searchForwardingGuides(query, country, lineType).map(g => ({
         id: g.id,
         name: g.name,
         description: guideDescription(g, t),
@@ -339,9 +346,13 @@ export function CarrierPicker({
             ? t('onboarding.forwarding.groupSystems')
             : t('onboarding.forwarding.groupCarriers'),
       })),
-    [country, t],
+    [country, t, lineType],
   )
-  const fallback = guidesForCountry(country).find(g => g.kind === 'mobile' && /other-mobile$/.test(g.id))
+  // The catch-all of the line's kind ("Another landline carrier" for a landline), else the cell one.
+  const fallbacks = guidesForCountry(country).filter(isFallbackGuide)
+  const fallback =
+    (guideKindForLine(lineType) === 'landline' ? fallbacks.find(g => g.kind === 'landline') : undefined) ??
+    fallbacks.find(g => g.kind === 'mobile' && /other-mobile$/.test(g.id))
   return (
     <SearchPicker
       id={id}
@@ -384,6 +395,7 @@ export function GuidePickers({
   onCountry,
   guideId,
   onGuide,
+  lineType,
 }: {
   id: string
   label?: string
@@ -391,6 +403,8 @@ export function GuidePickers({
   onCountry: (country: string) => void
   guideId: string | null
   onGuide: (guideId: string) => void
+  /** The business line's type from the carrier lookup (CarrierPicker). */
+  lineType?: string | null
 }) {
   const t = useT()
   const otherDescription = t('onboarding.forwarding.otherCountryDescription')
@@ -411,7 +425,14 @@ export function GuidePickers({
         listLabel={t('common.phone.countries')}
         empty={t('onboarding.forwarding.countryEmpty', { other: t('onboarding.forwarding.otherCountry') })}
       />
-      <CarrierPicker id={id} label={label} value={guideId} onChange={onGuide} country={country} />
+      <CarrierPicker
+        id={id}
+        label={label}
+        value={guideId}
+        onChange={onGuide}
+        country={country}
+        lineType={lineType}
+      />
     </div>
   )
 }
@@ -467,10 +488,16 @@ export function ForwardingSteps({
   country,
   compact,
   testable = true,
+  lineType,
 }: {
   guide: ForwardingGuide
   mode: ForwardingMode
   e164: string
+  /**
+   * The business line's type from the carrier lookup: the heading speaks of the phone the line is (a desk phone for a
+   * landline, a cell phone for a mobile), and a cell carrier's codes picked for a landline (or the other way) say so.
+   */
+  lineType?: string | null
   /** The country picked, which decides how the number is written in the codes. */
   country?: string
   compact?: boolean
@@ -506,6 +533,11 @@ export function ForwardingSteps({
   }
 
   const mobile = guide.kind === 'mobile'
+  const line = guideKindForLine(lineType)
+  // The phone the codes are dialled on: the looked-up line's, else the guide's kind.
+  const onCell = line ? line === 'mobile' : mobile
+  // A carrier of the other kind than the line (Verizon's cell codes for a landline): its codes may be refused.
+  const otherKind = line !== null && guide.kind !== 'phone_system' && guide.kind !== line
   const extras = (guide.pitfalls.length > 0 || guide.sources.length > 0) && (
     // Good to know: closed, with the sources inside (help on demand, rule 16).
     <FoldOut className="fg-more" summary={t('onboarding.forwarding.goodToKnow')}>
@@ -570,11 +602,16 @@ export function ForwardingSteps({
     <Card
       className="fg-guide"
       title={
-        mobile
+        onCell
           ? t('onboarding.forwarding.titleMobile', { count: steps.on.length })
           : t('onboarding.forwarding.titleDesk', { count: steps.on.length })
       }
     >
+      {otherKind && (
+        <p className="help" role="status">
+          {t('onboarding.forwarding.otherKind', { carrier: guide.name, line })}
+        </p>
+      )}
       <SettingRows className="fg-codes">
         {steps.on.map(c => (
           <SettingRow

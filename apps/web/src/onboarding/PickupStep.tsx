@@ -105,7 +105,7 @@ function PickupForm({ saved, onBack, onNext, memory, onMemory }: StepProps & { s
     onMemory({ hoursOnBefore, oldForwarding })
     onNext()
   }
-  useSetupKeys({ onEnter: next, onEscape: onBack })
+  useSetupKeys({ onEnter: next })
 
   return (
     <>

@@ -39,7 +39,7 @@ function Activate({ me, activation: a, onBack, onTermsChanged }: Props & { activ
   const assistant = useAssistantName()
   // Back from Checkout the onboarding goes on to the number, not to the agent setup page: set up by hand here.
   const trial = useStartTrial(me, a, onTermsChanged, { byHand: true })
-  useSetupKeys({ onEnter: () => void trial.start(), onEscape: onBack })
+  useSetupKeys({ onEnter: () => void trial.start() })
 
   return (
     <>
@@ -84,7 +84,7 @@ function PlanOnWeb({ onBack, onReload }: { onBack: () => void; onReload?: () => 
         window.setTimeout(() => setChecking(false), 1500)
       }
     : undefined
-  useSetupKeys({ onEnter: () => check?.(), onEscape: onBack })
+  useSetupKeys({ onEnter: () => check?.() })
   return (
     <>
       <div className="ob-body">
@@ -110,7 +110,7 @@ export type StartTrial = ReturnType<typeof useStartTrial>
  */
 export function ActivatedStep({ trial, onBack, onNext }: { trial: boolean; onBack: () => void; onNext: () => void }) {
   const t = useT()
-  useSetupKeys({ onEnter: onNext, onEscape: onBack })
+  useSetupKeys({ onEnter: onNext })
   return (
     <>
       <div className="ob-body">

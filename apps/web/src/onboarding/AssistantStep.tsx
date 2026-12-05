@@ -123,7 +123,7 @@ function AssistantForm({
       setMessage((e as Error).message)
     }
   }
-  useSetupKeys({ onEnter: next, onEscape: back })
+  useSetupKeys({ onEnter: next })
   // Again from the settings, Continue (Done) is the one primary action here; the test call stands beside it.
 
   return (

@@ -621,6 +621,35 @@ describe('telephony handlers', () => {
         )
       }))
 
+    test('the stock of an area code before buying: one search at the carrier, kept for the next checks; buys nothing', () =>
+      inRollback(async tx => {
+        const account = empty(['503'])
+        const search = vi.spyOn(account, 'searchNumbers')
+        const stock = async (areaCode: string) =>
+          (await run(tx, owner, 'phoneNumber.areaCodeStock', { areaCode }, account)).data
+        expect(await stock('503')).toEqual({ areaCode: '503', inStock: false })
+        expect(await stock('971')).toEqual({ areaCode: '971', inStock: true })
+        // Picked again: from the kept search, not a new one at the carrier.
+        expect(await stock('503')).toEqual({ areaCode: '503', inStock: false })
+        expect(search).toHaveBeenCalledTimes(2)
+        expect(search).toHaveBeenCalledWith({ country: 'US', areaCode: '503', limit: 5 })
+        expect(account.buyNumber).not.toHaveBeenCalled()
+        // A candidate set up here meanwhile is no stock: decided anew on every check.
+        const candidates = await devProvider.searchNumbers({ country: 'US', areaCode: '971', limit: 5 })
+        await tx.insert(phone_numbers).values(
+          candidates.map((c, i) => ({
+            id: `pn_test_${crypto.randomUUID().slice(0, 8)}`,
+            workspace_id: WORKSPACE,
+            e164: c.e164,
+            provider: 'dev' as const,
+            provider_ref: `ref_stock_${i}`,
+          })),
+        )
+        expect(await stock('971')).toEqual({ areaCode: '971', inStock: false })
+        expect(actions.get('phoneNumber.areaCodeStock')!.input.safeParse({ areaCode: '555' }).success).toBe(false)
+        expect(actions.get('phoneNumber.areaCodeStock')!.readOnly).toBe(true)
+      }))
+
     test('only an area code a number can be bought in is taken', () => {
       expect(actions.get('phoneNumber.searchNearby')!.input.safeParse({ areaCode: '555' }).success).toBe(false)
       expect(actions.get('phoneNumber.searchNearby')!.readOnly).toBe(true)

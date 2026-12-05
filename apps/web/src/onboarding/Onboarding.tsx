@@ -516,7 +516,7 @@ function Done({
     window.history.replaceState(null, '', href)
     onDone()
   }
-  useSetupKeys({ onEnter: () => void openApp(), onEscape: onBack })
+  useSetupKeys({ onEnter: () => void openApp() })
   // What is left opens in place (design-principles.md rule 14): the phone step, or Server admin, which comes back here.
   function follow(to: NonNullable<DoneLeft['to']>) {
     if ('step' in to) onOpenStep(to.step)

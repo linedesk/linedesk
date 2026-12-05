@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  formatPhoneIn,
   formatPhoneNumber,
   completePhone,
   countryOfNumber,
@@ -55,6 +56,18 @@ test('a stored value shows in its own country; a number saved as typed is read i
   expect(phoneFromValue('+4930123456', 'US')).toMatchObject({ country: 'DE', display: '030 123456' })
   expect(phoneFromValue('(503) 555-0142', 'US')).toMatchObject({ country: 'US', e164: '+15035550142' })
   expect(phoneFromValue('', 'GB')).toEqual({ country: 'GB', display: '', e164: '' })
+})
+
+describe('formatPhoneIn', () => {
+  test("a number of the business's country in its national format, one from elsewhere with its country code", () => {
+    expect(formatPhoneIn('+15035550177', 'US')).toBe('(503) 555-0177')
+    expect(formatPhoneIn('+14165550177', 'CA')).toBe('(416) 555-0177')
+    expect(formatPhoneIn('+4962214567890', 'DE')).toBe('06221 4567890')
+    expect(formatPhoneIn('+19715550142', 'HN')).toBe('+1 971 555 0142')
+    expect(formatPhoneIn('+50422620349', 'HN')).toBe('2262-0349')
+    expect(formatPhoneIn('+15035550177', null)).toBe('+1 503 555 0177')
+    expect(formatPhoneIn('anonymous', 'US')).toBe('anonymous')
+  })
 })
 
 describe('formatPhoneNumber', () => {

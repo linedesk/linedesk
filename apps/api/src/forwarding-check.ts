@@ -839,8 +839,9 @@ export function forwardingCheckHandlers(queue: Queue, env: Env = process.env): R
         const data: LineLookupData = {
           lineType: found.lineType,
           carrier: found.carrier,
-          // A guide of the business line's own country first (a carrier name can exist in several countries).
-          carrierId: forwardingGuideForCarrier(found.carrier, phoneCountry(input.number))?.id ?? null,
+          // A guide of the business line's own country first (a carrier name can exist in several countries), of the
+          // line's kind first (Verizon's landline codes for a Verizon landline).
+          carrierId: forwardingGuideForCarrier(found.carrier, phoneCountry(input.number), found.lineType)?.id ?? null,
           // `dev` answers the same made-up carrier for every number.
           simulated: provider.name === 'dev',
         }

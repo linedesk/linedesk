@@ -9,7 +9,7 @@ import { useT } from '@linedesk/i18n/react'
 import { useEffect, useRef, useState } from 'react'
 import { refreshGoLiveChecklist } from '../inbox/GoLiveChecklist.tsx'
 import { checkResultText, noCheckText, simulatedNothingDialed } from '../onboarding/forwarding-check.ts'
-import { formatNumber, outboundE164 } from '../onboarding/flow.ts'
+import { outboundE164 } from '../onboarding/flow.ts'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { codeOf, rejectionText } from '../shell/rejections.ts'
 import { useRun } from '../store.tsx'
@@ -25,6 +25,7 @@ import { StatusMark } from '../ui/StatusMark.tsx'
 import { NumberModeField } from './NumberMode.tsx'
 import { forwardingState, forwards, numberSentence, numberWay, wayValue, worksText } from './phoneNumberModel.ts'
 import { readAction, useWriteAction } from './settings-api.ts'
+import { usePhoneFormat } from '../workspaceLocale.ts'
 
 const POLL_MS = 2000
 
@@ -100,6 +101,7 @@ type Props = {
 
 export function NumberCard({ number, assistant, assistants, canEdit, answeredBy = true, menu, onManage }: Props) {
   const t = useT()
+  const phone = usePhoneFormat()
   const run = useRun()
   const name = assistant?.name ?? t('settings.phone.row.theAssistant')
   const sentence = numberSentence(number, name)
@@ -112,7 +114,7 @@ export function NumberCard({ number, assistant, assistants, canEdit, answeredBy 
       title={sentence.title}
       description={sentence.how}
       actions={
-        <MenuButton title={t('settings.phone.card.actions', { number: formatNumber(number.e164) })} items={menu} />
+        <MenuButton title={t('settings.phone.card.actions', { number: phone(number.e164) })} items={menu} />
       }
     >
       <SettingRows>
@@ -149,7 +151,7 @@ export function NumberCard({ number, assistant, assistants, canEdit, answeredBy 
       </SettingRows>
       {editing === 'way' && (
         <Dialog
-          title={formatNumber(number.e164)}
+          title={phone(number.e164)}
           size="sm"
           onClose={() => setEditing(null)}
           footer={
@@ -169,7 +171,7 @@ export function NumberCard({ number, assistant, assistants, canEdit, answeredBy 
       )}
       {editing === 'assistant' && (
         <Dialog
-          title={t('settings.phone.card.answeredBy.dialog', { number: formatNumber(number.e164) })}
+          title={t('settings.phone.card.answeredBy.dialog', { number: phone(number.e164) })}
           size="sm"
           onClose={() => setEditing(null)}
           footer={

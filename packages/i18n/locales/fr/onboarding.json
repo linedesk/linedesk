@@ -1,6 +1,5 @@
 {
   "action.back": "Retour",
-  "action.backTip": "Retour (Esc)",
   "action.continue": "Continuer",
   "action.later": "Plus tard",
   "activate.app.check": "Vérifier à nouveau",
@@ -471,7 +470,6 @@
   "frame.agent": "Configurer avec l'IA",
   "frame.agentBack": "Revenir à la configuration avec l'IA",
   "frame.agentTitle": "Revenir à la configuration avec l'agent IA : ce que vous avez enregistré ici est conservé",
-  "frame.backTitle": "Retour (Esc)",
   "frame.close": "Fermer",
   "frame.closeTitle": "Retour aux réglages : ce que vous avez enregistré aux étapes précédentes reste enregistré (Shift+Esc)",
   "frame.copyLabel": "{label} {text}",
@@ -573,7 +571,6 @@
   "phone.choose.areaCode": "Indicatif régional",
   "phone.choose.areaCodeFor": "Indicatif régional du numéro de {name}",
   "phone.choose.backToChoices": "Retour aux choix",
-  "phone.choose.backToChoicesTip": "Retour aux choix ({key})",
   "phone.choose.connectNumber": "Connecter le numéro",
   "phone.choose.dev": "Mode développement : tout numéro fonctionne, personne n'est appelé.",
   "phone.choose.label": "Numéro de téléphone",

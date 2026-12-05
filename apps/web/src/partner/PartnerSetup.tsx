@@ -379,7 +379,7 @@ export function ClientsStep({
     }
   }
   const empty = clients.length === 0
-  useSetupKeys(adding || inviting ? {} : { onEnter: empty ? () => setAdding(true) : onNext, onEscape: onBack })
+  useSetupKeys(adding || inviting ? {} : { onEnter: empty ? () => setAdding(true) : onNext })
 
   const actionsFor = (c: PartnerClient) => {
     // A draft: the partner area's one "Set up ▾" menu (ClientTable), the agent first.
@@ -505,7 +505,7 @@ export function ActivateStep({ data, onBack }: { data: PartnerData; onBack: () =
       setBusy(false)
     }
   }
-  useSetupKeys({ onEnter: () => void activate(), onEscape: onBack })
+  useSetupKeys({ onEnter: () => void activate() })
 
   return (
     <>

@@ -7,6 +7,7 @@ import {
   missingRequirements,
   numberInCountry,
   type RequirementField,
+  requirementLabel,
   requirementSource,
 } from './number-requests.ts'
 
@@ -113,5 +114,22 @@ describe('addressFromLine', () => {
     expect(addressFromLine('Colonia Palmira')).toEqual({ street: 'Colonia Palmira' })
     expect(addressFromLine('  ')).toEqual({})
     expect(addressFromLine(undefined)).toEqual({})
+  })
+})
+
+describe('requirementLabel', () => {
+  test("the carrier's name as a short label in sentence case, the rest as a hint", () => {
+    expect(requirementLabel('Proof of Address (National), Recent Utility Bill or Invoice')).toEqual({
+      label: 'Proof of address',
+      hint: 'Recent utility bill or invoice',
+    })
+    expect(requirementLabel('Company Website URL')).toEqual({ label: 'Company website URL', hint: null })
+    expect(requirementLabel('ID Verification')).toEqual({ label: 'ID verification', hint: null })
+    expect(requirementLabel('LOA')).toEqual({ label: 'LOA', hint: null })
+  })
+
+  test('names and unknown words keep their case', () => {
+    expect(requirementLabel('Proof of Address in Honduras')).toEqual({ label: 'Proof of address in Honduras', hint: null })
+    expect(requirementLabel('Spanish NIF or CIF')).toEqual({ label: 'Spanish NIF or CIF', hint: null })
   })
 })

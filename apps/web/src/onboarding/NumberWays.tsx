@@ -2,7 +2,7 @@
 // number they know (most businesses; the next question is how the calls reach the assistant: forwarded to a number of
 // its own, or over SIP), or give them a new number. Two cards with a picture each, so the difference shows at a glance.
 
-import { countryOfNumber, phoneGroups } from '@linedesk/actions'
+import { countryOfNumber, formatPhoneIn } from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { useId } from 'react'
 import type { IconName } from '../ui/icons.ts'
@@ -20,7 +20,7 @@ export const e164Of = (phone: string | null | undefined): string | null => {
 /** The business phone as people write it at home ("020 7946 0142"), or null when it is no full number. */
 export function localPhone(phone: string | null | undefined): string | null {
   const e164 = e164Of(phone)
-  return e164 ? phoneGroups(e164, countryOfNumber(e164) ?? '').join(' ') : null
+  return e164 ? formatPhoneIn(e164, countryOfNumber(e164)) : null
 }
 
 const HANDSET =

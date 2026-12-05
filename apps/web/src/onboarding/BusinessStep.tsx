@@ -579,8 +579,6 @@ function FindForm({
   )
 }
 
-const FIELD_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
-
 /** Continue with a problem: the first field that has one gets the focus, so its line is read out and seen. */
 function focusFirstProblem(problems: Partial<Record<ProblemField, string>>) {
   const first = (['name', 'kind', 'phone', 'website'] as const).find(f => problems[f])
@@ -642,7 +640,6 @@ function ReviewProfile({
   const [changingWebsite, setChangingWebsite] = useState(false)
   const zone = shownTimeZone(pickedZone, draft, savedZone)
   function pickCountry(next: string) {
-    setEdited(true)
     setPickedCountry(next)
     const followed = zoneForCountry(next, zone)
     if (followed && followed !== zone) setPickedZone(followed)
@@ -653,10 +650,7 @@ function ReviewProfile({
   const [tried, setTried] = useState(false)
   const [touched, setTouched] = useState<ReadonlySet<ProblemField>>(() => new Set())
   const problems = shownProblems(draftProblems(draft), touched, tried)
-  // Anything changed here: Esc no longer throws the form away (it may only close a list or a suggestion).
-  const [edited, setEdited] = useState(false)
   const touch = (field?: ProblemField) => {
-    setEdited(true)
     if (field && !touched.has(field)) setTouched(new Set([...touched, field]))
   }
   const set = (change: Partial<ProfileDraft>, field?: ProblemField) => {
@@ -707,14 +701,7 @@ function ReviewProfile({
     }
     onNext()
   }
-  // Esc goes back only while nothing was changed and no field has the focus: in a field it closes the browser's
-  // suggestions, and it never throws away what the owner typed (Back does that, on purpose).
-  useSetupKeys({
-    onEnter: save,
-    onEscape: () => {
-      if (!edited && !document.activeElement?.matches(FIELD_SELECTOR)) onBack()
-    },
-  })
+  useSetupKeys({ onEnter: save })
 
   const heading = fromGoogle
     ? draft.name.trim()
@@ -883,14 +870,7 @@ function ReviewProfile({
               help={t('settings.general.timeZone.tip')}
             >
               {/* Not asked before, so a plain field: the owner checks it here (the country above was given already). */}
-              <TimeZoneSelect
-                id="ob-biz-zone"
-                value={zone}
-                onChange={z => {
-                  setEdited(true)
-                  setPickedZone(z)
-                }}
-              />
+              <TimeZoneSelect id="ob-biz-zone" value={zone} onChange={setPickedZone} />
             </FormField>
           )}
         </div>

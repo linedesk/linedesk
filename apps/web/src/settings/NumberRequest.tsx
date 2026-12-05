@@ -5,6 +5,7 @@
 // requests and their state is NumberRequests (Settings › Phone numbers).
 import {
   type CoverageNumberType,
+  formatPhoneIn,
   type LetterOfIntentData,
   missingRequirements,
   type NumberAreasData,
@@ -17,10 +18,11 @@ import {
   type RegulatoryProfileData,
   type RequirementField,
   regulatoryDocumentTypes,
+  requirementLabel,
 } from '@linedesk/actions'
 import { dollars } from '../onboarding/numberChoiceText.ts'
 import { useT } from '@linedesk/i18n/react'
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { refreshQuery, useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
 import { Checkbox } from '../ui/controls.tsx'
@@ -69,6 +71,8 @@ export function NumberRequestForm({
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [tried, setTried] = useState(false)
+  // Show the letter or Send was pressed without an area picked: the Area field says so.
+  const [areaMissing, setAreaMissing] = useState(false)
   const [sent, setSent] = useState<'review' | 'ordered' | null>(null)
 
   const load = useCallback(async () => {
@@ -180,6 +184,8 @@ export function NumberRequestForm({
 
   async function showLetter() {
     setProblem(null)
+    // The letter names a number of the area: without one, the field says so (as Send does).
+    if (form?.byArea && !locality) return setAreaMissing(true)
     try {
       setLetter(
         await readAction<LetterOfIntentData>('numberRequest.letterOfIntent', {
@@ -196,7 +202,10 @@ export function NumberRequestForm({
   async function send() {
     setTried(true)
     if (!approved && missing.length) return setProblem(t('settings.phone.request.missing'))
-    if (form?.byArea && !locality) return setProblem(t('settings.phone.request.pickArea'))
+    if (form?.byArea && !locality) {
+      setAreaMissing(true)
+      return setProblem(t('settings.phone.request.pickArea'))
+    }
     if (loi && (!letter || !signer.name.trim() || !signer.confirmed))
       return setProblem(t('settings.phone.request.signLetter'))
     setProblem(null)
@@ -255,7 +264,17 @@ export function NumberRequestForm({
       {!form.inStock && <Note tone="info">{t('settings.phone.request.noStock', { country: countryName })}</Note>}
 
       {form.byArea && (
-        <AreaPicker country={country} numberType={form.numberType} value={locality} onPick={setLocality} />
+        <AreaPicker
+          country={country}
+          numberType={form.numberType}
+          value={locality}
+          city={draft.address?.city ?? ''}
+          missing={areaMissing && !locality}
+          onPick={area => {
+            setLocality(area)
+            if (area) setAreaMissing(false)
+          }}
+        />
       )}
 
       {!approved && (
@@ -394,8 +413,11 @@ export function NumberRequestForm({
                   <TextField
                     key={field.id}
                     id={`nr-v-${field.id}`}
-                    label={field.name}
-                    description={field.description && field.description.length <= 140 ? field.description : undefined}
+                    label={requirementLabel(field.name).label}
+                    description={
+                      requirementLabel(field.name).hint ??
+                      (field.description && field.description.length <= 140 ? field.description : undefined)
+                    }
                     placeholder={field.example}
                     value={draft.values?.[field.id]}
                     onChange={v => setValue(field.id, v)}
@@ -413,7 +435,7 @@ export function NumberRequestForm({
           {letter ? (
             <>
               <p className="help">
-                {t('settings.phone.request.letterFor', { number: letter.e164 })}{' '}
+                {t('settings.phone.request.letterFor', { number: formatPhoneIn(letter.e164, country) })}{' '}
                 <a href={`data:application/pdf;base64,${letter.pdf}`} download="letter-of-intent.pdf">
                   {t('settings.phone.request.letterOpen')}
                 </a>
@@ -432,15 +454,13 @@ export function NumberRequestForm({
                   onChange={v => setSigner(s => ({ ...s, title: v }))}
                 />
               </div>
-              <Checkbox
-                checked={signer.confirmed}
-                onChange={on => setSigner(s => ({ ...s, confirmed: on }))}
-                label={t('settings.phone.request.signConfirm', { name: draft.legal_name || '' })}
-              />
+              <Checkbox checked={signer.confirmed} onChange={on => setSigner(s => ({ ...s, confirmed: on }))}>
+                {t('settings.phone.request.signConfirm', { name: draft.legal_name || '' })}
+              </Checkbox>
             </>
           ) : (
             <div>
-              <Button size="sm" onClick={() => void showLetter()} disabled={form.byArea && !locality}>
+              <Button size="sm" onClick={() => void showLetter()}>
                 {t('settings.phone.request.letterShow')}
               </Button>
             </div>
@@ -546,8 +566,9 @@ function DocumentField({
 }) {
   const t = useT()
   const id = `nr-doc-${field.id}`
+  const { label, hint } = requirementLabel(field.name)
   return (
-    <FormField id={id} label={field.name} className="nr-field">
+    <FormField id={id} label={label} description={hint ?? undefined} className="nr-field">
       {field.description && <CarrierNote text={field.description} />}
       <div className={invalid ? 'nr-doc is-invalid' : 'nr-doc'}>
         <span className={file ? 'nr-doc-name' : 'nr-doc-name help'}>{file ?? t('settings.phone.request.noFile')}</span>
@@ -574,41 +595,93 @@ function DocumentField({
 const areaName = (area: string) =>
   area === area.toUpperCase() ? area.toLowerCase().replace(/(^|[\s-])\p{L}/gu, m => m.toUpperCase()) : area
 
+/** Accents and case aside: "Tegucigalpa" is "TEGUCIGALPA", "San Pedro Sula" is "san pedro sula". */
+const samePlace = (a: string, b: string) => {
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  return !!plain(a) && plain(a) === plain(b)
+}
+
+/**
+ * The area of the number (a carrier that orders by area): typed, then picked from the carrier's places below. The
+ * business's own city is picked at once when the carrier has it; else the line under the field says to pick one.
+ */
 function AreaPicker({
   country,
   numberType,
   value,
+  city,
+  missing,
   onPick,
 }: {
   country: string
   numberType: string
   value: string
+  /** The business's city (its address): picked when it is one of the carrier's areas. */
+  city: string
+  /** Show the letter or Send was pressed without an area. */
+  missing: boolean
   onPick: (area: string) => void
 }) {
   const t = useT()
-  const [query, setQuery] = useState(value)
+  const [query, setQuery] = useState(value ? areaName(value) : city)
   const [areas, setAreas] = useState<string[]>([])
+  // The query the areas shown are for.
+  const [searched, setSearched] = useState<string | null>(null)
+  // Only the first list (the business's city) picks by itself; after that, what the owner types decides.
+  const [prefilled, setPrefilled] = useState(!!value || !city.trim())
+  // The latest pick handler and city, without a new search each render.
+  const latest = useRef({ onPick, city })
+  latest.current = { onPick, city }
   useEffect(() => {
     const timer = setTimeout(() => {
       readAction<NumberAreasData>('numberRequest.areas', { country, numberType, query, limit: 12 })
-        .then(data => setAreas(data.areas))
+        .then(data => {
+          setAreas(data.areas)
+          setSearched(query)
+          if (prefilled) return
+          setPrefilled(true)
+          const own = data.areas.find(area => samePlace(area, latest.current.city))
+          if (own) {
+            latest.current.onPick(own)
+            setQuery(areaName(own))
+          }
+        })
         .catch(() => setAreas([]))
     }, 200)
     return () => clearTimeout(timer)
-  }, [country, numberType, query])
+  }, [country, numberType, query, prefilled])
+  const choices = !value && areas.length > 0
+  // Typed, and the carrier has no area of that name: say so rather than show nothing.
+  const none = !value && !choices && !!query.trim() && searched === query
   return (
-    <FormField id="nr-area" label={t('settings.phone.request.area')} className="nr-field">
+    <FormField
+      id="nr-area"
+      label={t('settings.phone.request.area')}
+      description={
+        missing
+          ? undefined
+          : choices
+            ? t('settings.phone.request.areaPick')
+            : none
+              ? t('settings.phone.request.areaNone')
+              : undefined
+      }
+      error={missing ? t('settings.phone.request.pickArea') : undefined}
+      className="nr-field"
+    >
       <Input
         id="nr-area"
         value={query}
         placeholder={t('settings.phone.request.areaPlaceholder')}
+        invalid={missing}
         onChange={e => {
           setQuery(e.target.value)
+          setPrefilled(true)
           onPick('')
         }}
       />
-      {!value && areas.length > 0 && (
-        <div className="nr-areas" role="listbox">
+      {choices && (
+        <div className="nr-areas" role="listbox" aria-label={t('settings.phone.request.area')}>
           {areas.map(area => (
             <button
               key={area}

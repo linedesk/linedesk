@@ -1,6 +1,5 @@
 {
   "action.back": "Voltar",
-  "action.backTip": "Voltar (Esc)",
   "action.continue": "Continuar",
   "action.later": "Depois",
   "activate.app.check": "Verificar novamente",
@@ -471,7 +470,6 @@
   "frame.agent": "Configurar com IA",
   "frame.agentBack": "Voltar à configuração com IA",
   "frame.agentTitle": "Voltar à configuração com o agente de IA: o que você salvou aqui continua salvo",
-  "frame.backTitle": "Voltar (Esc)",
   "frame.close": "Fechar",
   "frame.closeTitle": "Voltar às configurações: o que você salvou nas etapas anteriores continua salvo (Shift+Esc)",
   "frame.copyLabel": "{label} {text}",
@@ -573,7 +571,6 @@
   "phone.choose.areaCode": "Código de área",
   "phone.choose.areaCodeFor": "Código de área do número de {name}",
   "phone.choose.backToChoices": "Voltar às opções",
-  "phone.choose.backToChoicesTip": "Voltar às opções ({key})",
   "phone.choose.connectNumber": "Conectar número",
   "phone.choose.dev": "Modo de desenvolvimento: qualquer número funciona, ninguém recebe ligação.",
   "phone.choose.label": "Número de telefone",

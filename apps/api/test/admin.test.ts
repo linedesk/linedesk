@@ -2871,6 +2871,8 @@ describe('impersonation', () => {
       'partnerSender.get',
       // Read-only and account:own, which an impersonation never has; the handler refuses an impersonation as well.
       'personalKey.list',
+      // A free search at the carrier for a free number in an area code; buys nothing.
+      'phoneNumber.areaCodeStock',
       'phoneNumber.forwardingCheck',
       // One free read of the carrier account, to pick a number; buys nothing.
       'phoneNumber.listCarrierNumbers',

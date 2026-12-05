@@ -34,6 +34,8 @@ import { formatNumber, outboundE164 } from './flow.ts'
 import { useClientWord } from './clientWords.tsx'
 import { useOutboundCountries } from './outbound-number.ts'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
+import { usePhoneFormat } from '../workspaceLocale.ts'
+import { CopyButton } from './Frame.tsx'
 import { Card, FormField } from '../ui/form.tsx'
 
 const POLL_MS = 2000
@@ -57,6 +59,8 @@ type Props = {
   onCarrier?: (guideId: string, by: GuidePickedBy) => void
   /** The guide the owner picked by hand for this number, or null. A lookup never replaces it. */
   pickedByOwner?: string | null
+  /** The lookup told the line's type (landline, mobile …): the carrier list and the codes follow it. */
+  onLineType?: (lineType: LineLookupData['lineType'] | null) => void
   /** Look up the saved business number on opening too (the phone step), not only a number the owner types. */
   lookupOnOpen?: boolean
   /** Owners and admins only (settings:write); others see the last result. */
@@ -78,6 +82,7 @@ export function ForwardingCheck({
   children,
   onCarrier,
   pickedByOwner = null,
+  onLineType,
   lookupOnOpen = false,
   canCheck = true,
   rows = false,
@@ -87,6 +92,7 @@ export function ForwardingCheck({
   const t = useT()
   const word = useClientWord()
   const name = useAssistantName()
+  const phone = usePhoneFormat()
   const write = useWriteAction()
   const run = useRun()
   const [typed, setTyped] = useState(() => {
@@ -202,6 +208,7 @@ export function ForwardingCheck({
         // Nothing from a failed lookup: no line, no carrier picked. The owner picks it from the list.
         setLine(null)
         setFound(null)
+        onLineType?.(null)
         setLookupNote(rejectionText('phoneNumber.lookupLine', e instanceof Error ? e.message : String(e), codeOf(e)))
         return
       }
@@ -212,6 +219,7 @@ export function ForwardingCheck({
     const text = lineText(found)
     setLine(text ? { text, simulated: found.simulated } : null)
     setFound(found.carrierId)
+    onLineType?.(found.lineType)
     const guide = lookupGuide(found.carrierId, pickedByOwner)
     if (guide && 'preselect' in guide) onCarrier?.(guide.preselect, 'lookup')
   }
@@ -296,7 +304,7 @@ export function ForwardingCheck({
   const detail = line?.text ?? carrierName
   const numberLine = (
     <>
-      {businessNumber ? formatNumber(businessNumber) : typed}
+      {businessNumber ? phone(businessNumber) : typed}
       {detail && ` · ${detail}`}
       {line?.simulated && <span className="k-value"> · {simulatedMark()}</span>}
     </>
@@ -330,7 +338,9 @@ export function ForwardingCheck({
               </ListLine>
               <SettingRow
                 title={t('onboarding.forwardingCheck.assistantNumber', { name })}
-                description={formatNumber(number.e164)}
+                description={phone(number.e164)}
+                // The number the business's phone forwards to: copied into a carrier's app or portal.
+                control={<CopyButton text={phone(number.e164)} />}
               />
             </SettingRows>
           </Card>

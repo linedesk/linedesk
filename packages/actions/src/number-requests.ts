@@ -296,6 +296,39 @@ export type RequirementField = {
   source: RequirementSource
 }
 
+/** Words of the carriers' requirement names written in lower case inside a label (they write Title Case). */
+const LABEL_WORDS = new Set(
+  'a an and or of in for the to by with on from proof address addresses physical worldwide recent utility bill bills invoice invoices statement bank lease rental agreement contract document documents copy identity identification verification company business corporate registration register extract certificate license licence number tax website url end user type local national regional permanent residence resident letter authorization authorisation signed owner representative legal entity name phone service services provider'.split(
+    ' ',
+  ),
+)
+
+/**
+ * A carrier requirement's name as a short label and the rest of it as a hint: "Proof of Address (National), Recent
+ * Utility Bill or Invoice" → { label: "Proof of address", hint: "Recent utility bill or invoice" }. The carrier writes
+ * Title Case with qualifiers in brackets; the label drops the brackets and keeps only what comes before the first comma,
+ * in sentence case (acronyms and words like names keep their case). The carrier's full explanation stays in "What counts".
+ */
+export function requirementLabel(name: string): { label: string; hint: string | null } {
+  const sentence = (text: string) =>
+    text
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+      .map((word, i) => {
+        const lower = word.toLowerCase()
+        if (i === 0) return word === word.toUpperCase() && word.length > 1 ? word : word[0]!.toUpperCase() + word.slice(1)
+        return /^[A-Z][a-z]+$/.test(word) && LABEL_WORDS.has(lower) ? lower : word
+      })
+      .join(' ')
+  const [head = '', ...rest] = name.split(',')
+  const label = sentence(head) || name.trim()
+  const hint = sentence(rest.join(','))
+  return { label, hint: hint || null }
+}
+
 /** A requirement group of the workspace, as the app shows it. */
 export type NumberGroupSummary = {
   id: string

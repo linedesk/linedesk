@@ -304,7 +304,7 @@ function Welcome({
   onAgent: () => void
 }) {
   const t = useT()
-  useSetupKeys({ onEnter: onStart, onEscape: null }, { fields: 'ignore' })
+  useSetupKeys({ onEnter: onStart }, { fields: 'ignore' })
   return (
     <>
       <div className="ob-body">
@@ -397,7 +397,7 @@ function PartStep({ step, data, status, setup, reloadAll, onBack, onNext, onSkip
   // An optional group not set up yet: going on skips it (it stays off), so the primary says Skip.
   const skipping = optional && group.state !== 'works'
   const next = skipping ? onSkip : onNext
-  useSetupKeys({ onEnter: ready ? next : null, onEscape: onBack }, { fields: 'ignore' })
+  useSetupKeys({ onEnter: ready ? next : null }, { fields: 'ignore' })
   const skipTitle = t('onboarding.install.skipTip', {
     part: group.label,
     effect: skipEffectKeys[step] ? t(skipEffectKeys[step]) : '',
@@ -445,7 +445,6 @@ function PartStep({ step, data, status, setup, reloadAll, onBack, onNext, onSkip
       {optional ? (
         <SetupFoot
           onBack={onBack}
-          backTitle={t('onboarding.action.backTip')}
           onSkipStep={onSkipRest}
           laterLabel={t('onboarding.install.skipRest')}
           laterTitle={t('onboarding.install.skipRestTip')}
@@ -456,7 +455,6 @@ function PartStep({ step, data, status, setup, reloadAll, onBack, onNext, onSkip
       ) : (
         <SetupFoot
           onBack={onBack}
-          backTitle={t('onboarding.action.backTip')}
           onSkipStep={group.state !== 'works' ? onSkip : undefined}
           laterTitle={skipTitle}
           onContinue={onNext}
@@ -491,7 +489,7 @@ function OptionalIntro({
   onSkipAll: () => void
 }) {
   const t = useT()
-  useSetupKeys({ onEnter: onStart, onEscape: onBack }, { fields: 'ignore' })
+  useSetupKeys({ onEnter: onStart }, { fields: 'ignore' })
   return (
     <>
       <div className="ob-body">
@@ -503,7 +501,6 @@ function OptionalIntro({
       </section>
       <SetupFoot
         onBack={onBack}
-        backTitle={t('onboarding.action.backTip')}
         onSkipStep={onSkipAll}
         laterLabel={t('onboarding.install.optional.skipAll')}
         laterTitle={t('onboarding.install.optional.skipAllTip')}
@@ -529,7 +526,7 @@ function Done({
   onFinish: () => void
 }) {
   const t = useT()
-  useSetupKeys({ onEnter: onFinish, onEscape: onBack }, { fields: 'ignore' })
+  useSetupKeys({ onEnter: onFinish }, { fields: 'ignore' })
   const open = partSteps.filter(s => groupOfStep(status, s).state !== 'works')
   return (
     <>
@@ -557,7 +554,6 @@ function Done({
       {!open.length && <Note tone="info">{t('onboarding.install.done.later')}</Note>}
       <SetupFoot
         onBack={onBack}
-        backTitle={t('onboarding.action.backTip')}
         onContinue={onFinish}
         label={fromAdmin ? t('onboarding.install.done.finish') : t('onboarding.install.done.next')}
       />

@@ -1,6 +1,5 @@
 {
   "action.back": "戻る",
-  "action.backTip": "戻る（Esc）",
   "action.continue": "続ける",
   "action.later": "後で",
   "activate.app.check": "もう一度確認",
@@ -471,7 +470,6 @@
   "frame.agent": "AIでセットアップ",
   "frame.agentBack": "AIでのセットアップに戻る",
   "frame.agentTitle": "AIエージェントでのセットアップに戻ります。ここで保存した内容はそのまま残ります",
-  "frame.backTitle": "戻る（Esc）",
   "frame.close": "閉じる",
   "frame.closeTitle": "設定に戻る：前の手順で保存した内容は保存されたままです（Shift+Esc）",
   "frame.copyLabel": "{label} {text}",
@@ -573,7 +571,6 @@
   "phone.choose.areaCode": "市外局番",
   "phone.choose.areaCodeFor": "{name}の番号の市外局番",
   "phone.choose.backToChoices": "選択肢に戻る",
-  "phone.choose.backToChoicesTip": "選択肢に戻る（{key}）",
   "phone.choose.connectNumber": "番号を接続",
   "phone.choose.dev": "開発モード：どの番号でも動作し、実際の発信は行われません。",
   "phone.choose.label": "電話番号",

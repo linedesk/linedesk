@@ -1052,6 +1052,26 @@ export const phoneNumberSearchNearby = defineAction({
   readOnly: true,
 })
 
+/** `data` of `phoneNumber.areaCodeStock`. */
+export type AreaCodeStockData = {
+  areaCode: string
+  /** Whether the carrier has a number in the area code that is not set up here yet (a purchase there finds one). */
+  inStock: boolean
+}
+
+export const phoneNumberAreaCodeStock = defineAction({
+  name: 'phoneNumber.areaCodeStock',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    "Whether the workspace's carrier (its own account, else the install's) has a free number in an area code right now, before `phoneNumber.setup` buys one there. One search at the carrier (kept for a few minutes), free; buys nothing.",
+  input: z.object({
+    /** An area code a number can be bought in (AREA_CODES). */
+    areaCode: buyableAreaCodeInput,
+  }),
+  permission: 'settings:write',
+  readOnly: true,
+})
+
 export const phoneNumberUpdate = defineAction({
   name: 'phoneNumber.update',
   description:

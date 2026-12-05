@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
 
 vi.mock('../phoneCountry.ts', () => ({ useDefaultPhoneCountry: () => 'US' }))
+vi.mock('../workspaceLocale.ts', () => ({ usePhoneFormat: () => (e164: string) => e164 }))
 vi.mock('./settings-api.ts', () => ({ readAction: vi.fn(() => new Promise(() => {})), useWriteAction: () => vi.fn() }))
 vi.mock('../store.tsx', () => ({ useRun: () => vi.fn() }))
 vi.mock('../inbox/GoLiveChecklist.tsx', () => ({ refreshGoLiveChecklist: vi.fn() }))

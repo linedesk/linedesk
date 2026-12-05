@@ -1,5 +1,5 @@
 // The onboarding page around each step: the shared setup top bar (SetupTopBar.tsx) with its progress line, the shared
-// footer (SetupFoot.tsx, as `Foot`), and the keys (Enter continues, Esc goes back, Shift+Esc leaves). The same frame
+// footer (SetupFoot.tsx, as `Foot`), and the keys (Enter continues, Shift+Esc leaves; Esc only closes what is open). The same frame
 // holds the steps when they are gone through again from the settings ("Step by step", StepByStep.tsx).
 import { useT } from '@linedesk/i18n/react'
 import { type ReactNode, useEffect, useState } from 'react'

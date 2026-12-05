@@ -1,6 +1,5 @@
 {
   "action.back": "Zurück",
-  "action.backTip": "Zurück (Esc)",
   "action.continue": "Weiter",
   "action.later": "Später",
   "activate.app.check": "Erneut prüfen",
@@ -471,7 +470,6 @@
   "frame.agent": "Mit KI einrichten",
   "frame.agentBack": "Zurück zur KI-Einrichtung",
   "frame.agentTitle": "Zurück zur Einrichtung mit dem KI-Agenten: Was du hier gespeichert hast, bleibt erhalten",
-  "frame.backTitle": "Zurück (Esc)",
   "frame.close": "Schließen",
   "frame.closeTitle": "Zurück zu den Einstellungen: Was du in den Schritten davor gespeichert hast, bleibt gespeichert (Shift+Esc)",
   "frame.copyLabel": "{label} {text}",
@@ -573,7 +571,6 @@
   "phone.choose.areaCode": "Vorwahl",
   "phone.choose.areaCodeFor": "Vorwahl für die Nummer von {name}",
   "phone.choose.backToChoices": "Zurück zur Auswahl",
-  "phone.choose.backToChoicesTip": "Zurück zur Auswahl ({key})",
   "phone.choose.connectNumber": "Nummer verbinden",
   "phone.choose.dev": "Entwicklungsmodus: Jede Nummer funktioniert, es wird niemand angerufen.",
   "phone.choose.label": "Telefonnummer",

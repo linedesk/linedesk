@@ -33,7 +33,6 @@ import {
   carrierName,
   existingLinkText,
   firstPickup,
-  formatNumber,
   offersBuying,
   type PhoneOption,
   otherTypeOfRow,
@@ -85,15 +84,15 @@ import { NumberCard } from './NumberCard.tsx'
 import { sectionHash, sectionParts } from '../ui/SettingsLayout.tsx'
 import { CarrierLine, useCarrierStatus } from './Carrier.tsx'
 import { OwnPhoneSystemLine } from './OwnPhoneSystem.tsx'
-import { AreaCodeInput } from './AreaCodeInput.tsx'
-import { NearbyAreaCodes } from './NearbyAreaCodes.tsx'
+import { AreaCodeInput, areaCodeText } from './AreaCodeInput.tsx'
+import { NearbyAreaCodes, useAreaCodeStock } from './NearbyAreaCodes.tsx'
 import { CarrierNumberInput } from './CarrierNumberInput.tsx'
 import { NumberModeField } from './NumberMode.tsx'
 import { choiceNote } from '../onboarding/numberChoiceText.ts'
 import { NumberChoiceTable } from './NumberChoiceTable.tsx'
 import { NumberRequestForm, NumberRequests } from './NumberRequest.tsx'
 import { useWorkspaceSettings } from './settings-api.ts'
-import { useWorkspaceCountry } from '../workspaceLocale.ts'
+import { usePhoneFormat, useWorkspaceCountry } from '../workspaceLocale.ts'
 import { brandName } from '../brand.ts'
 import { i18n } from '../i18n/index.tsx'
 
@@ -439,10 +438,11 @@ export function ManageNumber({
   const ownSystem = number.carrier_account === 'sip'
   const who = answeredBy(number, assistants)
   const pick = useForwardingPick(number)
+  const phone = usePhoneFormat()
   return (
     <SubPage
       back={back}
-      title={formatNumber(number.e164)}
+      title={phone(number.e164)}
       description={
         ownSystem
           ? t('settings.sip.manageDescription')
@@ -521,6 +521,7 @@ export function ManageNumber({
               number={number}
               canEdit={canEdit}
               onCarrier={pick.setGuide}
+              onLineType={pick.setLineType}
               pickedByOwner={pick.pickedByOwner}
             >
               <FormField
@@ -555,18 +556,20 @@ function CheckWhenEditing({
   number,
   canEdit,
   onCarrier,
+  onLineType,
   pickedByOwner,
   children,
 }: {
   number: PhoneNumber
   canEdit: boolean
   onCarrier: (guideId: string, by?: GuidePickedBy) => void
+  onLineType?: (lineType: string | null) => void
   pickedByOwner: string | null
   children: ReactNode
 }) {
   if (!canEdit) return children
   return (
-    <ForwardingCheck number={number} onCarrier={onCarrier} pickedByOwner={pickedByOwner}>
+    <ForwardingCheck number={number} onCarrier={onCarrier} onLineType={onLineType} pickedByOwner={pickedByOwner}>
       {children}
     </ForwardingCheck>
   )
@@ -588,7 +591,8 @@ function ReleaseNumber({ number, onCancel }: { number: PhoneNumber; onCancel: ()
   const [sent, setSent] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const carrier = carrierName(number.provider)
-  const formatted = formatNumber(number.e164)
+  const phone = usePhoneFormat()
+  const formatted = phone(number.e164)
   // Shown here, not also as a toast.
   const { rejection, clearRejection } = useClaimedRejection('phoneNumber.release', sent)
   useEffect(() => {
@@ -723,10 +727,19 @@ function Forwarding({
         onCountry={pick.setCountry}
         guideId={pick.guideId}
         onGuide={pick.setGuide}
+        lineType={pick.lineType}
       />
       <AbroadWarning e164={e164} country={country} guide={guide} />
       {guide ? (
-        <ForwardingSteps guide={guide} mode={mode} e164={e164} country={country} compact testable={testable} />
+        <ForwardingSteps
+          guide={guide}
+          mode={mode}
+          e164={e164}
+          country={country}
+          lineType={pick.lineType}
+          compact
+          testable={testable}
+        />
       ) : (
         <p className="help">{t('settings.phone.forwarding.pick')}</p>
       )}
@@ -845,6 +858,10 @@ export function ConnectNumber({
   const { rejection, clearRejection } = useClaimedRejection('phoneNumber.setup', sentAt !== null)
   const buying = step === 'buy'
   const dev = status?.provider === 'dev'
+  // The code is checked at the carrier before anything is bought: one without a free number says so at once.
+  const checksStock = buying && !noAreaCode && !byRequest && !otherType && !!buyableAreaCode(areaCode)
+  const stock = useAreaCodeStock(checksStock ? areaCode : null)
+  const noStock = checksStock && stock === false
   // Linedesk Cloud with no bill (or a comped one): the number costs the workspace nothing, so no carrier price shows.
   const free = !partnerManaged && numbersFreeHere(settings?.numbersFree, status)
   const price = partnerManaged
@@ -905,7 +922,7 @@ export function ConnectNumber({
     void run('phoneNumber.setup', assistant ? { ...result.input, assistantId: assistant.id } : result.input)
   }
   function submit() {
-    if (sentAt !== null || nothingToConnect) return
+    if (sentAt !== null || nothingToConnect || noStock) return
     if (buying && byRequest && row) return setRequesting(row.numberType)
     if (!buying) return send(false)
     // Buying needs a second, deliberate click: Enter only asks for the confirmation.
@@ -1119,7 +1136,18 @@ export function ConnectNumber({
           )}
         </>
       )}
-      {problem && buying && !otherType && buyableAreaCode(areaCode) && isNoneFreeText(problem) ? (
+      {noStock && !problem ? (
+        <NearbyAreaCodes
+          key={areaCode}
+          areaCode={areaCode}
+          message={t('settings.areaCode.noStock', { code: areaCodeText(areaCode) })}
+          autoSearch
+          onPick={code => {
+            setAreaCode(code)
+            setConfirming(false)
+          }}
+        />
+      ) : problem && buying && !otherType && buyableAreaCode(areaCode) && isNoneFreeText(problem) ? (
         <NearbyAreaCodes
           areaCode={areaCode}
           message={problem}
@@ -1141,7 +1169,7 @@ export function ConnectNumber({
             </Button>
           )}
           {!nothingToConnect && (
-            <Button busy={busy} type="submit" size="sm" variant="primary" disabled={busy}>
+            <Button busy={busy} type="submit" size="sm" variant="primary" disabled={busy || noStock}>
               {busy
                 ? t('settings.phone.connect.connecting')
                 : buying
@@ -1191,7 +1219,8 @@ function ForwardStep({
   const run = useRun()
   const pick = useForwardingPick(number)
   const answer = answerForMode(number.mode)
-  const formatted = formatNumber(number.e164)
+  const phone = usePhoneFormat()
+  const formatted = phone(number.e164)
   const mode = number.mode === 'forward_all' ? 'forward_all' : 'forward_conditional'
   return (
     <div className="st-connect pn-connect">
@@ -1215,7 +1244,13 @@ function ForwardStep({
         onChange={mode => void run('phoneNumber.update', { phoneNumberId: number.id, mode })}
       />
       {answer === 'forward' && (
-        <CheckWhenEditing number={number} canEdit onCarrier={pick.setGuide} pickedByOwner={pick.pickedByOwner}>
+        <CheckWhenEditing
+          number={number}
+          canEdit
+          onCarrier={pick.setGuide}
+          onLineType={pick.setLineType}
+          pickedByOwner={pick.pickedByOwner}
+        >
           <FormField
             id="pn-codes"
             label={t('settings.phone.manage.forwarding')}

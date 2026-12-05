@@ -107,6 +107,7 @@ describe('calendar.findSlots', () => {
       'partnerKeys.get',
       'partnerSender.get',
       'personalKey.list',
+      'phoneNumber.areaCodeStock',
       'phoneNumber.forwardingCheck',
       'phoneNumber.listCarrierNumbers',
       'phoneNumber.lookupLine',

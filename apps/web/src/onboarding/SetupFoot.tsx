@@ -78,13 +78,7 @@ export function SetupFoot({
   return (
     <div className="ob-foot">
       {onBack ? (
-        <Button
-          size="lg"
-          variant="ghost"
-          icon={backIcon ? 'left' : undefined}
-          onClick={onBack}
-          title={backTitle ?? t('onboarding.frame.backTitle')}
-        >
+        <Button size="lg" variant="ghost" icon={backIcon ? 'left' : undefined} onClick={onBack} title={backTitle}>
           {backLabel ?? t('onboarding.action.back')}
         </Button>
       ) : agentBack ? (

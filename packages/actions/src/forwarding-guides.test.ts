@@ -11,6 +11,7 @@ import {
   forwardingInstructions,
   forwardsAbroad,
   guideInCountry,
+  guideKindForLine,
   guideModes,
   guidesForCountry,
   hasForwardingCountry,
@@ -148,6 +149,12 @@ const PINNED_ON_CODES: Record<string, { conditional: string[] | null; all: strin
   'att-business-line': { conditional: ['*925035550142#', '*905035550142#'], all: ['*725035550142#'] },
   'verizon-landline': { conditional: ['*92 5035550142'], all: ['*72 5035550142'] },
   'cox-business': { conditional: ['*92 5035550142', '*90 5035550142'], all: ['*72 5035550142'] },
+  centurylink: { conditional: null, all: ['*725035550142'] },
+  frontier: { conditional: null, all: ['*725035550142'] },
+  windstream: { conditional: null, all: ['72#5035550142'] },
+  'xfinity-voice': { conditional: null, all: ['*725035550142'] },
+  'spectrum-voice': { conditional: null, all: ['*725035550142'] },
+  'other-landline': { conditional: ['*925035550142', '*905035550142'], all: ['*725035550142'] },
   'zz-other-mobile': {
     conditional: ['**61*+15035550142#', '**67*+15035550142#', '**62*+15035550142#'],
     all: ['**21*+15035550142#'],
@@ -365,7 +372,7 @@ describe('countries', () => {
       PT: 6,
       SE: 7,
       SG: 5,
-      US: 24,
+      US: 30,
       ZA: 6,
     })
     expect(Object.keys(SAMPLE).sort()).toEqual(forwardingCountries.map(c => c.code).sort())
@@ -744,5 +751,36 @@ describe('cloud phone systems', () => {
       expect(list.slice(first).every(g => g.kind === 'phone_system')).toBe(true)
     }
     expect(guidesForCountry('US').some(g => g.id === 'quo')).toBe(true)
+  })
+})
+
+describe('landline carriers (a looked-up landline)', () => {
+  test('the lookup names of the big US landline carriers find their guides', () => {
+    expect(forwardingGuideForCarrier('QWEST CORPORATION', 'US', 'landline')?.id).toBe('centurylink')
+    expect(forwardingGuideForCarrier('CenturyLink Communications, LLC', 'US', 'landline')?.id).toBe('centurylink')
+    expect(forwardingGuideForCarrier('Frontier Communications of America', 'US', 'landline')?.id).toBe('frontier')
+    expect(forwardingGuideForCarrier('Windstream Communications', 'US', 'landline')?.id).toBe('windstream')
+    expect(forwardingGuideForCarrier('Pacific Bell', 'US', 'landline')?.id).toBe('att-business-line')
+  })
+
+  test("a carrier with cell and landline service: the line's kind decides", () => {
+    expect(forwardingGuideForCarrier('Verizon New York Inc.', 'US', 'landline')?.id).toBe('verizon-landline')
+    expect(forwardingGuideForCarrier('Verizon Wireless', 'US', 'mobile')?.id).toBe('verizon')
+  })
+
+  test('a landline lists the landline carriers first, the catch-all last', () => {
+    const list = searchForwardingGuides('', 'US', 'landline')
+    expect(list[0]!.kind).toBe('landline')
+    const landlines = list.filter(g => g.kind === 'landline')
+    expect(list.slice(0, landlines.length)).toEqual(landlines)
+    expect(isFallbackGuide(forwardingGuides.find(g => g.id === 'other-landline')!)).toBe(true)
+    expect(searchForwardingGuides('', 'US', 'mobile')[0]!.kind).toBe('mobile')
+  })
+
+  test('the kind of guide a line type fits', () => {
+    expect(guideKindForLine('landline')).toBe('landline')
+    expect(guideKindForLine('voip')).toBe('landline')
+    expect(guideKindForLine('mobile')).toBe('mobile')
+    expect(guideKindForLine(null)).toBeNull()
   })
 })
