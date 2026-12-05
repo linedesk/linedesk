@@ -48,6 +48,7 @@ export const PARTNER_CODES = [
   'same_partner',
   'client_bill_inactive',
   'unpaid_client_limit',
+  'trial_client_limit',
   'activate_first',
 ] as const
 export type PartnerCode = (typeof PARTNER_CODES)[number]
@@ -55,9 +56,15 @@ export type PartnerCode = (typeof PARTNER_CODES)[number]
 /**
  * Client workspaces a partner may prepare before White-label Cloud is activated (its Checkout, docs/white-label.md):
  * drafts that cost nothing and cannot go live (no number, no calls, no owner invitation) until the plan is paid. Only
- * a limit for the setup: after the Checkout any number of clients can follow (5, was 3).
+ * a limit for the setup: after the Checkout any number of clients can follow, in the free trial up to the sign-up rules'
+ * `trialWorkspacesPartner` (3 by default, as many as this so the drafts all fit into the trial; 3, was 5 until the
+ * partner trial came back on 2026-12-04).
  */
-export const UNPAID_PARTNER_CLIENTS = 5
+export const UNPAID_PARTNER_CLIENTS = 3
+
+/** The drafts before the Checkout: UNPAID_PARTNER_CLIENTS, never more than the trial then allows (`trialWorkspacesPartner`). */
+export const draftClientLimit = (trialClientLimit: number) =>
+  Math.max(1, Math.min(UNPAID_PARTNER_CLIENTS, trialClientLimit))
 
 const partnerId = z.string().min(1).max(64)
 /**
@@ -372,6 +379,14 @@ export type PartnerBillSummary = {
   status: 'pending_payment' | 'trialing' | 'active' | 'past_due' | 'suspended' | 'canceled' | 'comped'
   /** Whether the person asking owns the bill (the partner's owner): they open its page. */
   mine: boolean
+  /** The free trial its Checkout starts, in days (Activate says so); null: none (the bill runs, or no trial for it). */
+  trialDays: number | null
+  /** The most client workspaces during the free trial (the install's sign-up rules, `trialWorkspacesPartner`). */
+  trialClientLimit: number
+  /** The client workspaces put on the bill in the free trial so far (released or deleted ones too); 0 outside it. */
+  trialClientsAdded: number
+  /** When the free trial ends, while the bill is in it. */
+  trialEndsAt: string | null
   /**
    * What White-label Cloud costs at the bill's interval, a month in cents before tax: its base fee and each client
    * workspace's seat ("Activate White-label Cloud" shows it while the bill waits for its Checkout).

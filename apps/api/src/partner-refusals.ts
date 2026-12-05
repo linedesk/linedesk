@@ -46,7 +46,8 @@ const REFUSALS: Record<PartnerCode, string> = {
   same_partner: 'the workspace is with this partner already',
   client_bill_inactive:
     "the workspace's bill is past due or suspended: it changes partner once the bill is paid or resumed",
-  unpaid_client_limit: `before White-label Cloud is activated a partner prepares at most ${UNPAID_PARTNER_CLIENTS} client workspaces: activate it to add more`,
+  unpaid_client_limit: `before White-label Cloud is activated a partner prepares at most ${UNPAID_PARTNER_CLIENTS} client workspaces (fewer when the trial allows fewer): activate it to add more`,
+  trial_client_limit: 'the free trial has as many client workspaces as it allows; start the paid plan for more',
   activate_first:
     'activate White-label Cloud first (its Checkout): invitations, numbers and calls start once it is paid',
 }

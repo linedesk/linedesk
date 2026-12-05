@@ -214,6 +214,8 @@ const expectedRights: Record<Right, readonly string[]> = {
     'billing.cancel',
     'billing.resume',
     'billing.startAgain',
+    // Ending the free trial now: only the bill's owner (the handler checks it), never an admin.
+    'billing.endTrial',
     // The banner; port-out and hand-over stay with the bill's owner (the handlers check it).
     'billing.state',
     'billing.portOutInfo',
@@ -515,6 +517,7 @@ describe('workspace rights', () => {
       'billing.cancel',
       'billing.resume',
       'billing.startAgain',
+      'billing.endTrial',
       'billing.overview',
       'billing.setAutoRecharge',
       'billing.setRechargeCap',

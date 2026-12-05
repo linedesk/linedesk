@@ -453,6 +453,7 @@ const all = [
   billingCheckout.billingStartTopUp,
   billingCheckout.billingCancel,
   billingCheckout.billingResume,
+  billingCheckout.billingEndTrial,
   billingCheckout.billingStartAgain,
   billingPage.billingOverview,
   billingPage.billingSetAutoRecharge,

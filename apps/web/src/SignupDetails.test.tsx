@@ -12,13 +12,14 @@ const terms = {
   privacyUrl: 'https://desk.example.com/privacy',
   privacyVersion: '2026-11-10',
 }
-const page = (partner: boolean, fromApp?: { onBack: () => void }, noTrial = false) =>
+const page = (partner: boolean, fromApp?: { onBack: () => void }, noTrial = false, trialDays: number | null = 14) =>
   renderToStaticMarkup(
     <DetailsStep
       interval="year"
       partner={partner}
       terms={terms}
       noTrial={noTrial}
+      trialDays={trialDays}
       fromApp={fromApp}
       onTermsChanged={() => {}}
       onDone={() => {}}
@@ -45,12 +46,15 @@ test("a partner: its company's name too, still no country", () => {
   expect(html).not.toContain('Country')
 })
 
-test('a partner sets up first and pays when it activates: Create account, no payment step yet (2026-11-18)', () => {
+test('a partner sets up first; its free trial starts when it activates (LIN-932): Create account, no payment step', () => {
   const html = page(true)
   expect(html).toContain('>Create account<')
   expect(html).toContain('By clicking Create account')
-  expect(html).toContain('You pay when you activate White-label Cloud')
+  expect(html).toContain('Your 14-day free trial starts when you activate White-label Cloud.')
   expect(html).not.toContain('Continue to payment')
+  // The account had its trial: it pays when it activates.
+  expect(page(true, undefined, true)).toContain('You pay when you activate White-label Cloud')
+  expect(page(true, undefined, true)).not.toContain('free trial')
 })
 
 test('New workspace from the app: the same single field, then Create workspace; the Business step names it', () => {

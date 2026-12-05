@@ -113,7 +113,6 @@
   "api.checkout.number.trialLimit": "トライアルには番号が1つ含まれます。プランの開始後に追加できます。",
   "api.checkout.otherSubscription": "この請求には別のサブスクリプションがあります。サーバー管理者にお問い合わせください。",
   "api.checkout.ownerNoAccount": "この請求のオーナーにはアカウントがありません",
-  "api.checkout.partnerNoTrial": "White-label Cloudには無料トライアルがありません。料金は発生していません。プランの支払いを行うには、もう一度Checkoutを開始してください。",
   "api.checkout.paymentNotCredited": "この支払いは入金できません。サーバー管理者にお問い合わせください。",
   "api.checkout.paymentNotFinished": "この支払いはまだ完了していません。",
   "api.checkout.paymentRunning": "この請求の支払いがまだ処理中です。1分後にもう一度お試しください。",

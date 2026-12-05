@@ -257,6 +257,41 @@ const fakeStripe: typeof fetch = async (input, init) => {
     if (method === 'DELETE') found.status = 'canceled'
     if (method === 'POST' && body.has('cancel_at_period_end'))
       found.cancel_at_period_end = body.get('cancel_at_period_end') === 'true'
+    // The trial ended now (`billing.endTrial`): the first plan invoice made and paid at once, or a payment error that
+    // leaves the subscription trialing (error_if_incomplete).
+    if (method === 'POST' && body.get('trial_end') === 'now') {
+      if (stripe.payOutcome === '3ds')
+        return reply(402, {
+          error: { type: 'card_error', code: 'subscription_payment_intent_requires_action', message: 'Action needed.' },
+        })
+      if (stripe.payOutcome === 'declined')
+        return reply(402, { error: { type: 'card_error', code: 'card_declined', message: 'Declined.' } })
+      const ended = nowSec() - 1
+      for (const item of (found.items as { data: Json[] }).data)
+        Object.assign(item, { current_period_start: ended, current_period_end: ended + 30 * DAY_S })
+      const invoiceId = rid('in')
+      stripe.invoices.set(invoiceId, {
+        id: invoiceId,
+        object: 'invoice',
+        livemode: false,
+        customer: found.customer,
+        parent: { type: 'subscription_details', subscription_details: { subscription: id } },
+        status: 'paid',
+        billing_reason: 'subscription_update',
+        currency: 'usd',
+        total: 3000,
+        total_taxes: [],
+        amount_paid: 3000,
+        amount_paid_off_stripe: 0,
+        starting_balance: 0,
+        metadata: {},
+        lines: list([], `/v1/invoices/${invoiceId}/lines`),
+        number: 'LD-0004',
+        period_start: ended,
+        period_end: ended + 30 * DAY_S,
+      })
+      Object.assign(found, { status: 'active', trial_end: ended, latest_invoice: invoiceId })
+    }
     return reply(200, found)
   }
   if (kind === 'customers' && id && method === 'GET')
@@ -826,15 +861,18 @@ describe('one free trial per account (decision of 2026-11-17)', () => {
     expect(other.confirmed.body.data).toEqual({ status: 'trial_refused', reason: 'card_used' })
   })
 
-  test('a sign-up that never reached Checkout, or a partner bill, gives the account no "trial used"', async () => {
+  test('a sign-up that never reached Checkout gives the account no "trial used"; a running partner bill does (LIN-932)', async () => {
     const first = await pendingSignUp()
-    const partnerBill = await db
+    // Another sign-up of the same account that never reached Checkout: not counted.
+    await db
+      .insert(billing_accounts)
+      .values({ id: rid('bill'), kind: 'partner', owner_user_id: first.ws.owner.userId, status: 'pending_payment' })
+    expect((await startCheckout(first.owner)).body.get('subscription_data[trial_period_days]')).toBe('14')
+    // One free trial per account across both plans: a partner bill that ran counts.
+    await db
       .insert(billing_accounts)
       .values({ id: rid('bill'), kind: 'partner', owner_user_id: first.ws.owner.userId, status: 'active' })
-      .returning()
-    expect(partnerBill).toHaveLength(1)
-    const made = await startCheckout(first.owner)
-    expect(made.body.get('subscription_data[trial_period_days]')).toBe('14')
+    expect((await startCheckout(first.owner)).body.get('subscription_data[trial_period_days]')).toBeNull()
   })
 })
 
@@ -2763,8 +2801,10 @@ describe('the partner bill (white-label S2, docs/white-label.md)', () => {
     })
   })
 
-  test('Checkout sells the partner base fee alone, paid at once with no trial; the first client workspace adds its seat', async () => {
+  test('without a trial for the account: Checkout sells the partner base fee alone, paid at once; the first client adds its seat', async () => {
     const { owner, partnerId, bill } = await pendingPartner()
+    // The account had its free trial (one per account, LIN-932): the plan from today.
+    await db.update(billing_accounts).set({ trial_refused: 'account_used' }).where(eq(billing_accounts.id, bill.id))
     const res = await act(owner, 'billing.startCheckout', { partnerId })
     expect(res.status).toBe(200)
     const made = Object.fromEntries(checkoutsMade().at(-1)!.body)
@@ -2776,7 +2816,7 @@ describe('the partner bill (white-label S2, docs/white-label.md)', () => {
       cancel_url: 'http://localhost:5173/#partner',
     })
     expect(made['line_items[1][price]']).toBeUndefined()
-    // White-label Cloud has no free trial (decision of 2026-11-18): Checkout asks for none, and says so.
+    // No trial for this account: Checkout asks for none.
     expect(made['subscription_data[trial_period_days]']).toBeUndefined()
     // Stripe made the subscription with the base fee, paid; the owner confirms for the partner.
     const sessionId = [...stripe.sessions.keys()].at(-1)!
@@ -2811,9 +2851,11 @@ describe('the partner bill (white-label S2, docs/white-label.md)', () => {
     expect(update.idempotencyKey).toBe(`seats_client_${client.body.data.workspace.id}_${bill.id}_0_1`)
   })
 
-  test('client workspaces prepared before paying: the Checkout sells their seats with the base fee, no trial; paid, they go live', async () => {
-    // Setup before payment (2026-11-18): drafts first, then "Activate White-label Cloud" opens this Checkout.
+  test('client workspaces prepared before paying: the Checkout sells their seats with the base fee; paid, they go live', async () => {
+    // Setup before payment (2026-11-18): drafts first, then "Activate White-label Cloud" opens this Checkout. Without a
+    // trial for this account, so it is paid at once and has no trial limit.
     const { owner, partnerId, bill } = await pendingPartner()
+    await db.update(billing_accounts).set({ trial_refused: 'account_used' }).where(eq(billing_accounts.id, bill.id))
     const drafts: string[] = []
     for (const name of ['Draft One', 'Draft Two']) {
       const made = await act(owner, 'workspace.createForClient', { partnerId, name })
@@ -2834,7 +2876,7 @@ describe('the partner bill (white-label S2, docs/white-label.md)', () => {
       'line_items[1][price]': expect.stringMatching(/^price_ws_monthly/),
       'line_items[1][quantity]': '2',
     })
-    // Charged at once: no trial on any path.
+    // Charged at once: no trial for this account.
     expect(made['subscription_data[trial_period_days]']).toBeUndefined()
     const sessionId = [...stripe.sessions.keys()].at(-1)!
     const sub = await paidPartnerSubscription(bill.id)
@@ -2852,37 +2894,75 @@ describe('the partner bill (white-label S2, docs/white-label.md)', () => {
       expect((await act(owner, 'workspace.createForClient', { partnerId, name })).status).toBe(200)
   })
 
-  test('a trial subscription on a partner bill (a Checkout an older release opened) is ended, never confirmed', async () => {
-    // White-label Cloud has no free trial (Janik, 2026-11-18): the return page and the webhook both refuse it.
+  test('White-label Cloud starts with the free trial (LIN-932): 14 days, the card checked, up to 3 client workspaces', async () => {
     const { owner, partnerId, bill } = await pendingPartner()
+    // A draft prepared before the Checkout goes into the trial and counts towards its client cap.
+    expect((await act(owner, 'workspace.createForClient', { partnerId, name: 'Draft' })).status).toBe(200)
     expect((await act(owner, 'billing.startCheckout', { partnerId })).status).toBe(200)
+    expect(Object.fromEntries(checkoutsMade().at(-1)!.body)['subscription_data[trial_period_days]']).toBe('14')
     const sessionId = [...stripe.sessions.keys()].at(-1)!
     const customer = (await billRow(bill.id)).stripe_customer_id!
-    const trialSub = () => {
-      const sub = subscription(customer, { status: 'trialing' })
-      const item = (sub.items as { data: Json[] }).data[0]!
-      item.price = { ...(item.price as Json), id: 'price_partner_monthly', lookup_key: 'partner_monthly' }
-      return sub
-    }
-    const first = trialSub()
-    complete(sessionId, first)
-    const res = await act(owner, 'billing.confirmCheckout', { sessionId, partnerId })
-    expect(res.status).toBe(409)
-    expect(JSON.stringify(res.body)).toContain('White-label Cloud has no free trial')
-    expect(stripe.subscriptions.get(first.id as string)!.status).toBe('canceled')
-    expect(await billRow(bill.id)).toMatchObject({
-      status: 'pending_payment',
-      stripe_subscription_id: null,
-      trial_ends_at: null,
+    const sub = subscription(customer, { status: 'trialing', card: card(rid('fp')) })
+    const item = (sub.items as { data: Json[] }).data[0]!
+    item.price = { ...(item.price as Json), id: 'price_partner_monthly', lookup_key: 'partner_monthly' }
+    complete(sessionId, sub)
+    expect(await act(owner, 'billing.confirmCheckout', { sessionId, partnerId })).toMatchObject({
+      status: 200,
+      body: { data: { status: 'trialing' } },
     })
-    // The webhook alone (the owner closed the tab): the same refusal, the trial subscription ended.
-    expect((await act(owner, 'billing.startCheckout', { partnerId })).status).toBe(200)
-    const second = [...stripe.sessions.keys()].at(-1)!
-    const secondSub = trialSub()
-    complete(second, secondSub)
-    await processEvent('checkout.session.completed', { id: second, object: 'checkout.session', customer })
-    expect(stripe.subscriptions.get(secondSub.id as string)!.status).toBe('canceled')
-    expect(await billRow(bill.id)).toMatchObject({ status: 'pending_payment', stripe_subscription_id: null })
+    expect(await billRow(bill.id)).toMatchObject({ status: 'trialing', stripe_subscription_id: sub.id })
+    expect((await billRow(bill.id)).trial_ends_at).not.toBeNull()
+    expect((await billRow(bill.id)).trial_clients_added).toBe(1)
+    // In the trial: up to the sign-up rules' limit (3 by default, the draft included), then refused until the plan runs.
+    const made: string[] = []
+    for (const name of ['One', 'Two']) {
+      const res = await act(owner, 'workspace.createForClient', { partnerId, name })
+      expect(res.status).toBe(200)
+      made.push(res.body.data.workspace.id)
+    }
+    const refused = async () => {
+      const res = await act(owner, 'workspace.createForClient', { partnerId, name: 'Four' })
+      expect(res.status).toBe(409)
+      expect(JSON.stringify(res.body)).toContain('trial_client_limit')
+    }
+    await refused()
+    // A client deleted in the trial still counts (security review of #2116): no new trial workspace in its place.
+    expect(
+      await act(owner, 'partner.deleteClient', { partnerId, workspaceId: made[0], confirmName: 'One' }),
+    ).toMatchObject({ status: 200 })
+    expect((await billRow(bill.id)).trial_clients_added).toBe(3)
+    await refused()
+    // "End trial now": refused while the card is declined (the trial goes on), only by the bill's owner; then the
+    // plan is paid at once, the bill active before the answer, and more clients follow.
+    stripe.payOutcome = 'declined'
+    expect(await act(owner, 'billing.endTrial', { partnerId })).toMatchObject({ status: 409 })
+    expect(await billRow(bill.id)).toMatchObject({ status: 'trialing' })
+    stripe.payOutcome = 'paid'
+    // Canceled for the trial's end: resumed first, never a plan charged that the owner canceled.
+    await db.update(billing_accounts).set({ cancel_at_period_end: true }).where(eq(billing_accounts.id, bill.id))
+    expect(await act(owner, 'billing.endTrial', { partnerId })).toMatchObject({ status: 409 })
+    await db.update(billing_accounts).set({ cancel_at_period_end: false }).where(eq(billing_accounts.id, bill.id))
+    // Two at once (two tabs): Stripe is asked once; the second finds the trial over.
+    const endsBefore = stripe.requests.filter(r => r.body.get('trial_end') === 'now').length
+    const both = await Promise.all([
+      act(owner, 'billing.endTrial', { partnerId }),
+      act(owner, 'billing.endTrial', { partnerId }),
+    ])
+    expect(both.map(r => r.status).sort()).toEqual([200, 409])
+    expect(both.find(r => r.status === 200)).toMatchObject({ body: { data: { status: 'active' } } })
+    expect(stripe.requests.filter(r => r.body.get('trial_end') === 'now').length - endsBefore).toBe(1)
+    const after = await billRow(bill.id)
+    expect(after.status).toBe('active')
+    expect(Date.parse(after.trial_ends_at!)).toBeLessThanOrEqual(Date.now())
+    expect(
+      stripe.requests
+        .filter(r => r.body.get('trial_end') === 'now')
+        .at(-1)
+        ?.body.get('payment_behavior'),
+    ).toBe('error_if_incomplete')
+    expect((await act(owner, 'workspace.createForClient', { partnerId, name: 'Four' })).status).toBe(200)
+    // Over: asking again says so, nothing charged twice.
+    expect(await act(owner, 'billing.endTrial', { partnerId })).toMatchObject({ status: 409 })
   })
 
   test("a released client leaves its extra calls behind; the partner bill's extra-calls item drops (review of #1109, M-2)", async () => {

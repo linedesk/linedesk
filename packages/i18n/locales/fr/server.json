@@ -113,7 +113,6 @@
   "api.checkout.number.trialLimit": "Votre essai inclut un numéro. Vous pourrez en ajouter d'autres une fois votre forfait démarré.",
   "api.checkout.otherSubscription": "Cette facture a un autre abonnement. Demandez aux administrateurs du serveur.",
   "api.checkout.ownerNoAccount": "le propriétaire de cette facture n'a pas de compte",
-  "api.checkout.partnerNoTrial": "White-label Cloud n'a pas d'essai gratuit. Rien n'a été débité ; relancez le Checkout pour payer le forfait.",
   "api.checkout.paymentNotCredited": "Ce paiement ne peut pas être crédité. Demandez aux administrateurs du serveur.",
   "api.checkout.paymentNotFinished": "Ce paiement n'est pas encore terminé.",
   "api.checkout.paymentRunning": "Un paiement pour cette facture est encore en cours. Réessayez dans une minute.",

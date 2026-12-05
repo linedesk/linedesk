@@ -216,7 +216,7 @@ test('Add client on a partner page: greyed at the draft cap before Checkout, say
   expect(open).not.toContain('disabled=""')
   const full = row(clients, null, null, { onAddClient: () => {}, clientsFull: true })
   expect(full).toContain('disabled=""')
-  expect(full).toContain('You can add more after you activate.')
+  expect(full).toContain('More follow once your plan is paid.')
 })
 
 test("a client draft opened from the partner's agent page comes back there at its last step, not to the partner area", async () => {

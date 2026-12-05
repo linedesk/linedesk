@@ -534,6 +534,12 @@ export const WEBHOOK_TOLERANCE_SECONDS = 300
  * The interface. `none` answers without a network call: no account, no events, nothing to fetch, every webhook and
  * every charge refused.
  */
+/** What ending a trial now came to (`BillingProvider.endTrial`). */
+export type EndTrialResult =
+  | { outcome: 'paid'; invoiceId: string; subscription: BillingSubscription }
+  | { outcome: 'not_trialing'; subscription: BillingSubscription | null }
+  | { outcome: 'declined' | 'authentication_required' }
+
 export type BillingProvider = {
   name: BillingProviderName
   /** The account behind the keys. Throws on a rejected key or a network failure (the caller maps it to a problem). */
@@ -631,6 +637,12 @@ export type BillingProvider = {
   cancelSubscription(id: string, options: { now: boolean }): Promise<BillingSubscription | null>
   /** Undoes a cancel at the period end, while the subscription still runs (`billing.resume`). */
   resumeSubscription(id: string): Promise<BillingSubscription | null>
+  /**
+   * Ends a trialing subscription now (`billing.endTrial`): its first plan invoice is made and paid with the saved card
+   * at once. A payment that fails (declined, 3D Secure asked) changes nothing: the trial goes on. `not_trialing`: the
+   * trial ended already (the answer is the subscription as it is). Idempotent with the key.
+   */
+  endTrial(id: string, options: { idempotencyKey: string }): Promise<EndTrialResult>
   /** Adds the first recharge to a draft invoice (the trial's conversion invoice), once per recharge id. */
   addInvoiceItem(input: InvoiceItemInput): Promise<void>
   /** The invoice a recharge made, found by its metadata (for a retry after the idempotency keys expired); null: none. */
