@@ -247,7 +247,27 @@ export function addressFromLine(line: string | null | undefined): Partial<Regula
     const region = words.slice(0, code).join(' ')
     if (region && /^[A-Z]{2,3}$/.test(region)) address.region = region
   }
+  // A part of its own between the city and the country is the region: "Tegucigalpa 11101, Francisco Morazán, Honduras".
+  const between = rest.slice(0, -1).filter(p => !/\d/.test(p))
+  if (!address.region && between.length === 1) address.region = shortRegion(between[0]!)
   return address
+}
+
+/** An administrative word in front of a region's name, with its "of" ("Departamento de", "Provincia di", "Estado do"). */
+const REGION_PREFIX =
+  /^(?:(?:departamento|département|provincia|província|province|estado|état|región|region|région|regione|distrito|governorate|prefectura)\s+(?:de\s+la|de\s+los|de\s+las|del|de|do|da|di|du|des|of)\s+|(?:departamento|département|provincia)\s+)/iu
+/** The same word after the name, as Google writes it in English ("Francisco Morazán Department"). */
+const REGION_SUFFIX = /\s+(?:department|province|governorate|prefecture)$/iu
+
+/**
+ * A region (state, province, department) as forms and Stripe write it: its name without the administrative word,
+ * "Departamento de Francisco Morazán" and "Francisco Morazán Department" → "Francisco Morazán". Codes ("OR", "BW") and
+ * names without such a word stay as they are; a name that would be left empty does too.
+ */
+export function shortRegion(name: string): string {
+  const text = name.trim().replace(/\s+/g, ' ')
+  const short = text.replace(REGION_PREFIX, '').replace(REGION_SUFFIX, '').trim()
+  return short.length >= 2 ? short : text
 }
 
 /** Postal codes written after the city: UK ("NW1 6XE"), Canada ("M5X 1A9"), digits ("11101", "97214-1234"). */

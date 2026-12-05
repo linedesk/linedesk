@@ -135,6 +135,22 @@ describe('addressOfPlace', () => {
     })
   })
 
+  test('Honduras as Google answers it: the short text is the long Spanish name; the region is its name (LIN-1017)', () => {
+    expect(
+      addressOfPlace({
+        addressComponents: [
+          c('Tegucigalpa', ['locality', 'political']),
+          c(
+            'Departamento de Francisco Morazán',
+            ['administrative_area_level_1', 'political'],
+            'Departamento de Francisco Morazán',
+          ),
+          c('Honduras', ['country', 'political'], 'HN'),
+        ],
+      }),
+    ).toMatchObject({ city: 'Tegucigalpa', region: 'Francisco Morazán', country: 'HN' })
+  })
+
   test('UK: post town as the city; no route: the first part of the formatted address', () => {
     expect(
       addressOfPlace({

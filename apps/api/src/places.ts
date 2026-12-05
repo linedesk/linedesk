@@ -8,6 +8,7 @@ import {
   BUSINESS_SEARCH_RESULTS,
   type BusinessCandidate,
   type BusinessHoursSpan,
+  shortRegion,
 } from '@linedesk/actions'
 
 const BASE = 'https://places.googleapis.com/v1'
@@ -301,7 +302,8 @@ export function addressOfPlace(details: PlaceDetails): AddressParts {
     part('locality') || part('postal_town') || part('administrative_area_level_2') || part('sublocality_level_1')
   const postal = part('postal_code')
   const suffix = part('postal_code_suffix')
-  const region = part('administrative_area_level_1', true)
+  // The name without "Departamento de" (Google's short text for Honduras is still the long one): as Stripe writes it.
+  const region = shortRegion(part('administrative_area_level_1', true) || part('administrative_area_level_1'))
   const address: AddressParts = {}
   if (street)
     address.street =

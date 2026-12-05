@@ -401,8 +401,9 @@ async function saveProfile(tx: Tx, workspaceId: string, input: RegulatoryProfile
 
 /**
  * What the workspace already knows about the business, so the form asks only for the rest: its name, the owner as the
- * contact, the business's name, billing address and tax ID from Checkout (Stripe), the website, phone number and
- * address (addressFromLine) of its assistant's business profile, and what the number is for (in English, for the carrier). Stripe not answering leaves its
+ * contact, the business's name and tax ID from Checkout (Stripe), the website, phone number and address
+ * (addressFromLine; Checkout's billing address only without one) of its assistant's business profile, and what the
+ * number is for (in English, for the carrier). Stripe not answering leaves its
  * parts out (logged); nothing here is stored until the business saves or orders.
  */
 export async function suggestedProfile(tx: Db, workspaceId: string): Promise<RegulatoryDraft> {
@@ -433,6 +434,10 @@ export async function suggestedProfile(tx: Db, workspaceId: string): Promise<Reg
   const [first, ...rest] = (owner?.name ?? '').trim().split(/\s+/)
   const phone = assistant?.profile.phone?.replace(/[\s()-]/g, '')
   const website = assistant?.profile.website?.trim()
+  const stepOne = {
+    ...addressFromLine(assistant?.profile.address),
+    ...(settings?.country ? { country: settings.country } : {}),
+  }
   return {
     legal_name: name,
     ...(business?.taxId ? { tax_id: business.taxId } : {}),
@@ -441,11 +446,10 @@ export async function suggestedProfile(tx: Db, workspaceId: string): Promise<Reg
     // assistant speaks and may still name the business as Google listed it (staging run 2026-12-05).
     // i18n-ignore: handed to the carrier as the business's use case (its language is English), never shown as UI
     use_case: `Inbound calls from customers of ${name}, answered by the business's AI phone assistant; the number is used only by ${name}.`,
-    // Without a Checkout address: the one line of onboarding's first step, split into the form's fields.
-    address: business?.address ?? {
-      ...addressFromLine(assistant?.profile.address),
-      ...(settings?.country ? { country: settings.country } : {}),
-    },
+    // The business's own address first: the one line of onboarding's first step (from its Google listing or typed),
+    // split into the form's fields. The billing address of Checkout only when step 1 has none: a card's address is
+    // often the owner's home or an accountant's office, not where the business is (staging run 2026-12-05, LIN-1017).
+    address: stepOne.street ? stepOne : (business?.address ?? stepOne),
     contact: {
       ...(first && rest.length ? { first_name: first, last_name: rest.join(' ') } : {}),
       ...(owner?.email ? { email: owner.email } : {}),

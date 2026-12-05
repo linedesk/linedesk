@@ -2,7 +2,7 @@
 // requirement of its own is asked for and checked (business check).
 import { describe, expect, test } from 'vitest'
 import { areaCodeNear } from './area-codes.ts'
-import { addressFromLine, requirementInput, requirementValueProblem } from './number-requests.ts'
+import { addressFromLine, requirementInput, requirementValueProblem, shortRegion } from './number-requests.ts'
 
 describe('areaCodeNear', () => {
   test("the city's code in its state", () => {
@@ -95,5 +95,36 @@ describe('addressFromLine', () => {
       city: 'Tegucigalpa',
       postal_code: '11101',
     })
+  })
+  test('a part of its own between the city and the country is the region, by its short name (LIN-1017)', () => {
+    expect(
+      addressFromLine('Avenida República de Chile 1520, Tegucigalpa 11101, Departamento de Francisco Morazán, Honduras'),
+    ).toEqual({
+      street: 'Avenida República de Chile 1520',
+      city: 'Tegucigalpa',
+      postal_code: '11101',
+      region: 'Francisco Morazán',
+    })
+    expect(addressFromLine('1420 SE Hawthorne Blvd, Portland, Oregon, USA')).toMatchObject({ region: 'Oregon' })
+  })
+})
+
+describe('shortRegion (LIN-1017)', () => {
+  test.each([
+    ['Departamento de Francisco Morazán', 'Francisco Morazán'],
+    ['Francisco Morazán Department', 'Francisco Morazán'],
+    ['Departamento del Valle', 'Valle'],
+    ['Provincia di Milano', 'Milano'],
+    ['Provincia de Buenos Aires', 'Buenos Aires'],
+    ['Estado de México', 'México'],
+    ['Estado do Rio de Janeiro', 'Rio de Janeiro'],
+    ['Departamento Central', 'Central'],
+    ['Francisco Morazán', 'Francisco Morazán'],
+    ['OR', 'OR'],
+    ['Distrito Federal', 'Distrito Federal'],
+    ['England', 'England'],
+    ['  Departamento   de  Cortés ', 'Cortés'],
+  ])('%s → %s', (name, short) => {
+    expect(shortRegion(name)).toBe(short)
   })
 })

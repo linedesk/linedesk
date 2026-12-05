@@ -501,6 +501,40 @@ describe('filled from what the workspace already knows', () => {
     expect(number).toMatchObject({ monthly_cents: 800, inbound_millicents_per_min: 700 })
   })
 
+  test("the business's own address from step 1 comes before Checkout's billing address (LIN-1017)", async () => {
+    const ws = await createWorkspace('Brightwater Tegucigalpa')
+    await db
+      .update(assistants)
+      .set({
+        business_profile: {
+          address: 'Avenida República de Chile 1520, Tegucigalpa 11101, Departamento de Francisco Morazán, Honduras',
+        },
+      })
+      .where(eq(assistants.workspace_id, ws.id))
+    await db
+      .insert(billing_accounts)
+      .values({ id: `ba_${ws.id}`, kind: 'cloud', owner_user_id: ws.owner.userId, stripe_customer_id: 'cus_test' })
+    await db
+      .update(organization)
+      .set({ billingAccountId: `ba_${ws.id}` })
+      .where(eq(organization.id, ws.id))
+    checkout.business = {
+      name: 'Mantenimientos Mejía',
+      address: { street: 'Calle Falsa 9', city: 'San Pedro Sula', postal_code: '21101', country: 'HN' },
+      taxId: null,
+    }
+    const read = async () => (await act(ws.owner, 'numberRequest.getProfile', {})).body.data.suggested
+    expect((await read()).address).toMatchObject({
+      street: 'Avenida República de Chile 1520',
+      city: 'Tegucigalpa',
+      postal_code: '11101',
+      region: 'Francisco Morazán',
+    })
+    // Without a step-1 address: the billing address stands in.
+    await db.update(assistants).set({ business_profile: {} }).where(eq(assistants.workspace_id, ws.id))
+    expect((await read()).address).toMatchObject({ street: 'Calle Falsa 9', city: 'San Pedro Sula' })
+  })
+
   test('without Checkout the address is asked for; the stock is read live', async () => {
     const ws = await createWorkspace('Brightwater Without Checkout')
     const form = (await act(ws.owner, 'numberRequest.requirements', { country: 'DK', numberType: 'mobile' })).body.data
