@@ -36,6 +36,7 @@ import {
   UNPAID_PARTNER_CLIENTS,
 } from '@linedesk/actions'
 import { T, useFormat, useT } from '@linedesk/i18n/react'
+import { useVoiceReady } from '../shell/presence.ts'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { loadAgentSetup, loadInstallSetup, runAdmin, watchAdminSignIn } from '../admin/api.ts'
 import { ADMIN_INSTALL_SETUP } from '../admin/Providers.tsx'
@@ -1320,6 +1321,8 @@ export function StepAction({
   activatePartnerId?: string | null
 }) {
   const t = useT()
+  // Without the voice service a test call can't be answered: the row says so instead of a button that does nothing.
+  const voiceDown = useVoiceReady() === false
   // The iOS and Android app starts no plan (LIN-874): the row only says it is not available in the app, with no button, link or word about where.
   if (planRowInApp(step)) {
     if (step.state !== 'admin_only') return null
@@ -1394,6 +1397,10 @@ export function StepAction({
     )
   }
   if (step.id === 'test_call') {
+    if (voiceDown)
+      return step.state === 'done' ? null : (
+        <span className="as-small">{t('onboarding.agentSetup.step.callWaits')}</span>
+      )
     // Also once done ("Call again"), so a call in progress keeps its panel when the row turns done.
     if (workspace)
       return (

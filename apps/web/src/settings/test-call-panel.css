@@ -105,6 +105,13 @@
     padding-right: 408px;
   }
 }
+/* Onboarding and the setup pages cover the window (.ob): the whole page, top bar included, moves over the same way, so the
+   form, its Continue and the account menu stay usable while the panel is open. Its column is narrower (600px). */
+@media (min-width: 1040px) {
+  body:has(> .tcp) .ob {
+    padding-right: 408px;
+  }
+}
 
 /* Test call: the button in the page header (the call itself is in TestCallPanel). */
 .tc-btn-wrap {

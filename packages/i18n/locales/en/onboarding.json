@@ -186,6 +186,7 @@
   "agentSetup.start.runCommand": "Run this in a terminal. It starts the agent with the setup prompt:",
   "agentSetup.step.callNow": "Call {name} now",
   "agentSetup.step.callNowTitle": "Opens this workspace in this tab, then calls",
+  "agentSetup.step.callWaits": "once this server answers calls",
   "agentSetup.step.forwardingTitle": "Opens this workspace in this tab, then its forwarding settings",
   "agentSetup.step.onceWorkspaceExists": "here, once the workspace exists",
   "agentSetup.step.trialWaits": "after the steps above",
