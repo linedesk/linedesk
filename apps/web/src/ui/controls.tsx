@@ -3,6 +3,7 @@
 // k-radio, k-select). Checkbox and RadioCard keep a hidden native input for keyboard and screen readers.
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useActiveOptionInView, useAnchoredList } from './floating.ts'
+import type { IconName } from './icons.ts'
 import { cx, Icon } from './kit.tsx'
 import './controls.css'
 import { useT } from '@linedesk/i18n/react'
@@ -141,6 +142,8 @@ type SelectProps<T extends string> = {
   size?: 'sm' | 'md'
   /** Which edge of the button the open list lines up with; `end` for a select at the right of a row. */
   align?: 'start' | 'end'
+  /** A small icon before the value, where the value alone doesn't say what the select is (the setup pages' language). */
+  icon?: IconName
 }
 
 /** Keys typed within this many ms of each other form one search ("los a"). */
@@ -205,6 +208,7 @@ export function Select<T extends string>({
   disabled,
   size = 'md',
   align = 'start',
+  icon,
 }: SelectProps<T>) {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -298,8 +302,15 @@ export function Select<T extends string>({
         onClick={() => (open ? close() : show())}
         onKeyDown={onButtonKey}
       >
-        <span>
-          {current?.label ?? t('common.select.choose')}
+        <span className={icon ? 'k-select-with-lead' : undefined}>
+          {icon ? (
+            <>
+              <Icon name={icon} size={14} className="k-select-lead" />
+              <span className="k-select-value">{current?.label ?? t('common.select.choose')}</span>
+            </>
+          ) : (
+            (current?.label ?? t('common.select.choose'))
+          )}
           {current?.mark && <span className="k-select-mark">{current.mark}</span>}
         </span>
         <Icon name="down" size={14} />

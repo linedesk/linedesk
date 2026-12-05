@@ -116,6 +116,19 @@ describe('business.search', () => {
     expect(calls).toHaveLength(1)
   })
 
+  test("the listings come in the owner's UI language, else the workspace's (staging run 2026-12-05: \"Kanada\")", async () => {
+    vi.stubEnv('GOOGLE_PLACES_API_KEY', 'places-key-test-0001')
+    const calls = stubFetch({ 'https://places.googleapis.com/v1/places:searchText': () => ({ places: [] }) })
+    const sent = () => JSON.parse(calls.at(-1)!.init.body as string).languageCode
+    expect((await act(ws.owner, 'business.search', { query: 'Brightwater', language: 'en' })).status).toBe(200)
+    expect(sent()).toBe('en')
+    expect((await act(ws.owner, 'business.search', { query: 'Brightwater', language: 'pt-BR' })).status).toBe(200)
+    expect(sent()).toBe('pt-BR')
+    // Not a UI language (the pseudo-locale, anything else): the workspace's, as before.
+    expect((await act(ws.owner, 'business.search', { query: 'Brightwater', language: 'en-XA' })).status).toBe(200)
+    expect(sent()).toBe('en')
+  })
+
   test('a key Google refuses: lookup is off with the reason, for the step to say who can fix it', async () => {
     vi.stubEnv('GOOGLE_PLACES_API_KEY', 'places-key-test-0001')
     stubFetch({ 'https://places.googleapis.com': () => new Response('{}', { status: 403 }) })

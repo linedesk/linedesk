@@ -237,7 +237,7 @@ English body).
 
 | Surface | Language |
 | --- | --- |
-| Web app | The member's choice in Account settings › Preferences, else "Automatic": the browser's languages matched to the ones Linedesk has, else English. Before sign-in: the language last used in this browser |
+| Web app | The member's choice in Account settings › Preferences (also in the top bar of every setup page, the same choice), else "Automatic": the browser's languages matched to the ones Linedesk has, else English. Before sign-in: the language last used in this browser |
 | Emails about your own account (sign-in code, email change, passkeys, password) | Your choice, else what Automatic last resolved to, else the request's `Accept-Language`, else English |
 | Invitations | The workspace's language when Linedesk has it, else the inviter's, else English |
 | Notifications to members (new call, assigned call, setup emails, admin alerts) | Each recipient's own. The call summary inside is in the workspace's language, as it is written once per call |

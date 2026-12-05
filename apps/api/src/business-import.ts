@@ -17,6 +17,7 @@ import {
   languageNames,
 } from '@linedesk/actions'
 import { business_lookup_usage, organization, type Tx } from '@linedesk/db'
+import { isUiLocale } from '@linedesk/i18n'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { assistantIn } from './assistants.ts'
@@ -340,6 +341,13 @@ async function proposal(
   }
 }
 
+/**
+ * The language the search lists the listings in: the one the person reads Linedesk in (a US owner whose workspace
+ * started out German still sees "Canada", not "Kanada"), when it is one of the UI languages; else null (the
+ * workspace's). Only the list: the chosen listing is read in the workspace's language, the one the assistant speaks.
+ */
+export const searchLanguage = (language: string | undefined): string | null => (isUiLocale(language) ? language : null)
+
 const workspaceOf = (workspaceId: string | null | undefined) => {
   if (!workspaceId) throw new Reject('no workspace')
   return workspaceId
@@ -347,7 +355,7 @@ const workspaceOf = (workspaceId: string | null | undefined) => {
 
 export const businessHandlers: Record<string, Handler> = {
   /** Read-only: one Text Search, outside any transaction. Without a key it says so instead of failing. */
-  'business.search': async ({ actor }, input: { query: string }) => {
+  'business.search': async ({ actor }, input: { query: string; language?: string }) => {
     const workspaceId = workspaceOf(actor.workspaceId)
     const key = await placesKey()
     if (!key) return { rows: {}, data: { lookup: false, results: [] } satisfies BusinessSearchData }
@@ -362,7 +370,7 @@ export const businessHandlers: Record<string, Handler> = {
             key,
             input.query,
             fetch,
-            (await workspaceLocale(db, workspaceId)).resolvedLanguage,
+            searchLanguage(input.language) ?? (await workspaceLocale(db, workspaceId)).resolvedLanguage,
           ),
         } satisfies BusinessSearchData,
       }

@@ -1,5 +1,5 @@
 // Who is asking, for rate limits: the address of the connection, or, when that is a proxy listed
-// in TRUSTED_PROXIES (addresses or IPv4 ranges: Caddy, the Vite dev proxy), the last address before our proxies in
+// in TRUSTED_PROXIES (addresses or IPv4 and IPv6 ranges: Caddy, the Vite dev proxy), the last address before our proxies in
 // X-Forwarded-For. Headers from anyone else are ignored, so a client cannot pick its own bucket.
 import { getConnInfo } from '@hono/node-server/conninfo'
 import type { Context } from 'hono'
@@ -20,12 +20,29 @@ const ipv4 = (ip: string) => {
     : null
 }
 
-/** An exact address, or an IPv4 range like `172.16.0.0/12`. */
+/** The first `size` bits of two IPv6 addresses are equal. */
+function sameIpv6Network(ip: string, base: string, size: number): boolean {
+  const [a, b] = [ipv6Groups(ip), ipv6Groups(base)]
+  if (!a || !b || size > 128) return false
+  for (let bit = 0; bit < size; bit += 16) {
+    const keep = Math.min(16, size - bit)
+    const mask = (0xffff << (16 - keep)) & 0xffff
+    if ((a[bit / 16]! & mask) !== (b[bit / 16]! & mask)) return false
+  }
+  return true
+}
+
+/** An exact address, or a range like `172.16.0.0/12` or `fd00::/8`. */
 function matches(ip: string, entry: string): boolean {
-  const [base, bits] = entry.split('/')
+  const parts = entry.split('/')
+  if (parts.length > 2) return false
+  const [base, bits] = parts
   if (bits === undefined) return ip === base
-  const [a, b, size] = [ipv4(ip), ipv4(base!), Number(bits)]
-  if (a === null || b === null || !Number.isInteger(size) || size < 0 || size > 32) return false
+  const size = Number(bits)
+  if (!/^\d+$/.test(bits) || !Number.isInteger(size) || size < 0) return false
+  if (base!.includes(':')) return sameIpv6Network(ip, base!, size)
+  const [a, b] = [ipv4(ip), ipv4(base!)]
+  if (a === null || b === null || size > 32) return false
   const block = 2 ** (32 - size)
   return Math.floor(a / block) === Math.floor(b / block)
 }
@@ -61,7 +78,12 @@ function socketAddress(c: Context): string | undefined {
 export function addressBucket(ip: string | null): string {
   if (!ip) return 'unknown'
   const groups = ipv6Groups(ip)
-  return groups ? `${groups.slice(0, 4).map(g => g.toString(16)).join(':')}::/64` : ip
+  return groups
+    ? `${groups
+        .slice(0, 4)
+        .map(g => g.toString(16))
+        .join(':')}::/64`
+    : ip
 }
 
 /** The address the request comes from (see the top of this file), or null without a socket. */

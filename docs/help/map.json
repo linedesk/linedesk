@@ -488,5 +488,28 @@
     "apps/web/src/settings/Webhooks.tsx",
     "integrations/zapier/README.md",
     "docs/webhooks.md"
+  ],
+  "developers/livekit-cloud": [
+    "docker-compose.livekit-cloud.yml",
+    "apps/api/src/inbound-trunk.ts",
+    "render.yaml",
+    "app.json",
+    "docs/deploy/railway.md"
+  ],
+  "developers/railway": [
+    "docs/deploy/railway.md",
+    "docker/Caddyfile",
+    "apps/agent/src/api-client.ts"
+  ],
+  "developers/render": [
+    "render.yaml",
+    "docker/app-entrypoint.sh"
+  ],
+  "developers/heroku": [
+    "app.json",
+    "heroku.yml",
+    "deploy/heroku/app.Dockerfile",
+    "deploy/heroku/agent.Dockerfile",
+    "docker/app-entrypoint.sh"
   ]
 }

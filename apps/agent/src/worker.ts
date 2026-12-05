@@ -28,7 +28,7 @@ import type { CallerDetails } from '@linedesk/db/types'
 import { cli, defineAgent, type JobContext, ServerOptions, voice } from '@livekit/agents'
 import { type RemoteParticipant, type Room, TrackKind } from '@livekit/rtc-node'
 import { RoomServiceClient } from 'livekit-server-sdk'
-import { type ApiClient, apiClientFromEnv, apiUrlProblem } from './api-client.ts'
+import { type ApiClient, apiClientFromEnv, apiUrlFromEnv, apiUrlProblem } from './api-client.ts'
 import { assistantTools, type Transfer } from './assistant-tools.ts'
 import { lineAudio, playLine, unansweredLine } from './busy-line.ts'
 import {
@@ -1408,7 +1408,7 @@ function idle(reason: string) {
 
 async function main() {
   // Never the agent token in plain http over the internet: refuse to start, also in production (no idle wait).
-  const urlProblem = apiUrlProblem(process.env.LINEDESK_API_URL || undefined)
+  const urlProblem = apiUrlProblem(apiUrlFromEnv())
   if (urlProblem) {
     console.error(urlProblem)
     process.exit(1)

@@ -21,6 +21,7 @@ import {
   renameBusiness,
   savedProposal,
   savedTemplate,
+  savedTimeZonePatch,
   shownProblems,
   shownTimeZone,
   sourcesLine,
@@ -381,6 +382,18 @@ describe('the time zone in step 1 (LIN-433)', () => {
     expect(timeZoneToSave('America/New_York', 'Europe/Berlin', 'US', false)).toEqual({
       timeZone: 'America/New_York',
     })
+  })
+
+  test('the cached settings get the zone shown, also when it is not sent because it follows the country', () => {
+    // Toronto shown after picking Canada in a workspace made in Berlin: not sent (the API moves it), but the hours
+    // step reads it from the cache right after (staging run 2026-12-05: it showed Berlin).
+    expect(savedTimeZonePatch({}, 'America/Toronto')).toEqual({ timeZone: 'America/Toronto' })
+    // Picked by hand: sent, and it no longer follows the country.
+    expect(savedTimeZonePatch({ timeZone: 'America/Chicago' }, 'America/Chicago')).toEqual({
+      timeZone: 'America/Chicago',
+      timeZoneFollowsCountry: false,
+    })
+    expect(savedTimeZonePatch({}, null)).toEqual({})
   })
 })
 

@@ -380,32 +380,3 @@ const SOURCE_WORDS: Record<WorkspaceCountrySource, string> = {
 /** "Automatic (Germany, from your assistant's number)". */
 export const automaticCountryLabel = (country: string, source: WorkspaceCountrySource): string =>
   `Automatic (${phoneCountryName(country)}, ${SOURCE_WORDS[source] || 'set'})`
-
-/** EU and EEA countries and Switzerland: 112 everywhere. */
-const EMERGENCY_112 =
-  'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO CH MC SM AD IN'.split(' ')
-const EMERGENCY_NUMBERS: Readonly<Record<string, string>> = {
-  ...Object.fromEntries(EMERGENCY_112.map(c => [c, '112'])),
-  US: '911',
-  CA: '911',
-  PR: '911',
-  VI: '911',
-  GU: '911',
-  AS: '911',
-  MP: '911',
-  MX: '911',
-  PH: '911',
-  GB: '999',
-  AU: '000',
-  NZ: '111',
-  JP: '110 for the police or 119 for fire and an ambulance',
-  KR: '112 for the police or 119 for fire and an ambulance',
-}
-
-/**
- * What callers in danger are told to dial in a country, as the assistant says it: "911" in the US and Canada, "112" in
- * the EU, EEA and Switzerland, "999" in the UK, "000" in Australia, "110 for the police or 119 for fire and an
- * ambulance" in Japan; for a country not listed, "the local emergency number" (a wrong number is worse than none).
- */
-export const emergencyNumberOf = (country: string | null | undefined): string =>
-  (country && EMERGENCY_NUMBERS[country.trim().toUpperCase()]) || 'the local emergency number'

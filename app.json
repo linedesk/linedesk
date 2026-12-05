@@ -1,0 +1,67 @@
+{
+  "name": "Linedesk",
+  "description": "The open-source AI receptionist: answers calls, books appointments and hands over to a person. Self-hosted on Heroku with LiveKit Cloud for call audio.",
+  "repository": "https://github.com/linedesk/linedesk",
+  "logo": "https://raw.githubusercontent.com/linedesk/linedesk/main/brand/linedesk-icon-512.png",
+  "keywords": ["ai", "receptionist", "voice", "telephony", "livekit"],
+  "stack": "container",
+  "formation": {
+    "web": { "quantity": 1, "size": "basic" },
+    "worker": { "quantity": 1, "size": "standard-2x" }
+  },
+  "addons": [{ "plan": "heroku-postgresql:essential-0" }],
+  "env": {
+    "PUBLIC_URL": {
+      "description": "The app's https:// address, without a trailing slash. Heroku shows it after the app is created (Settings › Domains, or `heroku apps:info`): set it then, together with LINEDESK_API_URL.",
+      "required": false
+    },
+    "LINEDESK_API_URL": {
+      "description": "Where the voice agent reaches the API: the same https:// address as PUBLIC_URL. Set it after the app is created.",
+      "required": false
+    },
+    "SECRETS_KEY": {
+      "description": "Encrypts the keys you connect in the app. 32 random bytes, base64: the output of `openssl rand -base64 32`. Keep it: without it the stored keys cannot be read."
+    },
+    "BETTER_AUTH_SECRET": {
+      "description": "Signs sessions.",
+      "generator": "secret"
+    },
+    "AGENT_API_TOKEN": {
+      "description": "The voice agent's token for the API (at least 64 random characters, as AGENT_PUBLIC_ENTRY=on needs).",
+      "generator": "secret"
+    },
+    "AGENT_PUBLIC_ENTRY": {
+      "description": "The agent reaches the API over the public address (Heroku has no private network between dynos).",
+      "value": "on"
+    },
+    "READ_SYNC": {
+      "description": "Heroku Postgres has no logical replication, so no Electric: the browser polls the API for changes.",
+      "value": "poll"
+    },
+    "PGSSLMODE": {
+      "description": "Heroku Postgres needs TLS with a certificate Node cannot check: encrypted, not verified.",
+      "value": "no-verify"
+    },
+    "LINEDESK_TRUSTED_PROXY_RANGES": {
+      "description": "Heroku's router connects from private addresses: Caddy keeps the client address and scheme it forwards.",
+      "value": "private_ranges"
+    },
+    "LINEDESK_CSP_CONNECT": {
+      "description": "Browsers connect to LiveKit Cloud for test calls (the project's host and the region host it hands out).",
+      "value": "wss://*.livekit.cloud https://*.livekit.cloud"
+    },
+    "LIVEKIT_URL": {
+      "description": "Your LiveKit Cloud project's URL, wss://<project>.livekit.cloud (cloud.livekit.io › Settings › Keys)."
+    },
+    "LIVEKIT_API_KEY": {
+      "description": "The LiveKit Cloud project's API key."
+    },
+    "LIVEKIT_API_SECRET": {
+      "description": "The LiveKit Cloud project's API secret."
+    },
+    "LIVEKIT_SIP_ENDPOINT": {
+      "description": "The project's SIP URI without sip:, e.g. <id>.sip.livekit.cloud (cloud.livekit.io › Telephony). Needed for real phone numbers.",
+      "required": false
+    }
+  }
+}

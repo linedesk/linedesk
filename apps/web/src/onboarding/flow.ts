@@ -11,7 +11,7 @@ import {
   CARRIER_LABELS,
   DEFAULT_BUSINESS_HOURS,
   completePhone,
-  emergencyNumberOf,
+  emergencyNumbersOf,
   type ForwardingGuide,
   type ForwardingMode,
   forwardingInstructions,
@@ -1129,13 +1129,30 @@ export function urgentCasesFrom(instructions: string | undefined): string | null
 }
 
 /**
+ * The number(s) to call in an emergency, as the note under "Urgent means" names them: one number where police,
+ * ambulance and fire share it ("911"), else each service with its own ("999 for the police, 998 for an ambulance or
+ * 997 for fire"); "the local emergency number" where the country's are not known.
+ */
+export function emergencyWords(country: string | null | undefined): string {
+  const { t } = i18n()
+  const n = emergencyNumbersOf(country)
+  if (!n) return t('onboarding.flow.emergency.unknown')
+  const { police, ambulance, fire } = n
+  if (police === ambulance && ambulance === fire) return police
+  if (ambulance === fire) return t('onboarding.flow.emergency.policeApart', { police, other: fire })
+  if (police === ambulance) return t('onboarding.flow.emergency.fireApart', { fire, other: police })
+  if (police === fire) return t('onboarding.flow.emergency.ambulanceApart', { ambulance, other: police })
+  return t('onboarding.flow.emergency.three', { police, ambulance, fire })
+}
+
+/**
  * The fixed line under "Urgent means": emergencies are not the business's to handle (EMERGENCY_RULE in the prompt), with
- * the emergency number of the workspace country (911 in the US).
+ * the emergency number of the workspace country (911 in the US). Only the owner reads it: the prompt names no number.
  */
 export const EMERGENCY_NOTE = (name: string, country = 'US') =>
   i18n().t('onboarding.flow.emergencyNote', {
     name,
-    emergency: emergencyNumberOf(country),
+    emergency: emergencyWords(country),
   })
 
 /** What is wrong, and where: no choice made, the mobile field, the condition, or the contact list itself. */

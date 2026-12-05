@@ -187,6 +187,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The icon before the value (Select's `icon`): on the text's centre line, the value still ending in an ellipsis. */
+.k-select-btn > .k-select-with-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.k-select-btn .k-select-lead {
+  flex: none;
+}
+.k-select-btn .k-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .k-select-btn:hover:not(:disabled) {
   background: var(--surface-hover);
 }

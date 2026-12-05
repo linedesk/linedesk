@@ -1,0 +1,95 @@
+# Render Blueprint: the "Deploy to Render" button (docs/help/developers/render.md, docs/self-hosting.md "Render").
+# Three parts, all from the images published on each release (ghcr.io/linedesk/linedesk/*):
+#   linedesk        the all-in-one `app` image (API, web app and Caddy) as the web service
+#   linedesk-agent  the voice agent as a background worker
+#   linedesk-db     Render Postgres. It has no logical replication, so no Electric: the browser polls the API
+#                   (READ_SYNC=poll, docs/self-hosting.md "Without Electric").
+# Call audio and phone calls run on LiveKit Cloud (Render has no public UDP ports). Render asks for the values marked
+# `sync: false` once, when the Blueprint is created (an environment group cannot ask, so LiveKit's values live on the
+# web service and the agent reads them from there). Render generates the other secrets (32 random bytes, base64).
+# The agent reaches the API over Render's private network only (the internal listener, port 3100), never over the
+# public address. The images are pinned to a release; each release moves the tag (the maintainers' release
+# checklist), and a redeploy keeps the pinned version.
+services:
+  - type: web
+    name: linedesk
+    runtime: image
+    image:
+      # The tag moves with each release (v0.2.15 until the first release that holds this Blueprint's needs).
+      url: ghcr.io/linedesk/linedesk/app:v0.2.15
+    plan: starter
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: linedesk-db
+          property: connectionString
+      - key: READ_SYNC
+        value: poll
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: SECRETS_KEY
+        generateValue: true
+      # The internal listener (the agent's way in, port 3100) on every interface, so the agent reaches it over
+      # Render's private network; Render routes only the service's main port from the internet.
+      - key: LINEDESK_INTERNAL_BIND
+        value: all
+      - key: AGENT_API_TOKEN
+        generateValue: true
+      # Browsers connect to LiveKit Cloud for test calls: its project host and the region host it hands out.
+      - key: LINEDESK_CSP_CONNECT
+        value: wss://*.livekit.cloud https://*.livekit.cloud
+      # LiveKit Cloud: Render asks for these once, when the Blueprint is created; the agent takes them from here.
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: LIVEKIT_SIP_ENDPOINT
+        sync: false
+  - type: worker
+    name: linedesk-agent
+    runtime: image
+    image:
+      # The tag moves with each release (v0.2.15 until the first release that holds this Blueprint's needs).
+      url: ghcr.io/linedesk/linedesk/agent:v0.2.15
+    plan: standard
+    # On a deploy the old agent finishes its running calls first, for up to Render's maximum of 5 minutes.
+    maxShutdownDelaySeconds: 300
+    envVars:
+      - key: AGENT_API_TOKEN
+        fromService:
+          type: web
+          name: linedesk
+          envVarKey: AGENT_API_TOKEN
+      # The web service's host name on the private network; the agent adds the internal port (http://<host>:3100).
+      - key: LINEDESK_API_HOST
+        fromService:
+          type: web
+          name: linedesk
+          property: host
+      - key: LIVEKIT_URL
+        fromService:
+          type: web
+          name: linedesk
+          envVarKey: LIVEKIT_URL
+      - key: LIVEKIT_API_KEY
+        fromService:
+          type: web
+          name: linedesk
+          envVarKey: LIVEKIT_API_KEY
+      - key: LIVEKIT_API_SECRET
+        fromService:
+          type: web
+          name: linedesk
+          envVarKey: LIVEKIT_API_SECRET
+
+databases:
+  - name: linedesk-db
+    plan: basic-256mb
+    databaseName: linedesk
+    user: linedesk
+    postgresMajorVersion: "17"
+    # No access from the internet: only this workspace's services, over the private network.
+    ipAllowList: []

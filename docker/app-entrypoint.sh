@@ -31,11 +31,21 @@ if [ "${WEBHOOK_ALLOW_PRIVATE_URLS:-}" = true ]; then
 fi
 
 # Caddy (docker/Caddyfile): the public site on $PORT (plain HTTP; the platform's router terminates TLS) unless
-# SITE_ADDRESS says otherwise, the API and the web files on the loopback, the internal listener on the loopback only.
+# SITE_ADDRESS says otherwise, the API and the web files on the loopback, the internal listener (the voice agent's way
+# in) on the loopback only, unless LINEDESK_INTERNAL_BIND=all: then on every interface, for an agent in another
+# container on the platform's private network (render.yaml). Only where that port is not reachable from the internet.
+INTERNAL_BIND="${LINEDESK_INTERNAL_BIND:-loopback}"
+case "$INTERNAL_BIND" in
+  loopback | all) ;;
+  *)
+    echo "LINEDESK_INTERNAL_BIND=$INTERNAL_BIND: use loopback (the default) or all." >&2
+    exit 1
+    ;;
+esac
 export SITE_ADDRESS="${SITE_ADDRESS:-:$PORT}"
 export API_HOST=127.0.0.1 LINEDESK_API_UPSTREAM_PORT="$API_PORT"
 export WEB_HOST=127.0.0.1 LINEDESK_WEB_UPSTREAM_PORT="$WEB_PORT"
-export LINEDESK_INTERNAL_PORT="$INTERNAL_PORT" LINEDESK_INTERNAL_BIND=loopback
+export LINEDESK_INTERNAL_PORT="$INTERNAL_PORT" LINEDESK_INTERNAL_BIND="$INTERNAL_BIND"
 # No admin endpoint: the API shares this loopback, and nothing here reloads Caddy.
 export LINEDESK_CADDY_ADMIN=off
 # No LiveKit in this container: /rtc goes to LIVEKIT_UPSTREAM when you run one (host:port), else it answers 502.
@@ -43,6 +53,15 @@ export LIVEKIT_UPSTREAM="${LIVEKIT_UPSTREAM:-127.0.0.1:7880}"
 # The API trusts Caddy's X-Forwarded-For hop (apps/api/src/client-ip.ts); Caddy decides who the client is.
 export TRUSTED_PROXIES="${TRUSTED_PROXIES:-127.0.0.1}"
 export LINEDESK_INSTALL_TYPE="${LINEDESK_INSTALL_TYPE:-docker}"
+# The site's address (sign-in, links in emails): WEB_ORIGIN and BETTER_AUTH_URL; one of them alone sets the other;
+# neither: PUBLIC_URL, else the address Render gives a web service (RENDER_EXTERNAL_URL), so a Render Blueprint needs
+# no address typed in.
+public_url="${WEB_ORIGIN:-${BETTER_AUTH_URL:-${PUBLIC_URL:-${RENDER_EXTERNAL_URL:-}}}}"
+if [ -n "$public_url" ]; then
+  export WEB_ORIGIN="${WEB_ORIGIN:-$public_url}" BETTER_AUTH_URL="${BETTER_AUTH_URL:-$public_url}"
+  export PUBLIC_URL="${PUBLIC_URL:-$WEB_ORIGIN}"
+fi
+
 # Caddy and the API share this environment: the API may check the CSP's LIVEKIT_PUBLIC_URL against a LiveKit URL
 # stored in the app (provider-test.ts). With docker compose the proxy has its own environment.
 export LINEDESK_PROXY_ENV=shared
