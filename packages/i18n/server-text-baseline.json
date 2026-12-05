@@ -128,7 +128,7 @@
   "packages/actions/src/api-keys.ts": 3,
   "packages/actions/src/apps.ts": 5,
   "packages/actions/src/area-codes.ts": 493,
-  "packages/actions/src/assistant-prompt.ts": 19,
+  "packages/actions/src/assistant-prompt.ts": 17,
   "packages/actions/src/assistant-versions.ts": 43,
   "packages/actions/src/authenticator.ts": 4,
   "packages/actions/src/billing-admin.ts": 14,
@@ -162,7 +162,7 @@
   "packages/actions/src/openapi.ts": 36,
   "packages/actions/src/outbound.ts": 3,
   "packages/actions/src/personal-keys.ts": 3,
-  "packages/actions/src/prompt-texts.ts": 63,
+  "packages/actions/src/prompt-texts.ts": 61,
   "packages/actions/src/provider-health.ts": 1,
   "packages/actions/src/records.ts": 1,
   "packages/actions/src/rights.ts": 1,
@@ -181,5 +181,5 @@
   "packages/actions/src/webhooks.ts": 9,
   "packages/actions/src/workspace-creation.ts": 1,
   "packages/actions/src/workspace-icon.ts": 2,
-  "packages/actions/src/workspace-locale.ts": 8
+  "packages/actions/src/workspace-locale.ts": 7
 }
