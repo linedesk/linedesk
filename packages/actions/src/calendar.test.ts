@@ -86,6 +86,8 @@ describe('calendar.findSlots', () => {
       'mail.getAnalysis',
       'member.list',
       'notifications.get',
+      'numberRequest.addressDetails',
+      'numberRequest.addressSuggestions',
       'numberRequest.areas',
       'numberRequest.getProfile',
       'numberRequest.letterOfIntent',

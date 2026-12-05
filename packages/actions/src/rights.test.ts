@@ -96,6 +96,8 @@ const expectedRights: Record<Right, readonly string[]> = {
     // A local number where the carrier checks the business first (number-requests.ts): settings:write.
     'numberRequest.requirements',
     'numberRequest.areas',
+    'numberRequest.addressSuggestions',
+    'numberRequest.addressDetails',
     'numberRequest.getProfile',
     'numberRequest.saveProfile',
     'numberRequest.copyProfile',
