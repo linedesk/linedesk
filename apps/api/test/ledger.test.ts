@@ -19,7 +19,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { db } from '../src/db.ts'
 import {
   decideRecharge,
-  extraNumbersOnBill,
+  paidNumberCentsOnBill,
+  paidNumbersOf,
   ledgerDifferences,
   type PostOutcome,
   postCallUsage,
@@ -363,7 +364,7 @@ describe('the recharge decision', () => {
     ).toMatchObject([{ kind: 'recharge_cap_reached', ref: '2026-11' }])
   })
 
-  test('extra numbers on our carrier account count beyond one per workspace', async () => {
+  test('numbers on our carrier account pay their carrier price beyond the included first one (LIN-938)', async () => {
     const b = await billFor('active')
     // e164 is unique across the install: draw three distinct numbers up front so no insert can repeat one.
     const drawn = new Set<string>()
@@ -378,7 +379,16 @@ describe('the recharge decision', () => {
     await db.update(phone_numbers).set({ purchased: true }).where(eq(phone_numbers.workspace_id, b.ws.id))
     await db.insert(phone_numbers).values([first!, second!])
     await db.insert(phone_numbers).values({ ...own!, carrier_account: 'workspace' })
-    expect(await db.transaction(tx => extraNumbersOnBill(tx, b.bill.id))).toBe(2)
+    // The two further numbers pay their stored price (1:1), the first is included (at most the cut-off).
+    // The $1 number costs the least a paid number does (NUMBER_MIN_CENTS, $3).
+    await db.update(phone_numbers).set({ monthly_cents: 100 }).where(eq(phone_numbers.id, first!.id))
+    await db.update(phone_numbers).set({ monthly_cents: 400 }).where(eq(phone_numbers.id, second!.id))
+    const paid = await db.transaction(tx => paidNumbersOf(tx, b.bill.id))
+    expect(paid.map(n => n.monthlyCents).sort()).toEqual([300, 400])
+    expect(await db.transaction(tx => paidNumberCentsOnBill(tx, b.bill.id))).toBe(700)
+    // A first number dearer than the cut-off is paid in full too.
+    const dear = await db.transaction(tx => paidNumbersOf(tx, b.bill.id, { includedNumberMaxCents: 0 }))
+    expect(dear).toHaveLength(3)
   })
 })
 

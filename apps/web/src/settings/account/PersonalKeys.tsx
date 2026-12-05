@@ -13,7 +13,9 @@ import { Badge, Button } from '../../ui/kit.tsx'
 import { List, ListEmpty, ListRow } from '../../ui/list.tsx'
 import { Loading, SkeletonList } from '../../ui/LoadStates.tsx'
 import { Section } from '../fields.tsx'
+import { useImpersonating } from '../../supportAccess.ts'
 import { callAction, readAction } from '../settings-api.ts'
+import { loadSupportKeys, SUPPORT } from './account-api.ts'
 import { StepUpFields, StepUpSubmit, useKeyStepUp } from './KeyStepUp.tsx'
 
 const KEYS = 'personalKey.list'
@@ -22,7 +24,9 @@ const day = (iso: string) => fmt().dateTime(new Date(iso), { month: 'short', day
 
 export function PersonalKeys() {
   const t = useT()
-  const keys = useQuery(KEYS, loadKeys, { persist: true })
+  const support = useImpersonating()
+  // During support access: the person's keys as they see them, never kept (account/index.tsx, AccountSettings).
+  const keys = useQuery(support ? SUPPORT.keys : KEYS, support ? loadSupportKeys : loadKeys, { persist: !support })
   const [creating, setCreating] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
   const active = keys.data?.keys.filter(k => !k.revoked_at) ?? []

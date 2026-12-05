@@ -62,6 +62,8 @@ describe('inbox views', () => {
     ]
     expect(listFor(calls, 'you', now).map(c => c.id)).toEqual(['live', 'new', 'old'])
     expect(countsFor(calls, now).you).toBe(3)
+    expect(listFor(calls, 'all', now).map(c => c.id)).toEqual(['live', 'new', 'old'])
+    expect(countsFor(calls, now).all).toBe(3)
   })
 })
 
@@ -279,11 +281,11 @@ describe('opening a call', () => {
 })
 
 describe('visibleSplits', () => {
-  const none = { you: 0, ai: 0, spam: 0, reminders: 0, done: 0, mine: 0, member: 0, unassigned: 0 }
+  const none = { all: 0, you: 0, ai: 0, spam: 0, reminders: 0, done: 0, mine: 0, member: 0, unassigned: 0 }
   it('shows Spam only while there is a spam call or the view is open', () => {
-    expect(visibleSplits(none, 'you')).toEqual(['you', 'ai'])
-    expect(visibleSplits({ ...none, spam: 1 }, 'you')).toEqual(['you', 'ai', 'spam'])
-    expect(visibleSplits(none, 'spam')).toEqual(['you', 'ai', 'spam'])
+    expect(visibleSplits(none, 'all')).toEqual(['all', 'you', 'ai'])
+    expect(visibleSplits({ ...none, spam: 1 }, 'all')).toEqual(['all', 'you', 'ai', 'spam'])
+    expect(visibleSplits(none, 'spam')).toEqual(['all', 'you', 'ai', 'spam'])
   })
 })
 

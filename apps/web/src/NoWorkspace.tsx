@@ -124,10 +124,9 @@ export function NoWorkspace({ me, lostWorkspace = null, onDone, onOpenInvite }: 
   if (hash.startsWith('#account')) return <AccountPage onBack={leave} />
   // On a white-label partner's team: the partner area is their place until they open a client workspace.
   const partner = me?.partners?.[0]
-  if (partner && hash === PARTNER_AGENT_HASH && partner.role === 'owner' && !me?.impersonation)
+  if (partner && hash === PARTNER_AGENT_HASH && partner.role === 'owner')
     return <PartnerAgentSetup partner={partner} onFirstWorkspace={onDone} />
-  if (partner && !hash.startsWith('#admin') && !me?.impersonation)
-    return <PartnerArea partner={partner} onFirstWorkspace={onDone} />
+  if (partner && !hash.startsWith('#admin')) return <PartnerArea partner={partner} onFirstWorkspace={onDone} />
   if (me && admin && hash.startsWith('#admin')) {
     if (me.adminSecondFactor) return <SecondFactorPrompt state={me.adminSecondFactor} onExit={leave} />
     return <AdminMode currentUserId={me.actorId} onExit={leave} />

@@ -41,8 +41,11 @@ export function AiButton({
   size = 'sm',
   className,
   spark,
+  disabled = false,
 }: {
   label: string
+  /** Shown but not offered (support access: an agent's setup link is the person's own); `title` says why. */
+  disabled?: boolean
   /** A spark that stands in for the agents' marks where the button is narrow (the setup top bar on a phone, styles.css). */
   spark?: boolean
   title: string
@@ -54,7 +57,7 @@ export function AiButton({
     .filter(Boolean)
     .join(' ')
   return (
-    <button type="button" className={cls} onClick={onClick} title={title} aria-label={label}>
+    <button type="button" className={cls} onClick={onClick} title={title} aria-label={label} disabled={disabled}>
       <AgentMarks />
       {spark && <Icon name="spark" size={14} className="ai-spark" />}
       <span className="ai-label">{label}</span>

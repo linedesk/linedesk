@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+app/screenshots/
+# Firebase's file for push comes from CI's secrets, never from the repository.
+app/google-services.json

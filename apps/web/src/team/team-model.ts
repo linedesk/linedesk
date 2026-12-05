@@ -45,6 +45,16 @@ export const rolesFor = (data: TeamData) => (isOwner(data) ? teamRoles : assigna
 export const teamAsShown = (data: TeamData | null, supportAccess: boolean): TeamData | null =>
   data && supportAccess ? { ...data, canManage: false } : data
 
+/**
+ * The invite row under the members: for those who manage the team. During any support access (also with edits
+ * allowed) it shows as the person sees it, but disabled: inviting stays refused then (impersonation-guard.ts), so the
+ * admin cannot invite themselves and keep the workspace after the hour.
+ */
+export function inviteFormState(data: TeamData | null, impersonating: boolean): 'hidden' | 'disabled' | 'open' {
+  if (!data?.canManage) return 'hidden'
+  return impersonating ? 'disabled' : 'open'
+}
+
 export const canRemove = (data: TeamData, m: TeamMember) =>
   data.canManage && m.role !== 'owner' && m.userId !== data.me && !m.partner
 

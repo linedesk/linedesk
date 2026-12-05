@@ -250,6 +250,7 @@ const AUDITED_ACTION_NAMES = [
   'billing.setCap',
   'billing.setConcurrency',
   'billing.moveWorkspace',
+  'billing.requireCheckout',
   'billing.transferOwner',
   'billing.reviewHold',
   'billingRules.set',

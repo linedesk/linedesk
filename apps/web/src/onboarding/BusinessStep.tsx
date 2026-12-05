@@ -614,7 +614,8 @@ function ReviewProfile({
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(proposal, language))
   // Another country picked (or the workspace's loaded): the default texts follow its language, during render.
   if (draft.language !== language) setDraft(draftInLanguage(draft, language, assistant.name))
-  // A workspace on a Linedesk Cloud bill is served only in the sign-up countries: a business elsewhere stops here.
+  // A workspace on a Linedesk Cloud bill is served only in the countries its owner may sign up in (every country but
+  // the excluded ones, invite-only ones for invited addresses): a business elsewhere stops here.
   const served = settings?.servedCountries ?? null
   const notServed = countryNotServed(country, served)
   // The time zone: the workspace's (set when it was made, from its country), the listing's when Google has one, until
@@ -677,7 +678,7 @@ function ReviewProfile({
       ? t('onboarding.business.review.about', { name: draft.name.trim() })
       : t(word('onboarding.business.review.aboutYours'))
 
-  // A business in a country not served yet: the step stops here. Only the calm "not yet" note and the country (to pick
+  // A business in a country not served: the step stops here. Only the calm "not yet" note and the country (to pick
   // the right one when the listing's is wrong); Back looks the business up again. Nothing else to fill in.
   if (notServed)
     return (
@@ -685,11 +686,9 @@ function ReviewProfile({
         <div className="ob-body">
           <StepHead title={heading} />
           <Note tone="info" title={t('auth.signup.notYetTitle')} role="status">
-            {t('onboarding.business.notServedIn', {
+            {t('onboarding.business.notServedHere', {
               brand: brandName(),
               country: phoneCountryName(country, i18n()),
-              // The countries it is served in (servedCountries), named in the reader's language.
-              countries: i18n().format.list((served ?? []).map(c => phoneCountryName(c, i18n()))),
             })}
           </Note>
           <FormField

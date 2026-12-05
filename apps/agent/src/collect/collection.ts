@@ -8,7 +8,8 @@ import type { Collector } from './collectors.ts'
 export const MAX_ATTEMPTS = 3
 
 export type CollectOutcome =
-  | { status: 'confirmed'; label: string; value: string }
+  /** `asSaid`: taken as the caller said it (the name), never read back or confirmed. */
+  | { status: 'confirmed'; label: string; value: string; asSaid?: true }
   /** Out of tries: `partial` is the best unconfirmed guess, if any. */
   | { status: 'incomplete'; label: string; partial: string | null }
   | { status: 'declined'; label: string; reason: string }
@@ -89,6 +90,9 @@ export class Collection<Args extends Record<string, unknown>, T> {
     if (!parsed.ok) return parsed.ask ? { say: parsed.problem } : this.fail(parsed.problem)
     this.pending = { value: parsed.value }
     this.lastHeard = this.collector.display(parsed.value)
+    // Taken as said (the name): the step ends here, nothing is read back or confirmed.
+    if (this.collector.asSaid)
+      return this.finish({ status: 'confirmed', label: this.collector.label, value: this.lastHeard, asSaid: true })
     const inLanguage = this.englishOnly ? undefined : this.collector.readBackInLanguage?.(parsed.value)
     const readBack =
       inLanguage ??
@@ -194,6 +198,8 @@ export function describeOutcome(
 ): string {
   switch (outcome.status) {
     case 'confirmed':
+      if (outcome.asSaid)
+        return `The caller gave the ${outcome.label}: ${outcome.value}. It is taken as said: do not read it back, and do not ask the caller to confirm, spell or repeat it. The owner gets it with the call; use exactly this in a booking.`
       return `The caller confirmed the ${outcome.label}: ${outcome.value}. The owner gets it with the call; use exactly this in a booking, and do not ask for it again.`
     case 'incomplete':
       return `Could not get a confirmed ${outcome.label}${outcome.partial ? `; best guess (not confirmed): ${outcome.partial}` : ''}. Tell the caller you will note what you have and someone will call them back, and do not ask for it again.`
@@ -204,12 +210,16 @@ export function describeOutcome(
         return `The caller did not give the ${outcome.label} (${outcome.reason}). Tell the caller nobody can call them back without a number, and ask once more.`
       return `The caller did not want to give the ${outcome.label} (${outcome.reason}). Go on without it.`
     case 'question':
-      return `While you were getting the ${outcome.label}, the caller asked: "${outcome.question}". Answer that now, in a sentence or two${outcome.partial ? ` (heard so far, not confirmed: ${outcome.partial})` : ''}. Then, if you still need the ${outcome.label}, get it again with the same tool.`
+      return `While you were getting the ${outcome.label}, the caller said: "${outcome.question}". Reply to that now as a person would, in a sentence or two, with what they most likely mean at this point of the call; do not repeat their words back${outcome.partial ? ` (heard so far, not confirmed: ${outcome.partial})` : ''}. Then, if you still need the ${outcome.label}, get it again with the same tool.`
   }
 }
 
 /** One line for the call's transcript (the team sees how the value was taken). */
-export function outcomeEvent(outcome: CollectOutcome, words: Pick<Words, 't'> = english, label = outcome.label): string {
+export function outcomeEvent(
+  outcome: CollectOutcome,
+  words: Pick<Words, 't'> = english,
+  label = outcome.label,
+): string {
   const what = label.charAt(0).toLocaleUpperCase() + label.slice(1)
   if (outcome.status === 'confirmed') return words.t('call.event.step.confirmed', { what })
   if (outcome.status === 'declined') return words.t('call.event.step.declined', { what })

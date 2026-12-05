@@ -468,7 +468,7 @@ describe('billing.overview', () => {
     expect((await act(payer, 'billing.state', {})).body.data.bill).not.toBeNull()
   })
 
-  test('never to an impersonation, an API key, a personal key or a setup link: the invoice links work without a login (review of #1007, M-1)', async () => {
+  test('never to an API key, a personal key or a setup link; support access reads it without the invoice links, which work without a login (review of #1007, M-1)', async () => {
     const b = await billed()
     await db.insert(billing_invoices).values({
       stripe_invoice_id: rid('in'),
@@ -487,7 +487,6 @@ describe('billing.overview', () => {
     }
     const impersonation = { by: rid('user'), sessionId: 'sess', expiresAt: new Date(Date.now() + 60_000) }
     for (const extra of [
-      { impersonation },
       { apiKeyId: 'key_x' },
       { personalKeyId: 'pk_x' },
       { setupKeyId: 'sk_x', setupWorkspaceId: b.ws.id, setupWorkspaceRole: 'owner' as const },
@@ -497,7 +496,7 @@ describe('billing.overview', () => {
       expect(JSON.stringify(res.body)).not.toContain('stripe.test')
     }
     // The handler refuses on its own too, whatever the guard in front of it lets through.
-    for (const extra of [{ impersonation }, { apiKeyId: 'key_x' }, { setupKeyId: 'sk_x' }, { personalKeyId: 'pk_x' }])
+    for (const extra of [{ apiKeyId: 'key_x' }, { setupKeyId: 'sk_x' }, { personalKeyId: 'pk_x' }])
       await expect(
         db.transaction(tx =>
           billingPageHandlers['billing.overview']!(
@@ -510,6 +509,11 @@ describe('billing.overview', () => {
           ),
         ),
       ).rejects.toThrow(/signed in|owner/)
+    // An admin signed in as the owner sees the bill and its invoices as the owner does, without the links.
+    const seen = await runAction('billing.overview', {}, { ...owner, impersonation })
+    expect(seen.status).toBe(200)
+    expect(JSON.stringify(seen.body)).toContain('"totalCents":2000')
+    expect(JSON.stringify(seen.body)).not.toContain('stripe.test')
     // The owner, signed in as themselves: the invoice's page, and no PDF link of our own (I-1).
     const [invoice] = (await overview(b.owner)).bill.invoices
     expect(invoice).toMatchObject({ url: 'https://invoice.stripe.test/i/open' })
@@ -996,7 +1000,7 @@ describe('what the customer reads about the bill (billing tour, G3)', () => {
     expect((await overview(b.owner)).bill).toMatchObject({
       rechargePending: null,
       heldForReview: false,
-      extraNumberCents: 300,
+      includedNumberMaxCents: 200,
       // The plan card's prices (ui/PlanCard.tsx), the same facts as on the activation step.
       prices: {
         includedNumbers: 1,
@@ -1004,7 +1008,7 @@ describe('what the customer reads about the bill (billing tour, G3)', () => {
         includedCalls: 5,
         standardMicrosPerMinute: 50_000,
         premiumMicrosPerMinute: 100_000,
-        extraNumberCents: 300,
+        includedNumberMaxCents: 200,
       },
     })
     await db.insert(billing_recharges).values({ id: rid('rc'), billing_account_id: b.billId, amount_cents: 3000 })
@@ -1022,8 +1026,8 @@ describe('what the customer reads about the bill (billing tour, G3)', () => {
 
   test('a comped bill: its numbers are free', async () => {
     const b = await billed({ status: 'comped' })
-    expect((await overview(b.owner)).bill.extraNumberCents).toBe(0)
-    expect((await overview(b.owner)).bill.prices.extraNumberCents).toBe(0)
+    expect((await overview(b.owner)).bill.includedNumberMaxCents).toBeNull()
+    expect((await overview(b.owner)).bill.prices.includedNumberMaxCents).toBeNull()
   })
 })
 

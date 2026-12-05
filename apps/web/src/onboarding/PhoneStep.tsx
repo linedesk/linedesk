@@ -1,7 +1,13 @@
 // The phone step: connect a number the assistant answers, then (for a number the business keeps) the forwarding code.
 // It leads with keeping the business's number: a new number to give out reaches the assistant only when dialled.
 
-import { buyableAreaCode, buyOfferIn, offerAreaCodes, offerHasAreaCode } from '@linedesk/actions'
+import {
+  buyableAreaCode,
+  buyOfferIn,
+  FOREIGN_NUMBER_DEFAULT_COUNTRY,
+  offerAreaCodes,
+  offerHasAreaCode,
+} from '@linedesk/actions'
 import type { PhoneNumber } from '@linedesk/db/types'
 import { T, useT } from '@linedesk/i18n/react'
 import { useEffect, useState } from 'react'
@@ -10,6 +16,7 @@ import { isNativeApp } from '../native/mobile/platform.ts'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { AreaCodeInput } from '../settings/AreaCodeInput.tsx'
 import { CarrierNumberInput } from '../settings/CarrierNumberInput.tsx'
+import { ConnectOwnCarrier } from '../settings/Carrier.tsx'
 import { NearbyAreaCodes } from '../settings/NearbyAreaCodes.tsx'
 import { useWorkspaceSettings, useWriteAction } from '../settings/settings-api.ts'
 import { useAssistant, useAssistantName, useRows, useRun } from '../store.tsx'
@@ -27,8 +34,17 @@ import {
   areaCodeOf,
   beingSetUpText,
   billedNumberNote,
+  freeNumberNote,
+  numbersFreeHere,
   billedNumberPrice,
   buyingCountry,
+  foreignNumberChoice,
+  foreignNumberLinkText,
+  foreignNumberText,
+  ownCarrierLinkText,
+  ownCarrierText,
+  billedSurchargeText,
+  withSpace,
   buyOffersOf,
   buyUnavailableText,
   carrierName,
@@ -61,9 +77,9 @@ type Props = {
   clearError: () => void
   /** An instance admin: hints about the server link to Server admin › Providers; everyone else is told whom to ask. */
   admin: boolean
-  /** On a bill: what each number beyond the included one costs a month (`me.workspace.extraNumberCents`); null off
+  /** On a bill: what each number beyond the included one costs a month (`me.workspace.includedNumberMaxCents`); null off
    * billing and on a comped bill. A white-label client passes `partnerManaged`: its people see no prices. */
-  extraNumberCents?: number | null
+  includedNumberMaxCents?: number | null
   partnerManaged?: boolean
   onBack: () => void
   onNext: () => void
@@ -72,7 +88,10 @@ type Props = {
 /** A number is never skipped, only connected later: it stays in the go-live checklist. */
 function useLater() {
   const t = useT()
-  return { laterLabel: t('onboarding.phone.later'), laterTitle: t('onboarding.phone.laterTitle') }
+  return {
+    laterLabel: t('onboarding.phone.later'),
+    laterTitle: t('onboarding.phone.laterTitle'),
+  }
 }
 
 export function PhoneStep(p: Props) {
@@ -123,7 +142,9 @@ function Unavailable({
               <T
                 k="onboarding.phone.unavailable.ledeAdmin"
                 values={{
-                  link: appLink('#admin/providers/telephony', { title: detail ?? undefined }),
+                  link: appLink('#admin/providers/telephony', {
+                    title: detail ?? undefined,
+                  }),
                 }}
               />
             ) : (
@@ -144,7 +165,7 @@ function Choose({
   onBack,
   onNext,
   firstAreaCode,
-  extraNumberCents = null,
+  includedNumberMaxCents = null,
   partnerManaged = false,
 }: Props & { firstAreaCode: string }) {
   const t = useT()
@@ -157,19 +178,30 @@ function Choose({
   // Outside the countries numbers can be bought in (the install's buy offers), only a number the business already has
   // (offersBuying). Unknown yet: every buyable area code, and the one picked names the country (buyingCountry).
   const offers = buyOffersOf(status)
-  // The country the owner was shown (picked, the listing's, the workspace's, else its hint) when it has a buy offer.
-  const country = buyingCountry(useWorkspaceCountry(), offers)
+  const place = useWorkspaceCountry()
+  // No local numbers for the business's country (or a dearer one): a number of another country (the US) to forward
+  // its line to (global rollout). Required where nothing local can be bought; else the owner may switch to it.
+  const foreign = foreignNumberChoice(place, offers, includedNumberMaxCents)
+  const [pickedAbroad, setPickedAbroad] = useState(false)
+  const abroad = !!foreign && (foreign.required || pickedAbroad)
+  // The country the owner was shown (picked, the listing's, the workspace's, else its hint) when it has a buy offer;
+  // the other country's when the number is bought there.
+  const country = abroad ? FOREIGN_NUMBER_DEFAULT_COUNTRY : buyingCountry(place, offers)
   const offer = buyOfferIn(offers, country)
   const boughtNumbers = useRows('phone_numbers').filter(n => n.purchased && n.carrier_account === 'install').length
   // The iOS and Android app buys nothing (LIN-874): a number the plan does not include (paid from the balance) is not
   // offered there; the plan's own first number still is.
   const paidInApp =
-    isNativeApp() && !partnerManaged && billedNumberPrice(extraNumberCents, status.provider, boughtNumbers) !== null
+    isNativeApp() &&
+    !partnerManaged &&
+    billedNumberPrice(includedNumberMaxCents, status.provider, boughtNumbers, country) !== null
   const buyable = offersBuying(country, offers) && !paidInApp
   const settingUp = numbersBeingSetUp(country, offers)
   const noAreaCode = !offerHasAreaCode(offer)
   const [chosen, setOption] = useState<PhoneOption>(phoneOptions[0]!)
-  const option: PhoneOption = buyable ? chosen : 'existing'
+  // A number abroad is only one the business forwards its own line to (no number to give out abroad).
+  const options = abroad ? phoneOptions.filter(o => o === 'forward') : phoneOptions
+  const option: PhoneOption = buyable ? (options.includes(chosen) ? chosen : options[0]!) : 'existing'
   // Nothing to connect here: no buying, and the install's carrier account is for instance admins only.
   const nothingToConnect = !buyable && !canAttach
   // E.164 as far as typed (PhoneInput). No number is connected yet, so no forwarding guide has picked a country.
@@ -185,7 +217,10 @@ function Choose({
   const carrier = carrierName(status.provider)
   // The business's number forwards as chosen on the pick-up step; until the settings are loaded, the calls it misses
   // (the default choice).
-  const pickup = firstPickup(useWorkspaceSettings().data ?? null)
+  const workspaceSettings = useWorkspaceSettings().data ?? null
+  const pickup = firstPickup(workspaceSettings)
+  // Linedesk Cloud with no bill (or a comped one): the number costs the workspace nothing, so no carrier price shows.
+  const free = numbersFreeHere(workspaceSettings?.numbersFree, status)
   const forwarding = pickupNumberMode(pickup)
   const buying = option !== 'existing'
   const dev = status.provider === 'dev'
@@ -200,7 +235,14 @@ function Choose({
   function send(confirmed: boolean) {
     const result = phoneOptionSetup(
       option,
-      { number: typed, areaCode, confirmed, noAreaCode, offered: offer?.areaCodes },
+      {
+        number: typed,
+        areaCode,
+        confirmed,
+        noAreaCode,
+        offered: offer?.areaCodes,
+        foreignNumber: abroad,
+      },
       forwarding,
     )
     if ('problem' in result) return setProblem(result.problem)
@@ -256,8 +298,19 @@ function Choose({
           </div>
         ) : (
           <>
+            {foreign && abroad && (
+              <Note tone="info" role="status">
+                {foreignNumberText(foreign.home, foreign.why)}
+              </Note>
+            )}
+            {/* The second way where nothing local can be bought: the business's own carrier account. */}
+            {foreign?.required && !partnerManaged && canAttach && (
+              <p className="help">
+                {ownCarrierText(foreign.home, 'suggest')} <ConnectOwnCarrier label={ownCarrierLinkText()} />
+              </p>
+            )}
             <div className="k-radios ob-choices" role="radiogroup" aria-label={t('onboarding.phone.choose.label')}>
-              {phoneOptions.map(o => (
+              {options.map(o => (
                 <RadioCard
                   key={o}
                   name="ob-mode"
@@ -267,6 +320,13 @@ function Choose({
                 />
               ))}
             </div>
+            {foreign && !foreign.required && (
+              <p className="help">
+                <LinkButton onClick={() => setPickedAbroad(!pickedAbroad)}>
+                  {pickedAbroad ? t('onboarding.flow.foreignNumber.local') : foreignNumberLinkText()}
+                </LinkButton>
+              </p>
+            )}
             {canAttach && (
               <p className="help">
                 <LinkButton onClick={() => pick('existing')}>{existingLinkText(carrier)}</LinkButton>
@@ -294,7 +354,12 @@ function Choose({
             </FormField>
             {buyable && (
               <p className="help">
-                <LinkButton onClick={toChoices} title={t('onboarding.phone.choose.backToChoicesTip', { key: 'Esc' })}>
+                <LinkButton
+                  onClick={toChoices}
+                  title={t('onboarding.phone.choose.backToChoicesTip', {
+                    key: 'Esc',
+                  })}
+                >
                   {t('onboarding.phone.choose.backToChoices')}
                 </LinkButton>
               </p>
@@ -327,8 +392,21 @@ function Choose({
             {!partnerManaged && (
               <p className="help">
                 {/* The same note as Settings › Phone numbers: on a bill the first number is in the plan. */}
-                {billedNumberNote(extraNumberCents, status.provider, boughtNumbers) ??
-                  priceNote(status.provider, priceCountry(areaCode, country))}
+                {free ? (
+                  freeNumberNote()
+                ) : (
+                  <>
+                    {billedNumberNote(
+                      includedNumberMaxCents,
+                      status.provider,
+                      boughtNumbers,
+                      priceCountry(areaCode, country),
+                    ) ?? priceNote(status.provider, priceCountry(areaCode, country))}
+                    {withSpace(
+                      billedSurchargeText(includedNumberMaxCents, status.provider, priceCountry(areaCode, country)),
+                    )}
+                  </>
+                )}
               </p>
             )}
           </>
@@ -408,15 +486,18 @@ function Connected({
     if (!offer) return
     setForwardProblem(null)
     // The mode change syncs back as the row's mode: this screen then shows the forwarding code.
-    write('phoneNumber.update', { phoneNumberId: number.id, mode: offer }).catch(() =>
-      setForwardProblem(t('onboarding.phone.connected.forwardFailed')),
-    )
+    write('phoneNumber.update', {
+      phoneNumberId: number.id,
+      mode: offer,
+    }).catch(() => setForwardProblem(t('onboarding.phone.connected.forwardFailed')))
   }
   // For the setup funnel: how many reach the forwarding code. The server keeps only the first time, so once per page load is enough.
   useEffect(() => {
     if (!forwards || forwardingShownSent) return
     forwardingShownSent = true
-    void run('onboarding.recordEvent', { event: 'forwarding_instructions_shown' })
+    void run('onboarding.recordEvent', {
+      event: 'forwarding_instructions_shown',
+    })
   }, [forwards, run])
   useSetupKeys({ onEnter: onNext, onEscape: onBack })
   return (
@@ -434,13 +515,19 @@ function Connected({
         {/* Forwarding shows the assistant's number as a row of the number card (ForwardingCheck); said once. */}
         {!forwards && (
           <Note tone="success">
-            {t('onboarding.phone.connected.answers', { name, number: formatNumber(number.e164) })}
+            {t('onboarding.phone.connected.answers', {
+              name,
+              number: formatNumber(number.e164),
+            })}
           </Note>
         )}
         {offer && (
           <>
             <p className="ob-lede">
-              {t(word('onboarding.phone.connected.onlyNew'), { name, number: formatNumber(number.e164) })}
+              {t(word('onboarding.phone.connected.onlyNew'), {
+                name,
+                number: formatNumber(number.e164),
+              })}
             </p>
             <div className="ob2-row">
               <Button size="lg" variant="secondary" onClick={forwardToo}>

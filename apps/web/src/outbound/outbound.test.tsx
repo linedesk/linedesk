@@ -60,9 +60,9 @@ describe('who gets the Outbound calls page', () => {
     // An older API without the flag: off.
     expect(outboundAccess(owner, { data: {}, error: null })).toBe('off')
   })
-  test('never members, never while signed in as someone else; unknown while the settings load', () => {
+  test('never members, also while signed in as someone else; unknown while the settings load', () => {
     expect(outboundAccess(member, on)).toBe('off')
-    expect(outboundAccess({ ...owner, impersonation: { edits: true } }, on)).toBe('off')
+    expect(outboundAccess({ ...owner, impersonation: { edits: false } } as typeof owner, on)).toBe('on')
     expect(outboundAccess(owner, { data: undefined, error: null })).toBe('loading')
     expect(outboundAccess(owner, { data: undefined, error: 'failed' })).toBe('off')
   })

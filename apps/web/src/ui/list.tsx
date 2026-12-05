@@ -142,7 +142,7 @@ export function ListEmpty({ children }: { children: ReactNode }) {
 }
 
 /** A row's Edit: a small pencil button. */
-export function EditButton({ name, onClick }: { name: string; onClick: () => void }) {
+export function EditButton({ name, onClick, disabled }: { name: string; onClick: () => void; disabled?: boolean }) {
   const t = useT()
   return (
     <Button
@@ -151,6 +151,7 @@ export function EditButton({ name, onClick }: { name: string; onClick: () => voi
       icon="pencil"
       aria-label={t('common.list.edit', { name })}
       title={t('common.list.edit', { name })}
+      disabled={disabled}
       onClick={onClick}
     />
   )
@@ -160,7 +161,7 @@ export function EditButton({ name, onClick }: { name: string; onClick: () => voi
  * A row's Delete: a small trash button that asks once in place, like Revoke and Remove elsewhere. The
  * first click turns it into a red "Delete"; a second click deletes, leaving it (blur) takes it back.
  */
-export function DeleteButton({ name, onDelete }: { name: string; onDelete: () => void }) {
+export function DeleteButton({ name, onDelete, disabled }: { name: string; onDelete: () => void; disabled?: boolean }) {
   const t = useT()
   const [confirming, setConfirming] = useState(false)
   return (
@@ -170,6 +171,7 @@ export function DeleteButton({ name, onDelete }: { name: string; onDelete: () =>
       icon={confirming ? undefined : 'trash'}
       aria-label={confirming ? t('common.list.deleteNow', { name }) : t('common.list.delete', { name })}
       title={confirming ? t('common.list.clickAgain') : t('common.list.delete', { name })}
+      disabled={disabled}
       onBlur={() => setConfirming(false)}
       onClick={() => (confirming ? onDelete() : setConfirming(true))}
     >

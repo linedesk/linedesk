@@ -21,7 +21,7 @@ import { BusinessStep } from './BusinessStep.tsx'
 import { ForClient, useClientWord } from './clientWords.tsx'
 import { Foot, Frame, StepHead } from './Frame.tsx'
 import {
-  billedExtraNumberCents,
+  billedIncludedNumberMaxCents,
   type DoneLeft,
   doneState,
   draftOpenedFrom,
@@ -313,7 +313,7 @@ export function StepScreen(p: StepScreenProps) {
           clearError={p.saves.clearSetupError}
           admin={admin}
           // The bill's price only on the install's carrier account, as in Settings › Phone numbers › Add number.
-          extraNumberCents={billedExtraNumberCents(p.me.workspace?.extraNumberCents, p.phone)}
+          includedNumberMaxCents={billedIncludedNumberMaxCents(p.me.workspace?.includedNumberMaxCents, p.phone)}
           partnerManaged={p.me.workspace?.partnerManaged === true}
           oldForwarding={p.pickupMemory.oldForwarding}
           onBack={p.onBack}

@@ -18,6 +18,7 @@ import { callAction } from '../settings/settings-api.ts'
 import { connectErrorKey } from './ConnectedApp.tsx'
 import { type IntegrationId, MAIL_CARD_PROVIDER, mailConnectErrorKey, nameKey } from './catalog.ts'
 import { markFromIntegrations } from './fromIntegrations.tsx'
+import { useConnectBlocked } from '../supportAccess.ts'
 
 const CALENDARS: readonly ProviderId[] = ['google', 'microsoft', 'caldav', 'calcom', 'calendly']
 /** Where the assistant's calendars are picked once an account is connected (the booking settings). */
@@ -38,6 +39,8 @@ export type DirectConnect = {
   opening: IntegrationId | null
   /** The key form of a calendar that connects with a key, while it is open. */
   dialog: ReactNode
+  /** Why Connect is disabled here (support access, useConnectBlocked), else null. */
+  blocked: string | null
 }
 
 export function useDirectConnect(canEdit: boolean, toast: (text: string) => void): DirectConnect {
@@ -45,6 +48,7 @@ export function useDirectConnect(canEdit: boolean, toast: (text: string) => void
   const ways = useCalendarConnectWays(canEdit)
   const [opening, setOpening] = useState<IntegrationId | null>(null)
   const [askKey, setAskKey] = useState<KeyProviderId | null>(null)
+  const blocked = useConnectBlocked()
   // Back from the sign-in with the browser's Back button: the page comes from the back/forward cache with the button
   // still "Opening …". Start fresh.
   useEffect(() => {
@@ -74,7 +78,7 @@ export function useDirectConnect(canEdit: boolean, toast: (text: string) => void
   }
 
   function start(id: IntegrationId) {
-    if (opening) return
+    if (opening || blocked) return
     if (isApp(id))
       return void open(
         id,
@@ -120,5 +124,5 @@ export function useDirectConnect(canEdit: boolean, toast: (text: string) => void
   const can = (id: IntegrationId) =>
     canEdit &&
     ((isApp(id) && id !== 'shopify') || isMail(id) || (isCalendar(id) && (ways?.providers.includes(id) ?? false)))
-  return { can, start, opening, dialog }
+  return { can, start, opening, dialog, blocked }
 }

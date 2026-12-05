@@ -3,7 +3,7 @@
 // carrier account is its own money and has no limits here. Every purchase is logged in `number_purchases`, which
 // outlives the number, so buying and releasing in a loop counts too; the row is committed before the carrier is
 // asked, so a purchase whose action fails afterwards (and is released again) still counts.
-import { number_purchases, phone_numbers, type Tx } from '@linedesk/db'
+import { number_purchases, phone_numbers, type Tx, workspace_settings } from '@linedesk/db'
 import {
   type BuyOffer,
   buyableAreaCode,
@@ -12,7 +12,9 @@ import {
   canBuyNumbersIn,
   countryOfNumber,
   english,
+  FOREIGN_NUMBER_DEFAULT_COUNTRY,
   nameInSentence,
+  numberMonthlyCents,
 } from '@linedesk/actions'
 import { and, eq, gt, ne, sql } from 'drizzle-orm'
 import type { Actor } from './context.ts'
@@ -76,13 +78,17 @@ export const BUY_COUNTRIES_ONLY = 'Buying numbers is not available in this count
  * nothing is known (the US fallback) or the hint's country has no offer, the area code or the number being bought
  * names it: a new business in Puerto Rico buys a 787 number and the number then sets the workspace's country
  * (workspaceCountryOf). `wanted` is that area code or number; one outside the buying countries names nothing. LIN-300.
+ * `foreignNumber`: the owner chose a number of FOREIGN_NUMBER_DEFAULT_COUNTRY to forward its line to (global rollout,
+ * 2026-12-04): bought there, whatever the workspace's country (keepCountryForForeignNumber keeps that).
  */
 export async function purchaseCountry(
   tx: Tx,
   workspaceId: string,
-  wanted: { areaCode?: string; e164?: string },
+  wanted: { areaCode?: string; e164?: string; foreignNumber?: boolean },
   offers: readonly BuyOffer[],
 ): Promise<string> {
+  // The owner chose a number of another country to forward to (foreignNumberOffered): bought there.
+  if (wanted.foreignNumber) return FOREIGN_NUMBER_DEFAULT_COUNTRY
   const locale = await workspaceLocale(tx, workspaceId)
   const shown = buyingCountryOf({ country: locale.resolvedCountry, source: locale.countrySource }, offers)
   if (shown) return shown
@@ -93,6 +99,28 @@ export async function purchaseCountry(
       : null
   return named && canBuyNumbersIn(named) ? named : locale.resolvedCountry
 }
+
+/**
+ * A number of another country bought for a workspace (foreignNumber): the workspace keeps the country it has now. A
+ * country only worked out (from where it was made, the time zone) would otherwise follow the new number
+ * (workspaceCountryOf: a number names the country), and a business in Thailand would turn into a US one; so the country
+ * shown is saved as set. Nothing changes when the owner set it already.
+ */
+export async function keepCountryForForeignNumber(tx: Tx, workspaceId: string): Promise<void> {
+  const locale = await workspaceLocale(tx, workspaceId)
+  if (locale.country) return
+  await tx
+    .update(workspace_settings)
+    .set({ country: locale.resolvedCountry })
+    .where(eq(workspace_settings.workspace_id, workspaceId))
+}
+
+/**
+ * What a number bought in `country` costs a month, in US cents: the carrier's list price from the coverage data,
+ * passed on 1:1 (country-coverage.ts), stored on the number (phone_numbers.monthly_cents). Null: no price known.
+ */
+export const boughtNumberCents = (country: string | null | undefined): number | null =>
+  country ? numberMonthlyCents(country) : null
 
 /**
  * Why a workspace in `country` may not buy a number at all, or null: only workspaces in a country of the buy offers

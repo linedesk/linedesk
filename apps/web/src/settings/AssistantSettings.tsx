@@ -322,6 +322,15 @@ function Greeting({
       <FormField
         id="as-greet"
         label={t(outsideShown ? 'settings.assistant.greeting.labelDuringHours' : 'settings.assistant.greeting.label')}
+        labelAfter={
+          <RecordingHint
+            greeting={draft.greeting}
+            recorded={recorded}
+            onChange={v => set('greeting', v)}
+            draft={draft}
+            part="label"
+          />
+        }
         aside={draft.greeting.trim() ? spokenLength(draft.greeting) : undefined}
         error={draft.greeting.trim() ? null : t('settings.assistant.greeting.empty')}
       >
@@ -332,7 +341,13 @@ function Greeting({
           invalid={!draft.greeting.trim()}
           placeholder={t('settings.assistant.greeting.placeholder', { name })}
         />
-        <RecordingHint greeting={draft.greeting} recorded={recorded} onChange={v => set('greeting', v)} draft={draft} />
+        <RecordingHint
+          greeting={draft.greeting}
+          recorded={recorded}
+          onChange={v => set('greeting', v)}
+          draft={draft}
+          part="below"
+        />
         <CallerDetailsHint greeting={draft.greeting} />
         {stale && (
           <span className="help as-stale">
@@ -351,7 +366,18 @@ function Greeting({
         <FormField
           id="as-greet-out"
           label={t('settings.assistant.greeting.outside')}
-          labelAfter={<EditBusinessHours canEdit={canEdit} />}
+          labelAfter={
+            <>
+              <EditBusinessHours canEdit={canEdit} />
+              <RecordingHint
+                greeting={draft.greeting_outside}
+                recorded={recorded}
+                onChange={v => set('greeting_outside', v)}
+                draft={draft}
+                part="label"
+              />
+            </>
+          }
           aside={
             <>
               {draft.greeting_outside.trim() && spokenLength(draft.greeting_outside)}
@@ -376,6 +402,7 @@ function Greeting({
             recorded={recorded}
             onChange={v => set('greeting_outside', v)}
             draft={draft}
+            part="below"
           />
           <CallerDetailsHint greeting={draft.greeting_outside} />
         </FormField>
@@ -461,35 +488,42 @@ function RecordingHint({
   recorded,
   onChange,
   draft,
+  part,
 }: {
   greeting: string
   recorded: boolean
   onChange: (greeting: string) => void
   draft: Draft
+  /** `label`: the warning icon next to the field's label; `below`: the quiet "take it out" line under the field. */
+  part: 'label' | 'below'
 }) {
   const t = useT()
   const country = useWorkspaceSettings().data?.resolvedCountry
   if (!greeting.trim()) return null
   const says = mentionsRecording(greeting)
-  if (recorded && !says)
-    return (
-      <Note
-        tone="warning"
-        className="as-recording-hint"
-        action={
-          <Button size="sm" onClick={() => onChange(withRecordingSentence(greeting, mainOf(draft)))}>
-            {t('settings.assistant.greeting.addRecordingNotice')}
-          </Button>
-        }
-      >
-        {t(
-          inEeaOrUk(country)
-            ? 'settings.assistant.greeting.noRecordingNoticeEu'
-            : 'settings.assistant.greeting.noRecordingNotice',
-        )}
-      </Note>
+  if (recorded && !says) {
+    if (part !== 'label') return null
+    // Only a small icon: the warning text is its tooltip and screen-reader label, a click adds the sentence.
+    const why = t(
+      inEeaOrUk(country)
+        ? 'settings.assistant.greeting.noRecordingNoticeEu'
+        : 'settings.assistant.greeting.noRecordingNotice',
     )
-  if (!recorded && says)
+    const add = t('settings.assistant.greeting.addRecordingNotice')
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="warning"
+        className="as-recording-hint"
+        style={{ color: 'var(--warning)' }}
+        title={`${why} ${add}`}
+        aria-label={`${why} ${add}`}
+        onClick={() => onChange(withRecordingSentence(greeting, mainOf(draft)))}
+      />
+    )
+  }
+  if (!recorded && says && part === 'below')
     return (
       <span className="help as-recording-hint">
         <T k="settings.assistant.greeting.notRecorded" values={{ link: appLink('#workspace/general/recordings') }} />{' '}
@@ -1092,6 +1126,8 @@ function sectionOf(saved: Draft, draft: Draft, section: Exclude<SectionId, OwnSe
 /** `undoable`: a toast with Undo for a change the page undoes itself (removing a call email rule). */
 type Props = {
   canEdit: boolean
+  /** The person changes the workspace's settings (settings:write), also when support access keeps this tab read-only. */
+  canManage?: boolean
   toast: (text: string) => void
   isInstanceAdmin?: boolean
   agentChange?: boolean
@@ -1099,7 +1135,7 @@ type Props = {
   /** Where numbers can be bought or connected (Assistant › Phone's Add a number). */
   phoneSetup?: PhoneSetupStatus | null
   /** On a bill: what each number beyond the included one costs a month; null otherwise. */
-  extraNumberCents?: number | null
+  includedNumberMaxCents?: number | null
 }
 
 type FormProps = Props & {
@@ -1115,12 +1151,13 @@ function Form({
   numbers,
   onPick,
   canEdit,
+  canManage = canEdit,
   toast,
   isInstanceAdmin = false,
   agentChange = false,
   undoable,
   phoneSetup = null,
-  extraNumberCents = null,
+  includedNumberMaxCents = null,
 }: FormProps) {
   const t = useT()
   const run = useRun()
@@ -1357,7 +1394,9 @@ function Form({
           showErrors={emailSaveTried}
         />
       )}
-      {current === 'booking' && <CalendarSettings assistant={assistant} canEdit={canEdit} toast={toast} />}
+      {current === 'booking' && (
+        <CalendarSettings assistant={assistant} canEdit={canEdit} canManage={canManage} toast={toast} />
+      )}
       {current === 'booking' && <BackToIntegrations key="booking" />}
       {canEdit && <SaveBar dirty={changed} onCancel={cancel} />}
     </>
@@ -1399,7 +1438,7 @@ function Form({
           assistant={assistant}
           canEdit={canEdit}
           phoneSetup={phoneSetup}
-          extraNumberCents={extraNumberCents}
+          includedNumberMaxCents={includedNumberMaxCents}
         />
       ) : current === 'hours' ? (
         <>
@@ -1414,7 +1453,9 @@ function Form({
             {body}
           </form>
           {/* The webhook saves on its own, so it sits outside the draft's form, last in Advanced. */}
-          {current === 'advanced' && <Webhooks assistantId={assistant.id} canEdit={canEdit} toast={toast} />}
+          {current === 'advanced' && (
+            <Webhooks assistantId={assistant.id} canEdit={canEdit} canManage={canManage} toast={toast} />
+          )}
           {current === 'advanced' && <BackToIntegrations key="advanced" />}
         </>
       )}

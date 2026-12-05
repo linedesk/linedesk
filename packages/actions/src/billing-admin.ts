@@ -187,6 +187,15 @@ export const billingMoveWorkspace = defineAction({
   permission: 'instance:admin',
 })
 
+export const billingRequireCheckout = defineAction({
+  name: 'billing.requireCheckout',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    "Put a workspace on no bill (free) behind the paywall: a new Cloud bill for the workspace's owner, waiting for Checkout, takes it over. Until the owner finishes Checkout (the free trial, or the plan when they had a trial already), calls get the fixed line and the app shows only the Checkout step; the numbers stay. Refused while billing through Stripe is not in effect, for a partner's client, and while calls run. `noTrial`: no free trial, Checkout sells the plan from today (the free time was given already, e.g. a free month).",
+  input: z.object({ workspaceId: z.string().min(1).max(100), noTrial: z.boolean().optional(), reason, requestId }),
+  permission: 'instance:admin',
+})
+
 export const billingTransferOwner = defineAction({
   name: 'billing.transferOwner',
   description: "Give a bill to another owner: a member of one of the bill's workspaces.",

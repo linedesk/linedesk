@@ -221,7 +221,13 @@ async function storeOwnApp(
 }
 
 export const shopifySetupHandlers: Record<string, Handler> = {
-  'shopify.setupStatus': async ({ tx, actor }) => ({ rows: {}, data: await statusData(tx, workspaceOf(actor)) }),
+  'shopify.setupStatus': async ({ tx, actor }) => {
+    const data = await statusData(tx, workspaceOf(actor))
+    // Support access sees the request, not the store's install link: installing is the member's step (LIN-950).
+    if (actor.impersonation && data.request)
+      return { rows: {}, data: { ...data, request: { ...data.request, installUrl: null } } }
+    return { rows: {}, data }
+  },
 
   'shopify.requestSetup': async ({ tx, actor, now, onCommit }, input: { shop: string }) => {
     const workspaceId = workspaceOf(actor)

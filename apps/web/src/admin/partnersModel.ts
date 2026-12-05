@@ -3,9 +3,12 @@
 // its number there and in Overview › Needs you), and which of a partner row's actions it offers.
 import type { AdminPartner, PartnerBrandReview } from '@linedesk/actions'
 
-/** Brands with a change no instance admin approved yet (never approved, or changed since). */
-export const waitingBrands = <B extends Pick<PartnerBrandReview, 'state'>>(brands: readonly B[]) =>
-  brands.filter(b => b.state !== 'approved')
+/**
+ * Brands with a change that waits for an instance admin: never approved or changed since, and the automatic check
+ * did not approve it: it flagged it or could not check. A change still being checked waits for no one yet.
+ */
+export const waitingBrands = <B extends Pick<PartnerBrandReview, 'state' | 'aiReview'>>(brands: readonly B[]) =>
+  brands.filter(b => b.state !== 'approved' && b.aiReview?.state !== 'checking')
 
 /** The brand of each partner, by partner id. */
 export const brandsByPartner = <B extends Pick<PartnerBrandReview, 'partnerId'>>(brands: readonly B[]) =>
@@ -17,7 +20,7 @@ export const brandsByPartner = <B extends Pick<PartnerBrandReview, 'partnerId'>>
  */
 export const waitingPartners = <P extends Pick<AdminPartner, 'id' | 'status'>>(
   partners: readonly P[],
-  brands: readonly Pick<PartnerBrandReview, 'partnerId' | 'state'>[],
+  brands: readonly Pick<PartnerBrandReview, 'partnerId' | 'state' | 'aiReview'>[],
 ) => {
   const toReview = new Set(waitingBrands(brands).map(b => b.partnerId))
   return partners.filter(p => p.status === 'pending' || toReview.has(p.id))
@@ -29,7 +32,7 @@ export const PARTNER_STATUS_ORDER: Record<AdminPartner['status'], number> = { pe
 /** How many partners wait for an instance admin: the "Waiting for approval" view's rows. */
 export const waitingCount = (
   partners: readonly Pick<AdminPartner, 'id' | 'status'>[],
-  brands: readonly Pick<PartnerBrandReview, 'partnerId' | 'state'>[],
+  brands: readonly Pick<PartnerBrandReview, 'partnerId' | 'state' | 'aiReview'>[],
 ) => waitingPartners(partners, brands).length
 
 /**

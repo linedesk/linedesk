@@ -1,8 +1,8 @@
 // A white-label partner's brand (docs/white-label.md, slice S4; actions in packages/actions/src/partner-brand.ts).
 //
-// Two versions (security review of #1111, M-2): the partner's draft, and the version an instance admin approved. A
-// change of name, logo, support email or links is a new revision that waits for review; every such change is emailed to
-// the instance admins. The color is not reviewed.
+// Two versions (security review of #1111, M-2): the partner's draft, and the approved version. A change of name, logo,
+// support email or links is a new revision that waits for review. The language model checks it first (partner-brand-review.ts): without serious concerns it approves it at once; with serious concerns, or when it cannot
+// check, the change waits for an instance admin, who gets an email. The color is not reviewed.
 //
 // Where it shows:
 // - In the app: GET /v1/branding answers on a partner's own address (S5) with that partner's approved brand, before and
@@ -24,6 +24,7 @@ import { isIP } from 'node:net'
 import type {
   Branding,
   PartnerBrand,
+  PartnerBrandAiReview,
   PartnerBrandData,
   PartnerBrandInput,
   PartnerBrandReview,
@@ -50,6 +51,7 @@ import { db } from './db.ts'
 import { senderDomainProvider } from './domains/sender.ts'
 import { type EmailBrand, withEmailBrand } from './email-brand.ts'
 import { partnerBrandChangedAlert } from './emails/alerts.ts'
+import { queuePartnerBrandReview } from './jobs.ts'
 import { Forbidden, type Handler, Reject } from './handler-context.ts'
 import { isInstanceAdmin } from './instance-admin.ts'
 import { NOT_ON_PARTNER_TEAM, PARTNER_OWNER_ONLY, PARTNER_SUSPENDED } from './partner-refusals.ts'
@@ -121,7 +123,7 @@ const approvedOf = (row: BrandRow): PartnerBrand | null =>
       }
 
 /** From the content, never from revision numbers: a draft equal to the approved version waits for nothing. */
-const reviewStateOf = (row: BrandRow): PartnerBrandReviewState =>
+export const reviewStateOf = (row: BrandRow): PartnerBrandReviewState =>
   row.approved_revision === null ? 'none' : sameReviewed(row, approvedReviewed(row)) ? 'approved' : 'pending'
 
 /** A brand as GET /v1/branding returns it: no star prompt and no "Powered by" for a partner's clients. */
@@ -403,13 +405,35 @@ const brandRow = async (tx: Tx, partnerId: string, lock = false) => {
   return row ?? null
 }
 
+/** How long a check may run before the change counts as waiting for an admin anyway (a lost job never hides it). */
+export const AI_REVIEW_MAX_MS = 10 * 60_000
+
+/** The language model's check of the current revision, or null when an instance admin approved this version. */
+export function aiReviewOf(row: BrandRow, now = Date.now()): PartnerBrandAiReview | null {
+  const state = reviewStateOf(row)
+  if (state === 'approved')
+    return row.approved_by === null && row.ai_review_verdict === 'approve' ? { state: 'approved', concerns: [] } : null
+  if (row.ai_review_revision === row.revision && row.ai_review_verdict)
+    return row.ai_review_verdict === 'flag'
+      ? { state: 'flagged', concerns: row.ai_review_concerns }
+      : { state: row.ai_review_verdict === 'held' ? 'held' : 'failed', concerns: [] }
+  return now - Date.parse(row.updated_at) < AI_REVIEW_MAX_MS
+    ? { state: 'checking', concerns: [] }
+    : { state: 'failed', concerns: [] }
+}
+
 async function brandData(tx: Tx, partner: PartnerRow, role: string): Promise<PartnerBrandData> {
   const row = await brandRow(tx, partner.id)
   const gate = await brandGate(tx, partner)
   const approved = row ? approvedOf(row) : null
   return {
     brand: row ? draftOf(row) : null,
-    review: { state: row ? reviewStateOf(row) : 'none', approved, approvedAt: row?.approved_at ?? null },
+    review: {
+      state: row ? reviewStateOf(row) : 'none',
+      approved,
+      approvedAt: row?.approved_at ?? null,
+      checking: !!row && aiReviewOf(row)?.state === 'checking',
+    },
     emails: { ...gate, active: !!approved && gate.approved && gate.paid },
     canEdit: role === 'owner' && partner.status !== 'suspended',
   }
@@ -468,7 +492,47 @@ const toReview = (row: BrandRow, partner: PartnerRow): PartnerBrandReview => ({
   approved: approvedOf(row),
   updatedAt: row.updated_at,
   approvedAt: row.approved_at,
+  aiReview: aiReviewOf(row),
 })
+
+/** The columns that make the draft the approved version; `by` null: the language model's check approved it. */
+export const approvalOf = (row: BrandRow, now: string, by: string | null) => ({
+  approved_revision: row.revision,
+  approved_name: row.name,
+  approved_logo: row.logo,
+  approved_logo_version: row.logo_version,
+  approved_support_email: row.support_email,
+  approved_terms_url: row.terms_url,
+  approved_privacy_url: row.privacy_url,
+  approved_at: now,
+  approved_by: by,
+})
+
+/**
+ * Emails the instance admins about a change the language model's check left to them: its concerns (`flag`), or that
+ * it could not check (`failed`), with what they need to judge the change.
+ */
+export async function alertBrandForReview(
+  row: BrandRow,
+  partnerName: string,
+  check: { verdict: 'flag' | 'failed'; concerns: string[] },
+) {
+  await alertInstanceAdmins(
+    partnerBrandChangedAlert({
+      partner: partnerName,
+      name: row.name,
+      approvedName: row.approved_name,
+      logoUrl:
+        row.logo && row.logo_version ? `${WEB_ORIGIN}${partnerLogoPath(row.partner_id, row.logo_version)}` : null,
+      supportEmail: row.support_email,
+      termsUrl: row.terms_url,
+      privacyUrl: row.privacy_url,
+      color: row.color,
+      reviewUrl: `${WEB_ORIGIN}/#admin/partners`,
+      concerns: check.verdict === 'flag' ? check.concerns : null,
+    }),
+  )
+}
 
 // i18n-ignore: API error body for logs and API clients; the admin page shows admin.partners.brands.error.no_brand
 const NO_BRAND = 'this partner has no brand'
@@ -483,7 +547,7 @@ export const partnerBrandHandlers: Record<string, Handler> = {
     return { rows: {}, data: await brandData(tx, partner, role) }
   },
 
-  'partnerBrand.set': async ({ tx, actor, now, onCommit }, input: PartnerBrandInput) => {
+  'partnerBrand.set': async ({ tx, actor, now }, input: PartnerBrandInput) => {
     const { partner, role } = await partnerOnTeam(tx, actor, input.partnerId, true)
     const previous = await brandRow(tx, partner.id, true)
     const logo =
@@ -518,24 +582,9 @@ export const partnerBrandHandlers: Record<string, Handler> = {
       .insert(partner_branding)
       .values({ partner_id: partner.id, ...values })
       .onConflictDoUpdate({ target: partner_branding.partner_id, set: values })
-    // Every change that waits for review is emailed to the instance admins, with what they need to judge it.
-    if (changed && !backToApproved) {
-      const alert = partnerBrandChangedAlert({
-        partner: partner.name,
-        name: input.name,
-        approvedName: previous?.approved_name ?? null,
-        logoUrl:
-          values.logo && values.logo_version
-            ? `${WEB_ORIGIN}${partnerLogoPath(partner.id, values.logo_version)}`
-            : null,
-        supportEmail: input.supportEmail,
-        termsUrl: input.termsUrl,
-        privacyUrl: input.privacyUrl,
-        color: input.color,
-        reviewUrl: `${WEB_ORIGIN}/#admin/partners`,
-      })
-      onCommit?.(async () => alertInstanceAdmins(alert))
-    }
+    // Every change that waits for review goes to the language model's check first (partner-brand-review.ts); the
+    // instance admins hear about it only when the check leaves it to them.
+    if (changed && !backToApproved) await queuePartnerBrandReview(tx, partner.id, revision)
     return { rows: {}, data: { ...(await brandData(tx, partner, role)), subject } }
   },
 
@@ -553,7 +602,7 @@ export const partnerBrandHandlers: Record<string, Handler> = {
 
   'partnerBrand.approve': async (
     { tx, actor, now },
-    input: { partnerId: string; revision: number; contentHash: string; reason: string },
+    input: { partnerId: string; revision: number; contentHash: string; reason?: string },
   ) => {
     const row = await brandRow(tx, input.partnerId, true)
     if (!row) throw new Reject(NO_BRAND, 'no_brand')
@@ -562,22 +611,12 @@ export const partnerBrandHandlers: Record<string, Handler> = {
       throw new Reject(BRAND_CHANGED, 'brand_changed')
     await tx
       .update(partner_branding)
-      .set({
-        approved_revision: row.revision,
-        approved_name: row.name,
-        approved_logo: row.logo,
-        approved_logo_version: row.logo_version,
-        approved_support_email: row.support_email,
-        approved_terms_url: row.terms_url,
-        approved_privacy_url: row.privacy_url,
-        approved_at: now,
-        approved_by: actor.actorId,
-      })
+      .set(approvalOf(row, now, actor.actorId))
       .where(eq(partner_branding.partner_id, input.partnerId))
     return { rows: {}, data: { review: await reviewOf(tx, input.partnerId), subject } }
   },
 
-  'partnerBrand.reset': async ({ tx }, input: { partnerId: string; reason: string }) => {
+  'partnerBrand.reset': async ({ tx }, input: { partnerId: string; reason?: string }) => {
     const deleted = await tx
       .delete(partner_branding)
       .where(eq(partner_branding.partner_id, input.partnerId))

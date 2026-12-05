@@ -46,13 +46,15 @@ export type CommandContext = {
     all: () => void
     clear: () => void
   } | null
-  goInbox: (tab: 'you' | 'done' | 'reminders' | 'mine' | 'unassigned') => void
+  goInbox: (tab: 'all' | 'you' | 'done' | 'reminders' | 'mine' | 'unassigned') => void
   /** Owners and admins: How <assistant> did, in the Assistant area (named after `assistantName`). */
   canReview?: boolean
   assistantName?: string
   /** Open a page, or one section of it (`goPage('workspace', 'team')`). */
   goPage: (route: PageRoute, section?: string) => void
   isInstanceAdmin: boolean
+  /** On a white-label partner's team: Go to Partner settings. */
+  partner?: boolean
   /** The workspace's owner, who cannot leave it (only hand it over or delete it): no "Leave workspace…" then. */
   isOwner?: boolean
   /** A calendar is added or an appointment was booked: only then is the appointment value offered. */
@@ -329,7 +331,7 @@ export function commandGroups(c: CommandContext): CommandGroup<Command>[] {
           label: t('shell.command.goToInbox'),
           icon: 'phone',
           shortcut: ['G', 'I'],
-          run: () => c.goInbox('you'),
+          run: () => c.goInbox('all'),
         },
         {
           label: t('shell.command.goToDone'),
@@ -463,6 +465,17 @@ export function commandGroups(c: CommandContext): CommandGroup<Command>[] {
                 keywords: 'create add business workspace',
                 icon: 'plus',
                 run: c.newWorkspace,
+              } satisfies Command,
+            ]
+          : []),
+        ...(c.partner
+          ? [
+              {
+                label: t('shell.command.goToPartnerSettings'),
+                keywords: 'white-label clients brand',
+                icon: 'users',
+                shortcut: ['G', 'P'],
+                run: () => c.goPage('partner'),
               } satisfies Command,
             ]
           : []),

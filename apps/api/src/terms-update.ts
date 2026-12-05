@@ -59,12 +59,25 @@ const asThemselves = (actor: Actor) =>
   // On a white-label partner's address the account's own actions are not offered (request-host.ts).
   actor.permissions.includes('account:own')
 
+/** An instance admin's support access in the app (a session, never a key, the agent or a setup link). */
+const supportSession = (actor: Actor) =>
+  !!actor.impersonation &&
+  !actor.apiKeyId &&
+  !actor.personalKeyId &&
+  !actor.setupKeyId &&
+  !actor.callId &&
+  actor.role !== 'agent' &&
+  !!actor.sessionId
+
 /**
  * What `/v1/me` tells the app to ask: the terms in effect when this person owns a bill that has not accepted them,
- * else null (no terms set, nothing owned, already accepted, or not signed in as themselves).
+ * else null (no terms set, nothing owned, already accepted, or not signed in as themselves). During support access the
+ * person's own answer, so the admin sees the dialog the person sees.
  */
 export async function termsUpdateFor(tx: Tx, actor: Actor): Promise<LegalTerms | null> {
-  if (!asThemselves(actor)) return null
+  // Support access shows what the person sees (Tim, 2026-12-04): the dialog too, its Accept disabled (asThemselves
+  // still refuses account.acceptTerms then).
+  if (!(actor.impersonation ? supportSession(actor) : asThemselves(actor))) return null
   const { terms } = legalTerms()
   if (!terms) return null
   return (await billsToReaccept(tx, actor.actorId, terms.termsVersion)).length ? terms : null

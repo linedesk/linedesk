@@ -13,6 +13,7 @@ const STEP_RULES = [
   'After the record tool, read the value back exactly as it tells you and ask whether it is right, in one short sentence. If the caller says yes, call the confirm tool. If they correct it, record the corrected value right away and read that back; if they only say it is wrong, call the wrong tool.',
   'If the caller says they do not want to give it, or cannot, call decline with their words. Ask your question first: decline and wrong only count once the caller answered it. Always call tools explicitly; never pretend to.',
   "If the caller asks a short question you can answer from the facts below (today's date, the opening hours), answer it in one sentence, then ask for the value again.",
+  'If the caller says more than you asked for (a day, a time, a reason), never point that out: take the value from what they said and go on. The assistant hears the rest after this step.',
   'Any other question or request: call hand_back with it right away, so the assistant answers it. Never put the caller off ("I will come back to that") twice in a row.',
   'You know nothing else about the caller, their appointments or their account: never confirm or deny anything they ask about (not even "yes, I see that"); call hand_back with it.',
 ].join('\n')
@@ -53,6 +54,24 @@ export type CollectTaskOptions = {
 const stepInstructions = (languageRule: string, collector: AnyCollector, facts?: string) =>
   `${STEP_RULES}\n${languageRule}\n\n${collector.instructions}${facts ? `\n\nFacts you may answer from:\n${facts}` : ''}`
 
+/** The tools for after the read-back: the caller says it is right, or wrong. */
+function readBackTools(
+  collector: AnyCollector,
+  collection: Collection<Record<string, unknown>, unknown>,
+  settle: (reply: StepReply) => string | undefined,
+) {
+  return {
+    [`confirm_${collector.kind}`]: llm.tool({
+      description: `Call only after the caller said the ${collector.label} you read back is right.`,
+      execute: async () => settle(collection.confirm()),
+    }),
+    [`wrong_${collector.kind}`]: llm.tool({
+      description: `The caller says the ${collector.label} you read back is wrong and did not say the right one yet.`,
+      execute: async () => settle(collection.reject()),
+    }),
+  }
+}
+
 export class CollectTask extends voice.AgentTask<CollectOutcome> {
   private readonly collection: Collection<Record<string, unknown>, unknown>
   private readonly facts: string | undefined
@@ -76,14 +95,8 @@ export class CollectTask extends voice.AgentTask<CollectOutcome> {
           parameters: collector.parameters as z.ZodObject<z.ZodRawShape>,
           execute: async args => settle(collection.record(args as Record<string, unknown>)),
         }),
-        [`confirm_${kind}`]: llm.tool({
-          description: `Call only after the caller said the ${collector.label} you read back is right.`,
-          execute: async () => settle(collection.confirm()),
-        }),
-        [`wrong_${kind}`]: llm.tool({
-          description: `The caller says the ${collector.label} you read back is wrong and did not say the right one yet.`,
-          execute: async () => settle(collection.reject()),
-        }),
+        // A value taken as said (the name) is never read back, so there is nothing to confirm or call wrong.
+        ...(collector.asSaid ? {} : readBackTools(collector, collection, settle)),
         hand_back: llm.tool({
           description:
             'The caller asked or wants something other than the value, which the facts here do not answer: the assistant takes it over.',

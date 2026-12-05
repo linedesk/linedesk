@@ -119,22 +119,7 @@ test('on realtime (turns not counted) the step counts as heard once its question
   expect(counted.decline('no')).toEqual({ say: ASK_FIRST })
 })
 
-test('a step in another language reads the name back without English words (LIN-323: "last name spelled" in a German call)', () => {
-  const english = new Collection(nameCollector)
-  expect(english.record({ first_name: 'Dana', last_name: 'Reese', last_name_spelled: 'R U I Z' }).say).toBe(
-    'Heard name: Dana Ruiz. Read it back to the caller exactly like this: "Dana Ruiz, last name spelled R, U, I, Z", and ask if it is right. Do not call confirm_name until the caller said yes.',
-  )
-  const german = new Collection(nameCollector)
-  german.englishOnly = false
-  const said = german.record({
-    first_name: 'Jürgen',
-    last_name: 'Haselberg',
-    last_name_spelled: 'H A S E L B A C H',
-  }).say
-  expect(said).toBe(
-    'Heard name: Jürgen Haselbach. Read it back to the caller in the language you are speaking, in that language\'s words: the name "Jürgen Haselbach", then the last name letter by letter, "H, A, S, E, L, B, A, C, H", and ask if it is right. Do not call confirm_name until the caller said yes.',
-  )
-  expect(said).not.toMatch(/last name spelled/)
+test('a step in another language reads values back without English words (LIN-323)', () => {
   // The number: digits in groups, in the language spoken (LIN-386: the English read-back is in English words).
   const phone = new Collection(phoneCollector())
   phone.englishOnly = false
@@ -172,4 +157,23 @@ test('Japanese, Chinese, Korean and Hindi names are taken as heard, never spelle
     ok: false,
     problem: 'The family name is missing. Ask for it.',
   })
+})
+
+test('the name step ends as soon as the name is recorded: no read-back, no confirmation; other steps read back', () => {
+  const name = new Collection(nameCollector)
+  const reply = name.record({ first_name: 'max', last_name: 'mustermann' })
+  expect(reply).toEqual({
+    say: '',
+    outcome: { status: 'confirmed', label: 'name', value: 'Max Mustermann', asSaid: true },
+  })
+  // The assistant is told not to read it back or ask to confirm it (Jaleel's call, 2026-12-04).
+  expect(describeOutcome(reply.outcome!)).toMatch(/do not read it back, and do not ask the caller to confirm/)
+  expect(describeOutcome({ status: 'confirmed', label: 'email address', value: 'a@b.co' })).toMatch(/caller confirmed/)
+  // A name that does not check out is still asked again.
+  expect(new Collection(nameCollector).record({ first_name: '', last_name: '' }).say).toBe(
+    'The name is missing. Ask for it.',
+  )
+  const email = new Collection(emailCollector)
+  expect(email.record({ email: 'dana at example dot com' }).say).toMatch(/Read it back to the caller/)
+  expect(email.outcome).toBeNull()
 })

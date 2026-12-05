@@ -114,6 +114,8 @@ function ValueOrControl({
 
 type Props = {
   canEdit: boolean
+  /** Owners and admins, also when support access keeps this tab read-only (the Export calls line). */
+  canManage?: boolean
   name: string
   /** After a rename: the menu and the workspace switcher show the new name at once (App, renamedWorkspace). */
   onRenamed: (name: string) => void
@@ -135,7 +137,7 @@ function linkedPart(): { edit: boolean; lines: Line[] } {
  * whose settings an AI agent can change (the top bar's "Edit with AI", AgentChange.tsx; the team, numbers, recordings,
  * API keys and the danger zone it cannot).
  */
-export function WorkspaceGeneral({ canEdit, name, onRenamed, toast }: Props) {
+export function WorkspaceGeneral({ canEdit, canManage = canEdit, name, onRenamed, toast }: Props) {
   const t = useT()
   const [linked] = useState(linkedPart)
   const [editing, setEditing] = useState(linked.edit)
@@ -181,8 +183,9 @@ export function WorkspaceGeneral({ canEdit, name, onRenamed, toast }: Props) {
       >
         <Recordings canEdit={canEdit} toast={toast} />
       </FeatureLine>
-      {/* Members can't export calls (call:export): no line. */}
-      {canEdit && (
+      {/* Members can't export calls (call:export): no line. During read-only support access the line shows as the
+          person sees it, the export disabled (call.export stays refused then: impersonation-guard.ts). */}
+      {canManage && (
         <FeatureLine
           title={t('settings.export.title')}
           summary={t('settings.export.description')}
@@ -190,7 +193,7 @@ export function WorkspaceGeneral({ canEdit, name, onRenamed, toast }: Props) {
           label={t('settings.export.open')}
           {...line('export')}
         >
-          <ExportCalls toast={toast} />
+          <ExportCalls toast={toast} disabledNote={canEdit ? null : t('settings.readOnly.supportAccessEdits')} />
         </FeatureLine>
       )}
     </div>

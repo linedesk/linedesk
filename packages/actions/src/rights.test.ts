@@ -30,6 +30,8 @@ const expectedRights: Record<Right, readonly string[]> = {
     'contact.block',
     // Whether the store is being set up for Shopify (LIN-719): every member sees the status.
     'shopify.setupStatus',
+    // Which apps and mailboxes the server can connect: every member sees the catalog (LIN-946).
+    'integration.available',
     // What a link from the Shopify app is for: shown to whoever opens it, refused to link by members.
     'shopify.describeLink',
     'contact.unblock',
@@ -249,6 +251,9 @@ const expectedRights: Record<Right, readonly string[]> = {
     'germanNumbers.get',
     'germanNumbers.group',
     'germanNumbers.set',
+    // Carrier prices per country, approved by an admin (LIN-938).
+    'countryPrices.get',
+    'countryPrices.decide',
     'callQuality.get',
     'callQuality.set',
     // The fixed parts of the assistant's system prompt, for the whole install (LIN-346).
@@ -329,6 +334,7 @@ const expectedRights: Record<Right, readonly string[]> = {
     'billing.setCap',
     'billing.setConcurrency',
     'billing.moveWorkspace',
+    'billing.requireCheckout',
     'billing.transferOwner',
     'billing.reviewHold',
     // Bill ownership and port-outs, by an instance admin.
@@ -364,7 +370,7 @@ const expectedRights: Record<Right, readonly string[]> = {
     // Removing the workspace's white-label partner (docs/white-label.md): the owner takes over what it pays.
     'workspace.removePartner',
   ],
-  impersonation: ['impersonation.setEdits', 'impersonation.stop'],
+  impersonation: ['impersonation.account', 'impersonation.setEdits', 'impersonation.stop'],
   // The Stripe webhook's processor: the API's billing jobs only.
   system: ['billing.processStripeEvent', 'billing.settleInvoice'],
   // A person's own invitations and personal API keys (personal-keys.ts, LIN-339), and the keys MCP clients get by

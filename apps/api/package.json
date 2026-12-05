@@ -17,6 +17,7 @@
     "workspace:create": "node --env-file-if-exists=../../.env src/workspace-create.ts",
     "demo:workspace": "node --env-file-if-exists=../../.env src/demo-workspace.ts",
     "mail:demo": "node --env-file-if-exists=../../.env src/mail-analysis-demo.ts",
+    "country-coverage:update": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../../.env scripts/country-coverage-update.ts",
     "typecheck": "tsc -p . --checkers 1",
     "test": "vitest run",
     "email:preview": "node --env-file-if-exists=../../.env src/emails/preview-cli.ts"

@@ -43,6 +43,15 @@ describe('findSlots: working hours', () => {
     expect(slots({ window: weekend })).toEqual([])
   })
 
+  it('a lunch break: no slot runs into the break, the afternoon starts after it', () => {
+    const hours = [1, 2, 3, 4, 5].flatMap(weekday => [
+      { weekday, start_time: '08:00', end_time: '12:00' },
+      { weekday, start_time: '13:00', end_time: '17:00' },
+    ])
+    const got = starts({ hours, appointmentType: type({ duration_min: 90 }), stepMin: 30 })
+    expect(got).toEqual(['01-12 08:00', '01-12 08:30', '01-12 09:00', '01-12 09:30', '01-12 10:00', '01-12 10:30', '01-12 13:00', '01-12 13:30', '01-12 14:00', '01-12 14:30', '01-12 15:00', '01-12 15:30'])
+  })
+
   it('supports several periods per day (lunch break) in any order', () => {
     const hours = [{ weekday: 1, start_time: '13:00', end_time: '15:00' }, { weekday: 1, start_time: '09:00', end_time: '11:00' }]
     expect(starts({ hours, stepMin: 60 })).toEqual(['01-12 09:00', '01-12 10:00', '01-12 13:00', '01-12 14:00'])
@@ -309,6 +318,18 @@ describe('hoursFor: when a type may be booked', () => {
     ])
     expect(outside.hours.filter(h => h.weekday === 0)).toEqual([{ weekday: 0, start_time: '00:00', end_time: '24:00' }])
     expect(starts({ ...outside, stepMin: 60 })).toEqual(['01-12 06:00', '01-12 07:00', '01-12 08:00', '01-12 17:00', '01-12 18:00', '01-12 19:00', '01-12 20:00', '01-12 21:00', '01-12 22:00', '01-12 23:00'])
+  })
+
+  it('outside business hours with a lunch break: the break is bookable too', () => {
+    const lunch = [1, 2, 3, 4, 5].flatMap(weekday => [
+      { weekday, start_time: '13:00', end_time: '17:00' },
+      { weekday, start_time: '08:00', end_time: '12:00' },
+    ])
+    expect(hoursFor('outside_business_hours', lunch, []).hours.filter(h => h.weekday === 1)).toEqual([
+      { weekday: 1, start_time: '00:00', end_time: '08:00' },
+      { weekday: 1, start_time: '12:00', end_time: '13:00' },
+      { weekday: 1, start_time: '17:00', end_time: '24:00' },
+    ])
   })
 
   it('outside business hours: a closed day is open all day, a day open around the clock is closed', () => {

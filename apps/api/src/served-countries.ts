@@ -1,10 +1,10 @@
-// Where Linedesk Cloud serves businesses: only in the sign-up countries (SIGNUP_COUNTRIES, the
-// same on every install). The rule holds for a workspace on a Cloud bill (kind `cloud`, made by self-serve sign-up);
-// a workspace a server admin made, a white-label client and every workspace of an install that does not bill keep
-// every country. Sign-up checks where the request comes from, the Business step and Workspace settings › General
-// offer only these countries, workspace.updateSettings refuses another one, and Checkout refuses a workspace whose
-// country is another one. A server admin sets per country who may pick it (signup-access.ts): open to everyone, only
-// invited addresses, or off; Germany joins, for invited addresses by default.
+// Where Linedesk Cloud serves businesses: every country it sells in (country-coverage.ts: all but the excluded ones,
+// global rollout 2026-12-04), each by its sign-up mode (signup-access.ts: open to everyone, only invited addresses, or
+// off; INVITE_COUNTRIES are only invited by default). The rule holds for a workspace on a Cloud bill (kind `cloud`,
+// made by self-serve sign-up); a workspace a server admin made, a white-label client and every workspace of an install
+// that does not bill keep every country. Sign-up checks the country picked, the Business step and Workspace settings ›
+// General offer only these countries, workspace.updateSettings refuses another one, and Checkout refuses a workspace
+// whose country is another one.
 import { billing_accounts, organization, type Tx, user } from '@linedesk/db'
 import { SOURCE, UI_LOCALES } from '@linedesk/i18n'
 import { getT } from '@linedesk/i18n/server'

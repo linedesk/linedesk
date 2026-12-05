@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Actor } from '../src/context.ts'
 import { db } from '../src/db.ts'
+import { runAction } from '../src/run-action.ts'
 import { termsUpdateFor } from '../src/terms-update.ts'
 import {
   act,
@@ -211,9 +212,27 @@ describe('a new terms version (LIN-420)', () => {
       sessionId: 'session',
     }
     expect(await termsUpdateFor(db, actor)).toEqual(IN_EFFECT)
-    expect(await termsUpdateFor(db, { ...actor, impersonation: { by: 'admin' } as never })).toBeNull()
+    // Support access shows the person's dialog (Accept stays refused: the next test), never through a key.
+    const support = { ...actor, permissions: [], impersonation: { by: 'admin' } as never }
+    expect(await termsUpdateFor(db, support)).toEqual(IN_EFFECT)
+    expect(await termsUpdateFor(db, { ...support, apiKeyId: 'key_x' })).toBeNull()
     expect(await termsUpdateFor(db, { ...actor, permissions: [] })).toBeNull()
     expect(await termsUpdateFor(db, { ...actor, sessionId: undefined })).toBeNull()
+  })
+
+  test('support access never accepts new terms, also with edits allowed', async () => {
+    const owner = await signUp()
+    await bill(owner, 'active')
+    const impersonation = { by: rid('user'), sessionId: 'sess', expiresAt: new Date(Date.now() + 60_000) }
+    const actor: Actor = { actorId: owner.userId, role: 'owner', workspaceId: null, permissions: [], sessionId: 'sess' }
+    for (const edits of [false, true]) {
+      const res = await runAction('account.acceptTerms', SHOWN, {
+        ...actor,
+        impersonation: { ...impersonation, edits },
+      })
+      expect(res.status, `edits ${edits}`).toBe(403)
+    }
+    expect(await acceptancesOf(owner)).toEqual([])
   })
 
   test('Server admin › Users shows the last acceptance, or none', async () => {

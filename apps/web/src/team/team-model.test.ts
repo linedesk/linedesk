@@ -16,6 +16,7 @@ import {
   roleInSentence,
   rolesFor,
   sentInvitations,
+  inviteFormState,
   teamAsShown,
   teamRemoveConfirmation,
   teamRunner,
@@ -23,12 +24,30 @@ import {
 import { parseHash } from '../shell/useRoute.ts'
 import { WHO_HEARS_HASH } from '../settings/Notifications.tsx'
 
-const member = (userId: string, role: TeamMember['role'], email = `${userId}@x.co`): TeamMember =>
-  ({ memberId: `m_${userId}`, userId, name: userId, email, role, joinedAt: '2026-11-01T10:00:00Z' })
+const member = (userId: string, role: TeamMember['role'], email = `${userId}@x.co`): TeamMember => ({
+  memberId: `m_${userId}`,
+  userId,
+  name: userId,
+  email,
+  role,
+  joinedAt: '2026-11-01T10:00:00Z',
+})
 const data = (canManage: boolean, me = 'mike'): TeamData => ({
   members: [member('mike', 'owner'), member('sarah', 'admin'), member('jo', 'member')],
-  invitations: [{ invitationId: 'i1', email: 'new@x.co', role: 'member', invitedBy: 'Mike', invitedById: 'mike', expiresAt: '2026-11-17T10:00:00Z', expired: false }],
-  canManage, me, partner: null,
+  invitations: [
+    {
+      invitationId: 'i1',
+      email: 'new@x.co',
+      role: 'member',
+      invitedBy: 'Mike',
+      invitedById: 'mike',
+      expiresAt: '2026-11-17T10:00:00Z',
+      expired: false,
+    },
+  ],
+  canManage,
+  me,
+  partner: null,
 })
 
 describe('team model', () => {
@@ -43,7 +62,9 @@ describe('team model', () => {
 
   it('says who changed a setting last and when', () => {
     const now = new Date('2026-11-20T12:00:00Z')
-    expect(changedByLabel({ name: 'Ana Admin', at: '2026-11-14T15:00:00Z' }, now)).toBe('Last changed by Ana Admin on Nov 14.')
+    expect(changedByLabel({ name: 'Ana Admin', at: '2026-11-14T15:00:00Z' }, now)).toBe(
+      'Last changed by Ana Admin on Nov 14.',
+    )
     expect(changedByLabel({ name: 'Ana', at: '2025-03-02T15:00:00Z' }, now)).toBe('Last changed by Ana on Mar 2, 2025.')
   })
 
@@ -56,7 +77,10 @@ describe('team model', () => {
   })
 
   it('one owner: nobody changes or removes the owner; only the owner may pick owner (a hand-over)', () => {
-    const team = (me: string): TeamData => ({ ...data(true, me), members: [member('mike', 'owner'), member('ann', 'admin'), member('sarah', 'admin')] })
+    const team = (me: string): TeamData => ({
+      ...data(true, me),
+      members: [member('mike', 'owner'), member('ann', 'admin'), member('sarah', 'admin')],
+    })
     expect(team('mike').members.map(m => canEditRole(team('mike'), m))).toEqual([false, true, true])
     expect(team('mike').members.map(m => canRemove(team('mike'), m))).toEqual([false, true, true])
     expect(team('sarah').members.map(m => canEditRole(team('sarah'), m))).toEqual([false, true, false])
@@ -110,7 +134,9 @@ describe('roleInSentence', () => {
 
 describe('removing someone from the team (LIN-264)', () => {
   it('only the owner gets the box that deletes the account; it is unticked, so the account stays by default', () => {
-    expect(teamRemoveConfirmation('Ana', true).option).toMatch(/^Also delete their account if this is their only workspace/)
+    expect(teamRemoveConfirmation('Ana', true).option).toMatch(
+      /^Also delete their account if this is their only workspace/,
+    )
     expect(teamRemoveConfirmation('Ana', true).list[0]).toMatch(/^Their account stays unless you tick the box/)
     const byAdmin = teamRemoveConfirmation('Ana', false)
     expect('option' in byAdmin).toBe(false)
@@ -119,7 +145,13 @@ describe('removing someone from the team (LIN-264)', () => {
 
   it('says how many pending invitations they sent the removal cancels (review F1)', () => {
     const team = data(true)
-    team.invitations.push({ ...team.invitations[0]!, invitationId: 'i2', email: 'two@x.co', invitedBy: 'sarah', invitedById: 'sarah' })
+    team.invitations.push({
+      ...team.invitations[0]!,
+      invitationId: 'i2',
+      email: 'two@x.co',
+      invitedBy: 'sarah',
+      invitedById: 'sarah',
+    })
     expect(sentInvitations(team, 'mike')).toBe(1)
     expect(sentInvitations(team, 'jo')).toBe(0)
     expect(teamRemoveConfirmation('Ana', true, 0).list).toHaveLength(1)
@@ -170,20 +202,35 @@ describe('the team during support access', () => {
     expect(teamAsShown(team, false)).toBe(team)
     expect(teamAsShown(null, true)).toBeNull()
   })
+
+  it('shows the invite row to those who manage the team, disabled during any support access', () => {
+    expect(inviteFormState(data(true), false)).toBe('open')
+    expect(inviteFormState(data(true), true)).toBe('disabled')
+    expect(inviteFormState(data(false), true)).toBe('hidden')
+    expect(inviteFormState(null, true)).toBe('hidden')
+  })
 })
 
 describe('people here through the partner', () => {
   const viaPartner = (userId: string): TeamMember => ({ ...member(userId, 'admin'), partner: 'Northside IT' })
 
   it("are never edited from the client: their account is the partner's person", () => {
-    const d: TeamData = { ...data(true), members: [member('mike', 'owner'), viaPartner('priya'), member('jo', 'member')] }
+    const d: TeamData = {
+      ...data(true),
+      members: [member('mike', 'owner'), viaPartner('priya'), member('jo', 'member')],
+    }
     expect(d.members.map(m => canEditMember(d, m))).toEqual([false, false, true])
   })
 
   it("come after the workspace's own people, its owner first, each group in the server's order", () => {
-    const list = [viaPartner('priya'), member('jo', 'member'), member('mike', 'owner'), viaPartner('marcus'), member('sarah', 'admin')]
+    const list = [
+      viaPartner('priya'),
+      member('jo', 'member'),
+      member('mike', 'owner'),
+      viaPartner('marcus'),
+      member('sarah', 'admin'),
+    ]
     expect(membersInOrder(list).map(m => m.userId)).toEqual(['mike', 'jo', 'sarah', 'priya', 'marcus'])
     expect(list[0]?.userId).toBe('priya')
   })
 })
-

@@ -211,7 +211,9 @@ export function ShopifyLink({ me, onLeave }: Props) {
       )}
       {!mayLink ? (
         <p className="help" role="note">
-          {t('settings.integrations.shopifyLink.notAdmin', { workspace: workspace.name })}
+          {me.impersonation && me.permissions.includes('settings:write')
+            ? t('settings.readOnly.supportAccess')
+            : t('settings.integrations.shopifyLink.notAdmin', { workspace: workspace.name })}
         </p>
       ) : otherStore ? (
         <p className="help" role="note">

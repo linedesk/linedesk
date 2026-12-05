@@ -9,14 +9,16 @@ import { activate, i18n, languageFromAddress, localeFor } from './index.tsx'
 
 /** Follows the signed-in member's language; tells the server what Automatic resolved to when that changed. */
 export function useMemberLocale(me: Me | null) {
-  const choice = me?.locale
   const knownAuto = me?.localeAuto
   const impersonating = Boolean(me?.impersonation)
+  // Support access shows the app in the person's language (Tim, 2026-12-04): their choice, else what their Automatic
+  // resolved to; never kept as this browser's language, so the admin's own language is back after it.
+  const choice = impersonating ? (me?.locale ?? knownAuto) : me?.locale
   const signedIn = Boolean(me)
   useEffect(() => {
     if (!signedIn) return
     const { locale, auto } = localeFor(choice)
-    void activate(locale, { remember: !languageFromAddress() })
+    void activate(locale, { remember: !impersonating && !languageFromAddress() })
     // Fire and forget: only the emails' language depends on it.
     if (choice == null && !impersonating && auto !== knownAuto)
       void auth.updateUser({ localeAuto: auto }).catch(() => {})

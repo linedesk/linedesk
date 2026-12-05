@@ -11,6 +11,7 @@ export const DIALOG_PLACES = {
   'contacts/import': 'contacts',
   'outbound/new': 'outbound',
   'workspace/phone/add': 'workspace/phone',
+  'workspace/phone/carrier': 'workspace/phone',
 } as const
 export type DialogPlace = keyof typeof DIALOG_PLACES
 

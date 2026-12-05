@@ -41,13 +41,8 @@ export function EditBusinessHours({ canEdit, label: given, variant = 'icon' }: P
           aria-label={label}
         />
       ) : (
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="clock"
-          onClick={() => setOpen(true)}
-          title={t('settings.hours.changeTip')}
-        >
+        // An outlined button like "Choose holidays" beside it: the grey ghost button read as plain text (Tim, 2026-12-04).
+        <Button size="sm" icon="pencil" onClick={() => setOpen(true)} title={t('settings.hours.changeTip')}>
           {label}
         </Button>
       )}
@@ -61,9 +56,7 @@ function BusinessHoursDialog({ canEdit, onClose }: { canEdit: boolean; onClose: 
   const run = useRun()
   const hours = useBusinessHours()
   const { saved, days, timeZone, on, dirty, problem } = hours
-  const [tried, setTried] = useState(false)
   const save = () => {
-    setTried(true)
     if (problem) return
     hours.save()
     onClose()
@@ -77,7 +70,7 @@ function BusinessHoursDialog({ canEdit, onClose }: { canEdit: boolean; onClose: 
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return
     e.preventDefault()
     e.stopPropagation()
-    if (canEdit && dirty) save()
+    if (canEdit && dirty && !problem) save()
   }
   return (
     <Dialog
@@ -92,7 +85,7 @@ function BusinessHoursDialog({ canEdit, onClose }: { canEdit: boolean; onClose: 
           {canEdit && (
             <Button
               variant="primary"
-              disabled={!dirty}
+              disabled={!dirty || !!problem}
               title={t('common.action.saveWithKey', { key: '⌘S' })}
               onClick={save}
             >
@@ -117,18 +110,13 @@ function BusinessHoursDialog({ canEdit, onClose }: { canEdit: boolean; onClose: 
           </span>
           {on ? (
             <>
-              <HoursGrid days={days} set={hours.set} canEdit={canEdit} />
+              <HoursGrid days={days} update={hours.update} canEdit={canEdit} />
               <span className="st-tz">
                 <span className="help" style={{ whiteSpace: 'nowrap' }}>
                   {t('settings.hours.timesIn')}
                 </span>
                 <TimeZoneSelect value={timeZone} onChange={changeTimeZone} disabled={!canEdit} />
               </span>
-              {tried && problem && (
-                <p className="k-field-msg" role="alert">
-                  {problem}
-                </p>
-              )}
             </>
           ) : (
             <p className="help">{t('settings.hours.offNote')}</p>

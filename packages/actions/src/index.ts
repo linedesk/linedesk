@@ -99,6 +99,7 @@ export * from './mail.ts'
 export * from './membership.ts'
 export * from './nearby-area-codes.ts'
 export * from './notifications.ts'
+export * from './country-coverage.ts'
 export * from './number-buy.ts'
 export * from './oauth.ts'
 export * from './onboarding.ts'
@@ -281,6 +282,7 @@ const all = [
   apps.appDisconnect,
   apps.appUpdateSettings,
   apps.appPushes,
+  apps.integrationAvailable,
   shopify.shopifyCallContext,
   shopify.shopifyFindOrders,
   shopify.shopifyFindProducts,
@@ -342,6 +344,7 @@ const all = [
   admin.userImpersonate,
   admin.impersonationStop,
   admin.impersonationSetEdits,
+  admin.impersonationAccount,
   admin.setupEmailsGet,
   admin.setupEmailsSet,
   admin.founderEmailGet,
@@ -366,6 +369,7 @@ const all = [
   billingAdmin.billingSetCap,
   billingAdmin.billingSetConcurrency,
   billingAdmin.billingMoveWorkspace,
+  billingAdmin.billingRequireCheckout,
   billingAdmin.billingTransferOwner,
   billingAdmin.billingReviewHold,
   billingAdmin.billingRulesSet,
@@ -440,6 +444,8 @@ const all = [
   billingPage.billingWorkspaceUsage,
   signupAccess.signupAccessGet,
   signupAccess.signupAccessSet,
+  signupAccess.countryPricesGet,
+  signupAccess.countryPricesDecide,
   workspaceCreation.workspaceCreate,
   team.teamList,
   team.teamInvite,

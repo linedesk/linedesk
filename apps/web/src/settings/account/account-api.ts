@@ -1,12 +1,13 @@
 // The Account page's calls. Everything goes to Better Auth: its client, or the one server-only
 // method (set a first password) through POST /v1/account/password.
-import type { ChangedBy } from '@linedesk/actions'
+import type { ChangedBy, ImpersonationAccountData, PersonalKeyListData } from '@linedesk/actions'
 import { type AuthMethods, auth, fetchAuthMethods, fetchMe, signedInAccount, signInWithPasskey } from '../../auth.ts'
 import { refreshQuery } from '../../cachedQuery.ts'
 import { forgetEnrolmentCode } from '../../enrolment-code.ts'
 import { i18n } from '../../i18n/index.tsx'
 import { signOutAndForget } from '../../localData.ts'
 import { authErrorMessage } from '../../sign-in-code.ts'
+import { readAction } from '../settings-api.ts'
 import { passkeyRequestClosed, rememberSignInMethod } from '../../sign-in-methods.ts'
 import { describeDevice, type LinkedAccount, type SessionRow } from './account-model.ts'
 
@@ -190,14 +191,7 @@ export async function loadPasskeys(): Promise<PasskeyRow[]> {
     >,
     i18n().t('account.passkeys.loadFailed'),
   )
-  return list
-    .map(p => ({
-      id: p.id,
-      name:
-        p.name || i18n().t(p.deviceType === 'multiDevice' ? 'account.passkeys.synced' : 'account.passkeys.onDevice'),
-      added: p.createdAt ? new Date(p.createdAt) : null,
-    }))
-    .sort((a, b) => (b.added?.getTime() ?? 0) - (a.added?.getTime() ?? 0))
+  return passkeyRows(list)
 }
 
 /**
@@ -240,4 +234,57 @@ export async function removePasskey(id: string) {
     (await auth.$fetch('/passkey/delete-passkey', { method: 'POST', body: { id } })) as Result<unknown>,
     i18n().t('account.passkeys.removeFailed'),
   )
+}
+
+// Support access (an instance admin signed in as this person): the same page, read from `impersonation.account`, since
+// Better Auth's own lists refuse an impersonated session (impersonation-guard.ts). Their own cache keys, so nothing of
+// the admin's own account and nothing of the person's is ever mixed up.
+export const SUPPORT = {
+  account: `${ACCOUNT}.support`,
+  sessions: `${SESSIONS}.support`,
+  passkeys: `${PASSKEYS}.support`,
+  keys: 'personalKey.list.support',
+} as const
+
+const supportView = () => readAction<ImpersonationAccountData>('impersonation.account')
+
+export async function loadSupportAccount(): Promise<Account> {
+  const [view, methods, me] = await Promise.all([
+    supportView(),
+    fetchAuthMethods({ attempts: 3 }),
+    fetchMe().catch(() => null),
+  ])
+  return {
+    user: view.user,
+    accounts: view.accounts,
+    methods,
+    avatarUrl: me?.avatarUrl ?? null,
+    profileChangedBy: me?.profileChangedBy ?? null,
+  }
+}
+
+/** Their sessions as they see them: none of them is this one (the admin's support session is not listed). */
+export async function loadSupportSessions(): Promise<SessionRow[]> {
+  return (await supportView()).sessions.map(s => ({
+    id: s.id,
+    device: describeDevice(s.userAgent),
+    lastActive: new Date(s.updatedAt),
+    current: false,
+  }))
+}
+
+export const loadSupportPasskeys = async (): Promise<PasskeyRow[]> => passkeyRows((await supportView()).passkeys)
+
+export const loadSupportKeys = async (): Promise<PersonalKeyListData> => ({ keys: (await supportView()).personalKeys })
+
+/** Passkeys newest first; one without a name is called after its device type. */
+function passkeyRows(list: { id: string; name?: string | null; createdAt?: string | null; deviceType: string }[]) {
+  return list
+    .map(p => ({
+      id: p.id,
+      name:
+        p.name || i18n().t(p.deviceType === 'multiDevice' ? 'account.passkeys.synced' : 'account.passkeys.onDevice'),
+      added: p.createdAt ? new Date(p.createdAt) : null,
+    }))
+    .sort((a, b) => (b.added?.getTime() ?? 0) - (a.added?.getTime() ?? 0))
 }

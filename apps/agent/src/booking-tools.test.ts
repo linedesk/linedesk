@@ -1,7 +1,14 @@
 import type { BookingContext } from '@linedesk/actions'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ActionError, type ApiClient } from './api-client.ts'
-import { ADDRESS_FIRST, bookingTools, MAX_DESCRIBE_ATTEMPTS, sameStart, spreadSlots } from './booking-tools.ts'
+import {
+  ADDRESS_FIRST,
+  bookingTools,
+  daysNote,
+  MAX_DESCRIBE_ATTEMPTS,
+  sameStart,
+  spreadSlots,
+} from './booking-tools.ts'
 import { CallLog } from './call-log.ts'
 import type { CallSession } from './call-session.ts'
 import { buildInstructions, CHANGE_BOOKING_INSTRUCTIONS, calendarLine, typeLine } from './prompt.ts'
@@ -148,6 +155,25 @@ test('find_slots asks for the chosen calendar and days on this call, and lists t
   // The times are local to the owner; another zone is converted.
   expect(text).toContain("All these times are in the owner's time zone (America/Los_Angeles).")
   expect(log.lines.at(-1)).toEqual({ speaker: 'system', text: 'Checked availability · Repair visit · 2 slots' })
+})
+
+test('find_slots says which days today and tomorrow are, and that the asked day has nothing free', async () => {
+  // Thursday, December 3; nothing free before Monday: the model said "tomorrow, Monday, December 7".
+  expect(daysNote('2026-12-03', '2026-12-07', '2026-12-04')).toBe(
+    'Nothing is free on Friday, December 4; the earliest free day is Monday, December 7. Tell the caller so. ' +
+      'Today is Thursday, December 3 and tomorrow is Friday, December 4; call no other day "today" or "tomorrow".\n',
+  )
+  expect(daysNote('2026-12-03', '2026-12-04', '2026-12-04')).not.toContain('Nothing is free')
+  expect(daysNote('2026-12-03', '2026-12-07', null)).not.toContain('Nothing is free')
+
+  const call = session()
+  const api = fakeApi(() => ({ slots: [slot('17', '17:00')], timeZone: 'America/Los_Angeles' }))
+  const text = await bookingTools(api, call, new CallLog(call)).findSlots({
+    appointment_type_id: 'at_1',
+    from_date: 'tomorrow',
+  })
+  expect(text).toMatch(/^Nothing is free on Thursday, November 12; the earliest free day is Tuesday, November 17\. /)
+  expect(text).toContain('Today is Wednesday, November 11 and tomorrow is Thursday, November 12;')
 })
 
 test('book_appointment books for the call and the assistant, and the call ends as booked', async () => {

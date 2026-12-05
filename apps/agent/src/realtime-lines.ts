@@ -8,8 +8,14 @@ import type { GreetingAudio } from './greeting-cache.ts'
 /** How long a line's audio may take to make (the first time; then it is cached) before the model is asked to say it. */
 export const LINE_AUDIO_WAIT_MS = 4000
 
-/** Says a fixed line; resolves once it has played or was cut off. `last`: the call ends after it. */
-export type SayFixedLine = (text: string, options?: { allowInterruptions?: boolean; last?: boolean }) => Promise<void>
+/**
+ * Says a fixed line; resolves once it has played or was cut off. `last`: the call ends after it. `wanted`: asked right
+ * before the line plays (its audio can take seconds to make); false drops it, as a tool filler once the tool is done.
+ */
+export type SayFixedLine = (
+  text: string,
+  options?: { allowInterruptions?: boolean; last?: boolean; wanted?: () => boolean },
+) => Promise<void>
 
 /** The realtime session, as far as the lines need it: OpenAI events out. */
 export type RealtimeControl = { sendEvent(event: object): void }
@@ -58,11 +64,14 @@ async function audioWithin(audio: Promise<GreetingAudio>, ms: number): Promise<G
  */
 export function realtimeLineSpeaker(deps: RealtimeLineDeps): SayFixedLine {
   const { waitMs = LINE_AUDIO_WAIT_MS, log = console.warn } = deps
-  return async (text, { allowInterruptions = true, last = false } = {}) => {
+  return async (text, { allowInterruptions = true, last = false, wanted = () => true } = {}) => {
     const audio = await audioWithin(deps.audio(text), waitMs).catch(e => {
       log(`fixed line not made, the realtime model says it: ${e instanceof Error ? e.message : String(e)}`)
       return null
     })
+    // Made too late: a filler whose tool is done by now would only hold back the tool's reply (the model's replies are
+    // off while a line plays).
+    if (!wanted()) return
     const model = deps.model()
     if (!audio || !model) {
       // The session can be gone by now (the realtime model never connected, the call ended): nothing to say then.

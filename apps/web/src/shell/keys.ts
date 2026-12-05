@@ -105,12 +105,12 @@ function onEscape(el: HTMLElement, c: KeyContext) {
   if (!tabSwitchesViews(el)) el.blur()
   if (c.selectionCount) return c.clearSelection()
   if (c.searching) return c.closeSearch()
-  if (!splits.includes(c.tab as never)) c.setTab('you')
+  if (!splits.includes(c.tab as never)) c.setTab('all')
 }
 
 function nextView(tab: InboxTab, back: boolean, views: readonly InboxTab[]): InboxTab {
   const i = views.indexOf(tab)
-  return i < 0 ? 'you' : views[(i + (back ? -1 : 1) + views.length) % views.length]!
+  return i < 0 ? 'all' : views[(i + (back ? -1 : 1) + views.length) % views.length]!
 }
 
 /** Keys that act on the selected call. Returns false when the key is not one of them. */

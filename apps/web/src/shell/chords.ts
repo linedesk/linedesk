@@ -4,7 +4,7 @@ import { assigneeTabs, type InboxTab } from '../inbox-model.ts'
 import type { PageRoute } from './pages.tsx'
 
 const chordTabs: Record<string, InboxTab> = {
-  i: 'you',
+  i: 'all',
   e: 'done',
   h: 'reminders',
   m: 'mine',
@@ -24,14 +24,15 @@ export type ChordTarget = { kind: 'page'; route: PageRoute; section?: string } |
 
 /**
  * Where G then `key` goes for this member, or null when it goes nowhere (then the key does nothing): Server admin (D)
- * for instance admins, How <assistant> did (R, in the Assistant area) for owners and admins, the assignee views once
+ * for instance admins, Partner settings (P) for a white-label partner's team, How <assistant> did (R, in the Assistant area) for owners and admins, the assignee views once
  * someone else can be assigned.
  */
 export function chordTarget(
   key: string,
-  can: { instanceAdmin: boolean; review: boolean; assign: boolean },
+  can: { instanceAdmin: boolean; review: boolean; assign: boolean; partner?: boolean },
 ): ChordTarget | null {
   if (key === 'd') return can.instanceAdmin ? { kind: 'page', route: 'admin' } : null
+  if (key === 'p') return can.partner ? { kind: 'page', route: 'partner' } : null
   if (key === 'r' && !can.review) return null
   const page = Object.hasOwn(chordPages, key) ? chordPages[key] : undefined
   if (page) return { kind: 'page', ...page }

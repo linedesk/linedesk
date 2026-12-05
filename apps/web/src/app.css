@@ -691,6 +691,15 @@ a.auth-switch {
   display: grid;
   gap: 10px;
 }
+/* Support access, read-only: one fieldset turns every control in it off at once (account/index.tsx, AgentSetup.tsx). */
+.support-readonly {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
 .ac-legal {
   padding: 4px 2px 0;
 }
@@ -833,6 +842,10 @@ a.auth-switch {
   margin-top: 4px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
+}
+/* Support access: the row as the person sees it, disabled, with why on its own line under it. */
+.team-invite-note {
+  grid-column: 1 / -1;
 }
 @media (max-width: 559px) {
   .team-invite {

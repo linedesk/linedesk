@@ -68,6 +68,7 @@ import {
 import { syncCatalogAfterCommit } from './billing-catalog.ts'
 import { customersWithoutTaxAddress, syncSubscriptionTaxAfterCommit } from './billing-tax.ts'
 import { workspacesOnBill } from './billing-owner.ts'
+import { accountTrialUsed } from './billing-checkout.ts'
 import { billingProvider, billingState, refuseMoneyChange } from './billing-settings.ts'
 import type { Actor } from './context.ts'
 import { db, ownCommitDb } from './db.ts'
@@ -90,6 +91,7 @@ import {
 } from './self-serve.ts'
 import { CLIENT_STAYS_ON_PARTNER_BILL, PARTNER_BILL_STAYS } from './partner-refusals.ts'
 import { STRIPE_EVENT_ATTEMPTS } from './stripe-events.ts'
+import { lockedOwner } from './team.ts'
 
 // The instance setting that opens sign-up to anyone: self-serve.ts, which reads it.
 export { SELF_SERVE_KEY } from './self-serve.ts'
@@ -999,6 +1001,84 @@ async function moveWorkspace(
   return { from: from?.id ?? null, to: to.id }
 }
 
+type RequireCheckoutInput = { workspaceId: string; noTrial?: boolean; reason: string; requestId: string }
+
+/**
+ * `billing.requireCheckout` (LIN-914): a workspace on no bill (free, made in Server admin › Workspaces) goes behind the
+ * paywall. A new Cloud bill of the workspace's owner, waiting for Checkout (`pending_payment`, as a sign-up's), takes it
+ * over through the move above. From then on its calls are refused (no billing period: `billing_inactive`), the
+ * number and everything else stays, and the owner's app opens on the onboarding's last step, the card
+ * (onboarding.ts: `activate` also when the setup was done). Checkout sells the trial, or the plan when the owner had a
+ * trial on another bill (`trial_refused`, as sign-up decides it). The workspace is older than its bill, so the sign-up
+ * sweep never deletes it (sweepBill) and no "one step left" email names a delete date (sendActivationNudge).
+ * Lock order: the owner row (as team.transferOwnership and partners.ts detachClient), the new bill's balance, the
+ * workspace.
+ */
+async function requireCheckout(
+  tx: Tx,
+  actor: Actor,
+  now: string,
+  input: RequireCheckoutInput,
+  onCommit: ((work: () => Promise<void>) => void) | undefined,
+) {
+  refuseMoneyChange(actor)
+  // Without Stripe in effect a bill's calls run unbilled (billing off) or nobody could pay (keys missing): refused.
+  if ((await billingState(tx)).inEffect !== 'stripe') throw Reject.t('server.api.billingAdmin.checkoutNeedsStripe')
+  const [seen] = await tx
+    .select({ id: organization.id, bill: organization.billingAccountId, partnerId: organization.partnerId })
+    .from(organization)
+    .where(eq(organization.id, input.workspaceId))
+  if (!seen) throw Reject.t('server.api.billingAdmin.noWorkspace')
+  if (seen.partnerId) throw new Reject(CLIENT_STAYS_ON_PARTNER_BILL)
+  if (seen.bill) throw Reject.t('server.api.billingAdmin.checkoutOnBill')
+  // The owner pays: the one member with the owner role (a unique index), locked so a hand-over waits for this.
+  // A transfer that committed while this waited took the row's owner role away: read again, to see the new owner
+  // (as partners.ts detachClient; security review of #2092, L1).
+  const owner = (await lockedOwner(tx, seen.id)) ?? (await lockedOwner(tx, seen.id))
+  if (!owner) throw Reject.t('server.api.billingAdmin.checkoutNoOwner')
+  const [account] = await tx
+    .select({ disabledAt: user.disabledAt, emailVerified: user.emailVerified })
+    .from(user)
+    .where(eq(user.id, owner.userId))
+  if (!account || account.disabledAt) throw Reject.t('server.api.billingAdmin.checkoutOwnerDisabled')
+  // The bill's emails go to the owner: only to an address someone proved, as a hand-over needs (review of #2092, L2).
+  if (!account.emailVerified) throw Reject.t('server.api.billingAdmin.checkoutOwnerUnconfirmed')
+  const billId = crypto.randomUUID()
+  // One free trial per account, decided now as at sign-up: Checkout then sells the plan from today. An admin who gave the
+  // free time already (a free month) asks for no trial: the same refusal, so Checkout and the app treat it alike.
+  const trialUsed = input.noTrial === true || (await accountTrialUsed(tx, owner.userId))
+  await tx.insert(billing_accounts).values({
+    id: billId,
+    kind: 'cloud',
+    owner_user_id: owner.userId,
+    status: 'pending_payment',
+    interval: 'month',
+    ...(trialUsed ? { trial_refused: 'account_used' as const } : {}),
+    created_at: now,
+    updated_at: now,
+  })
+  // The new bill's balance row first (nobody else knows the bill yet), then the workspace, as every bill path locks.
+  await lockBalance(tx, billId)
+  const [workspace] = await tx
+    .select({ bill: organization.billingAccountId, partnerId: organization.partnerId })
+    .from(organization)
+    .where(eq(organization.id, seen.id))
+    .for('update')
+  if (!workspace) throw Reject.t('server.api.billingAdmin.noWorkspace')
+  if (workspace.partnerId) throw new Reject(CLIENT_STAYS_ON_PARTNER_BILL)
+  if (workspace.bill) throw Reject.t('server.api.billingAdmin.checkoutOnBill')
+  const [running] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(call_reservations)
+    .innerJoin(calls, eq(calls.id, call_reservations.call_id))
+    .where(eq(calls.workspace_id, seen.id))
+  if ((running?.n ?? 0) > 0) throw Reject.t('server.api.billingAdmin.checkoutCallsRunning')
+  // The move does the rest (its checks again, extra calls left behind, the workspace's mirrored state); the new bill has
+  // no subscription, so no seats change in Stripe.
+  await moveWorkspace(tx, actor, { ...input, toBillingAccountId: billId }, onCommit)
+  return { billId, owner: owner.userId, trial: !trialUsed }
+}
+
 /**
  * An instance admin's suspension (Server admin › Billing: suspend, or deny a held bill). It remembers the status it came
  * from for resume (R3); a bill already suspended (by dunning or a dispute) keeps what it had.
@@ -1122,6 +1202,11 @@ export const billingAdminHandlers: Record<string, Handler> = {
   'billing.moveWorkspace': async ({ tx, actor, onCommit }, input: MoveInput) => ({
     rows: {},
     data: await moveWorkspace(tx, actor, input, onCommit),
+  }),
+
+  'billing.requireCheckout': async ({ tx, actor, now, onCommit }, input: RequireCheckoutInput) => ({
+    rows: {},
+    data: await requireCheckout(tx, actor, now, input, onCommit),
   }),
 
   'billing.transferOwner': async ({ tx, actor, now }, input: { billingAccountId: string; userId: string }) => {

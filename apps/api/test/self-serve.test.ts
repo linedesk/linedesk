@@ -209,9 +209,13 @@ describe('closed unless switched on and billing is in effect', () => {
   })
 
   test("open: the config names the sign-up countries, the plan at the install's prices and the terms to show", async () => {
-    expect((await request(anonymous, 'GET', '/v1/signup/config')).body).toMatchObject({
+    const config = (await request(anonymous, 'GET', '/v1/signup/config')).body
+    // Every country Linedesk Cloud sells in and that is open to everyone (global rollout, LIN-938).
+    expect(config.countries).toEqual(expect.arrayContaining(['US', 'CA', 'PR', 'DE', 'FR', 'TH']))
+    expect(config.countries).not.toContain('RU')
+    expect(config.countries).not.toContain('NG')
+    expect(config).toMatchObject({
       open: true,
-      countries: ['US', 'CA', 'PR'],
       // The sign-up page shows the price and the trial (billing tour, G3), from the rules, not written into the page.
       plan: { monthlyCents: 1100, yearlyCents: 10_800, trialDays: 14 },
       // The partner plan (docs/white-label.md): its base fee, and no free trial (Janik, 2026-11-18).
@@ -557,10 +561,10 @@ describe('account.signUp', () => {
     expect(again.body.data.workspace.id).toBe(made.body.data.workspace.id)
   })
 
-  test('a country picked outside the US, Canada and Puerto Rico: not yet, nothing is made', async () => {
+  test('a country picked that Linedesk Cloud does not sell in (sanctions): not yet, nothing is made', async () => {
     const { email, made } = await signUpThroughPage(
       address('abroad'),
-      { ...DETAILS, country: 'de' },
+      { ...DETAILS, country: 'ru' },
       FROM_COUNTRY('US'),
     )
     expect(made).toMatchObject({ status: 409, body: { ok: false, code: COUNTRY_NOT_SERVED } })
@@ -582,16 +586,18 @@ describe('account.signUp', () => {
     expect((await request(who, 'GET', '/v1/me')).body.workspace).toMatchObject({ id: workspace.id, unnamed: true })
   })
 
-  test('name only, from a country not served yet: made; the Business step asks for a served country (2026-11-18)', async () => {
-    const { who, made } = await signUpThroughPage(address('fromde'), NAME_ONLY, FROM_COUNTRY('DE'))
+  test('name only, from a country not served: made; the Business step asks for a served country (2026-11-18)', async () => {
+    const { who, made } = await signUpThroughPage(address('fromru'), NAME_ONLY, FROM_COUNTRY('RU'))
     expect(made).toMatchObject({ status: 200, body: { ok: true, data: { existing: false } } })
     const workspaceId = made.body.data.workspace.id
     const [row] = await db.select().from(workspace_settings).where(eq(workspace_settings.workspace_id, workspaceId))
-    // Never set from the hint: worked out as Germany, which the Business step and Checkout do not take.
-    expect(row).toMatchObject({ country: null, country_hint: 'DE', country_hint_source: 'sign_up_location' })
+    // Never set from the hint: worked out as Russia, which the Business step and Checkout do not take.
+    expect(row).toMatchObject({ country: null, country_hint: 'RU', country_hint_source: 'sign_up_location' })
     const inWs = { headers: { ...who.headers, 'x-workspace-id': workspaceId } }
     const before = (await act(inWs, 'workspace.getSettings', {})).body.data
-    expect(before).toMatchObject({ country: null, resolvedCountry: 'DE', servedCountries: ['US', 'CA', 'PR'] })
+    expect(before).toMatchObject({ country: null, resolvedCountry: 'RU' })
+    expect(before.servedCountries).toContain('DE')
+    expect(before.servedCountries).not.toContain('RU')
     // A German tester runs a US business: the United States is taken, the time zone and currency follow it.
     expect((await act(inWs, 'workspace.updateSettings', { country: 'US' })).status).toBe(200)
     const after = (await act(inWs, 'workspace.getSettings', {})).body.data
@@ -1282,8 +1288,11 @@ describe('while pending_payment', () => {
     const { who, made } = await signUpThroughPage(address('served'), NAME_ONLY, FROM_COUNTRY('US'))
     const inWs = { headers: { ...who.headers, 'x-workspace-id': made.body.data.workspace.id } }
     const settings = await act(inWs, 'workspace.getSettings', {})
-    expect(settings.body.data.servedCountries).toEqual(['US', 'CA', 'PR'])
-    expect(await act(inWs, 'workspace.updateSettings', { country: 'DE' })).toMatchObject({
+    expect(settings.body.data.servedCountries).toEqual(expect.arrayContaining(['US', 'CA', 'PR', 'DE', 'FR', 'TH']))
+    expect(settings.body.data.servedCountries).not.toContain('IR')
+    // Thailand (no local numbers: a US number to forward to) is taken; Iran (sanctions) never.
+    expect((await act(inWs, 'workspace.updateSettings', { country: 'TH' })).status).toBe(200)
+    expect(await act(inWs, 'workspace.updateSettings', { country: 'IR' })).toMatchObject({
       status: 409,
       body: { ok: false, code: COUNTRY_NOT_SERVED },
     })
@@ -1296,7 +1305,7 @@ describe('while pending_payment', () => {
     expect(row?.country).toBeNull()
     const admins = await createWorkspace('Admin Made Abroad')
     expect((await act(admins.owner, 'workspace.getSettings', {})).body.data.servedCountries).toBeNull()
-    expect((await act(admins.owner, 'workspace.updateSettings', { country: 'DE' })).status).toBe(200)
+    expect((await act(admins.owner, 'workspace.updateSettings', { country: 'IR' })).status).toBe(200)
   })
 
   test('business lookups run before the trial, at most setupLookups of them per workspace', async () => {
@@ -1391,7 +1400,7 @@ describe('while pending_payment', () => {
       standardMicrosPerMinute: 50_000,
       premiumMicrosPerMinute: 100_000,
       ultraMicrosPerMinute: null,
-      extraNumberCents: 300,
+      includedNumberMaxCents: 200,
     })
     // A level the server admin has off is not offered there either.
     await setting(
@@ -1469,18 +1478,18 @@ describe("the owner's agent setup link before the trial (agent-first, 2026-11-18
     expect(errorText(await tool(key, 'onboarding_setStep', { ...w, step: 'notify' }))).toBeNull()
   })
 
-  test('signed up from Germany: the business step asks for a served country and stays to do until one is set', async () => {
-    const { key, workspaceId, inWs } = await waitingWithLink(NAME_ONLY, FROM_COUNTRY('DE'))
+  test('signed up from a country not served: the business step asks for a served country and stays to do until one is set', async () => {
+    const { key, workspaceId, inWs } = await waitingWithLink(NAME_ONLY, FROM_COUNTRY('RU'))
     // Even with the profile saved and the onboarding moved on, the business step waits for a served country.
     expect(errorText(await tool(key, 'onboarding_setStep', { workspaceId, step: 'activate' }))).toBeNull()
     let business = (await stepsOf(key)).find(s => s.id === 'business')!
     expect(business.state).toBe('todo')
-    expect(business.how!.join(' ')).toMatch(/serves businesses only in US, CA, PR, and its country is DE/)
+    expect(business.how!.join(' ')).toMatch(/does not serve businesses in RU/)
     // The agent sets the United States: taken, and the step is done.
     expect(errorText(await tool(key, 'workspace_updateSettings', { workspaceId, country: 'US' }))).toBeNull()
     business = (await stepsOf(key)).find(s => s.id === 'business')!
     expect(business.state).toBe('done')
-    expect(business.how?.join(' ') ?? '').not.toMatch(/serves businesses only/)
+    expect(business.how?.join(' ') ?? '').not.toMatch(/does not serve businesses/)
     expect((await act(inWs, 'workspace.getSettings', {})).body.data).toMatchObject({ resolvedCountry: 'US' })
   })
 
@@ -1746,14 +1755,16 @@ describe('the daily sign-up sweep', () => {
   })
 })
 
-describe('sign-up countries: a mode per country, Germany by invitation by default (signup-access.ts)', () => {
+describe('sign-up countries: a mode per country, every sellable country open by default (signup-access.ts, LIN-938)', () => {
   const inWorkspace = (who: { headers: Record<string, string> }, workspaceId: string) => ({
     headers: { ...who.headers, 'x-workspace-id': workspaceId },
   })
-  const served = async (who: { headers: Record<string, string> }) =>
+  const served = async (who: { headers: Record<string, string> }): Promise<string[]> =>
     (await act(who, 'workspace.getSettings', {})).body.data.servedCountries
   let admin: Awaited<ReturnType<typeof signUp>>
   const access = (input: Record<string, unknown>) => asServerAdmin(admin, () => act(admin, 'signupAccess.set', input))
+  type Row = { country: string; mode: string; defaultMode: string; tier: string; monthlyCents: number | null }
+  const rowOf = (rows: Row[], code: string) => rows.find(c => c.country === code)
 
   beforeEach(async () => {
     admin = await signUp()
@@ -1764,10 +1775,9 @@ describe('sign-up countries: a mode per country, Germany by invitation by defaul
 
   test('sign-up does not depend on German numbers: with them off, Germany follows only its mode (LIN-619)', async () => {
     await setting('number_buy.de', null)
-    await access({ modes: { DE: 'open' } })
     const { who, made } = await signUpThroughPage(address('anyone-off'), { ...DETAILS, country: 'DE' })
     expect(made).toMatchObject({ status: 200, body: { ok: true } })
-    expect(await served(inWorkspace(who, made.body.data.workspace.id))).toEqual(['US', 'CA', 'PR', 'DE'])
+    expect(await served(inWorkspace(who, made.body.data.workspace.id))).toContain('DE')
     // Off: nobody, German numbers on or not.
     await setting('number_buy.de', JSON.stringify({ on: true, requirementGroupId: 'rg_1' }))
     await access({ modes: { DE: 'off' } })
@@ -1775,32 +1785,31 @@ describe('sign-up countries: a mode per country, Germany by invitation by defaul
     expect(refused.made).toMatchObject({ status: 409, body: { code: COUNTRY_NOT_SERVED } })
   })
 
-  test('invited only by default: only an invited address (any case) may pick Germany', async () => {
+  test('invited only by default (INVITE_COUNTRIES): only an invited address (any case) may pick Nigeria', async () => {
     const invited = address('invited')
     await access({ invites: [`  ${invited.toUpperCase()} `] })
-    const stranger = await signUpThroughPage(address('stranger'), NAME_ONLY, FROM_COUNTRY('DE'))
+    const stranger = await signUpThroughPage(address('stranger'), NAME_ONLY, FROM_COUNTRY('US'))
     const strangerWs = inWorkspace(stranger.who, stranger.made.body.data.workspace.id)
-    expect(await served(strangerWs)).toEqual(['US', 'CA', 'PR'])
-    expect((await act(strangerWs, 'workspace.updateSettings', { country: 'DE' })).status).toBe(409)
+    expect(await served(strangerWs)).not.toContain('NG')
+    expect((await act(strangerWs, 'workspace.updateSettings', { country: 'NG' })).status).toBe(409)
 
-    const tester = await signUpThroughPage(invited, NAME_ONLY, FROM_COUNTRY('DE'))
+    const tester = await signUpThroughPage(invited, NAME_ONLY, FROM_COUNTRY('US'))
     const workspaceId = tester.made.body.data.workspace.id
     const testerWs = inWorkspace(tester.who, workspaceId)
-    expect(await served(testerWs)).toEqual(['US', 'CA', 'PR', 'DE'])
-    expect((await act(testerWs, 'workspace.updateSettings', { country: 'DE' })).status).toBe(200)
+    expect(await served(testerWs)).toEqual(expect.arrayContaining(['US', 'NG', 'PK']))
+    expect((await act(testerWs, 'workspace.updateSettings', { country: 'NG' })).status).toBe(200)
     const [row] = await db.select().from(workspace_settings).where(eq(workspace_settings.workspace_id, workspaceId))
-    // The time zone follows the country; billing stays USD (the appointment value only follows the country).
-    expect(row).toMatchObject({ country: 'DE', timezone: 'Europe/Berlin', job_value_currency: 'EUR' })
+    expect(row).toMatchObject({ country: 'NG' })
   })
 
-  test('open to everyone: every sign-up may pick Germany, also an older page that sends it', async () => {
-    await access({ modes: { DE: 'open' } })
-    const { who, made } = await signUpThroughPage(address('anyone'), { ...DETAILS, country: 'DE' })
+  test('a stored override wins over the default, both ways; an older page that sends a closed country is refused', async () => {
+    await access({ modes: { NG: 'open', FR: 'invited' } })
+    const { who, made } = await signUpThroughPage(address('anyone'), { ...DETAILS, country: 'NG' })
     expect(made).toMatchObject({ status: 200, body: { ok: true } })
-    expect(await served(inWorkspace(who, made.body.data.workspace.id))).toEqual(['US', 'CA', 'PR', 'DE'])
-    // Back to invited only: an older page that sends Germany is refused.
-    await access({ modes: { DE: 'invited' } })
-    const late = await signUpThroughPage(address('late'), { ...DETAILS, country: 'DE' })
+    const list = await served(inWorkspace(who, made.body.data.workspace.id))
+    expect(list).toContain('NG')
+    expect(list).not.toContain('FR')
+    const late = await signUpThroughPage(address('late'), { ...DETAILS, country: 'FR' })
     expect(late.made).toMatchObject({ status: 409, body: { code: COUNTRY_NOT_SERVED } })
   })
 
@@ -1808,47 +1817,45 @@ describe('sign-up countries: a mode per country, Germany by invitation by defaul
     const invited = address('invited-ca')
     await access({ modes: { CA: 'invited', PR: 'off' }, invites: [invited] })
     const stranger = await signUpThroughPage(address('stranger-ca'), NAME_ONLY, FROM_COUNTRY('US'))
-    expect(await served(inWorkspace(stranger.who, stranger.made.body.data.workspace.id))).toEqual(['US'])
+    const strangers = await served(inWorkspace(stranger.who, stranger.made.body.data.workspace.id))
+    expect(strangers).toContain('US')
+    expect(strangers).not.toContain('CA')
+    expect(strangers).not.toContain('PR')
     const guest = await signUpThroughPage(invited, NAME_ONLY, FROM_COUNTRY('US'))
-    // Germany is invited only by default: the invite list opens it too.
-    expect(await served(inWorkspace(guest.who, guest.made.body.data.workspace.id))).toEqual(['US', 'CA', 'DE'])
+    const guests = await served(inWorkspace(guest.who, guest.made.body.data.workspace.id))
+    expect(guests).toEqual(expect.arrayContaining(['US', 'CA', 'NG']))
+    expect(guests).not.toContain('PR')
     // The public sign-up page lists only the countries open to everyone.
-    expect((await request(anonymous, 'GET', '/v1/signup/config')).body.countries).toEqual(['US'])
+    const open = (await request(anonymous, 'GET', '/v1/signup/config')).body.countries
+    expect(open).toContain('US')
+    expect(open).not.toContain('CA')
   })
 
-  test('Server admin › Billing › Sign-up: instance admins only; the list is kept trimmed, lower case, sorted and once', async () => {
+  test('Server admin › Sign-up countries: instance admins only; every sellable country with its default and numbers', async () => {
     const { owner } = await createWorkspace('Access Owner')
     expect((await act(owner, 'signupAccess.get', {})).status).toBe(403)
     expect((await act(owner, 'signupAccess.set', { modes: { DE: 'open' } })).status).toBe(403)
-    const country = (code: string, mode: string, defaultMode: string) => ({ country: code, mode, defaultMode })
-    expect(await access({ invites: ['b@x.test', 'A@x.test', 'a@x.test'] })).toMatchObject({
-      status: 200,
-      body: {
-        data: {
-          countries: [
-            country('US', 'open', 'open'),
-            country('CA', 'open', 'open'),
-            country('PR', 'open', 'open'),
-            country('DE', 'invited', 'invited'),
-          ],
-          invites: ['a@x.test', 'b@x.test'],
-        },
-      },
-    })
+    const set = await access({ invites: ['b@x.test', 'A@x.test', 'a@x.test'] })
+    expect(set.status).toBe(200)
+    const rows: Row[] = set.body.data.countries
+    expect(set.body.data.invites).toEqual(['a@x.test', 'b@x.test'])
+    expect(rows.length).toBeGreaterThan(200)
+    expect(rowOf(rows, 'US')).toEqual({ country: 'US', mode: 'open', defaultMode: 'open', tier: 'instant', monthlyCents: 100 })
+    expect(rowOf(rows, 'DE')).toMatchObject({ mode: 'open', tier: 'held', monthlyCents: 100 })
+    expect(rowOf(rows, 'KR')).toEqual({ country: 'KR', mode: 'open', defaultMode: 'open', tier: 'foreign', monthlyCents: null })
+    expect(rowOf(rows, 'NG')).toMatchObject({ mode: 'invited', defaultMode: 'invited' })
+    // Sanctioned countries are never listed, and cannot be set.
+    expect(rowOf(rows, 'RU')).toBeUndefined()
     expect((await access({ invites: ['not an address'] })).status).toBe(422)
     expect((await access({ modes: { DE: 'maybe' } })).status).toBe(422)
-    // Only what is sent changes; a country the server cannot serve is left out.
-    const after = (await access({ modes: { DE: 'open', FR: 'open' } })).body.data
-    expect(after.countries.map((c: { country: string; mode: string }) => `${c.country}:${c.mode}`)).toEqual([
-      'US:open',
-      'CA:open',
-      'PR:open',
-      'DE:open',
-    ])
-    expect(after.invites).toEqual(['a@x.test', 'b@x.test'])
-    // German numbers off: Germany stays a sign-up country (LIN-619).
-    await setting('number_buy.de', null)
-    const off = (await asServerAdmin(admin, () => act(admin, 'signupAccess.get', {}))).body.data
-    expect(off.countries.map((c: { country: string }) => c.country)).toEqual(['US', 'CA', 'PR', 'DE'])
+    const after: Row[] = (await access({ modes: { DE: 'invited', RU: 'open' } })).body.data.countries
+    expect(rowOf(after, 'DE')).toMatchObject({ mode: 'invited', defaultMode: 'open' })
+    expect(rowOf(after, 'RU')).toBeUndefined()
+    expect(rowOf(after, 'US')?.mode).toBe('open')
+    // A mode stored before the rollout (prod has {"DE":"open"}) keeps working as an override.
+    await setting('signup_access.modes', JSON.stringify({ DE: 'open', ZA: 'invited' }))
+    const stored: Row[] = (await asServerAdmin(admin, () => act(admin, 'signupAccess.get', {}))).body.data.countries
+    expect(rowOf(stored, 'DE')?.mode).toBe('open')
+    expect(rowOf(stored, 'ZA')).toMatchObject({ mode: 'invited', defaultMode: 'open' })
   })
 })

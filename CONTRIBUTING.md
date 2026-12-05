@@ -11,6 +11,7 @@ Thanks for helping. Linedesk is an AI front desk for businesses: an assistant an
 - Security problems: never in a public issue. See [SECURITY.md](SECURITY.md).
 - Questions and help with an install: see [SUPPORT.md](SUPPORT.md). What we plan next: [ROADMAP.md](ROADMAP.md).
 - Be kind. [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies everywhere in the project.
+- Maintainers: [Tim Gutberlet](https://github.com/timgutberlet) and [Janik Sauerbier](https://github.com/janik-sauerbier). They review pull requests and decide what goes in; for bigger changes, after the discussion in the issue.
 
 ## Set up
 

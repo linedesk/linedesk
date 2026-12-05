@@ -14,7 +14,7 @@ import {
   withoutLinkWorkspace,
 } from './useRoute.ts'
 
-const list = { route: 'calls', callId: null, tab: 'you', search: null, member: null, known: true }
+const list = { route: 'calls', callId: null, tab: 'all', search: null, member: null, known: true }
 
 describe('route parsing', () => {
   it('keeps the search on a member view, and writes it back', () => {
@@ -80,9 +80,10 @@ describe('route parsing', () => {
     }
   })
   it('writes the hash for a view and a search', () => {
-    expect(listHash({ tab: 'you', search: null })).toBe('#calls')
+    expect(listHash({ tab: 'all', search: null })).toBe('#calls')
+    expect(listHash({ tab: 'you', search: null })).toBe('#calls/you')
     expect(listHash({ tab: 'reminders', search: null })).toBe('#calls/reminders')
-    expect(listHash({ tab: 'you', search: 'a b' })).toBe('#calls?q=a%20b')
+    expect(listHash({ tab: 'all', search: 'a b' })).toBe('#calls?q=a%20b')
     expect(parseHash(listHash({ tab: 'done', search: '50%' }))).toMatchObject({ tab: 'done', search: '50%' })
   })
 })

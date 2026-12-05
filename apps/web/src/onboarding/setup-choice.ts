@@ -47,8 +47,8 @@ export function ownerAgentSetupDue(
   me: Pick<Me, 'role' | 'onboarding' | 'impersonation' | 'emailUnconfirmed' | 'workspace'>,
   { instanceAdmin, hashOpen, byHand }: { instanceAdmin: boolean; hashOpen: boolean; byHand: boolean },
 ): boolean {
-  if (instanceAdmin || me.role !== 'owner' || me.impersonation || me.emailUnconfirmed || me.workspace?.disabled)
-    return false
+  // Support access too: the admin sees the page the owner sees, read-only (AgentSetup.tsx).
+  if (instanceAdmin || me.role !== 'owner' || me.emailUnconfirmed || me.workspace?.disabled) return false
   if (me.workspace?.billingState === 'pending_payment' && me.onboarding?.onlyCard) return false
   return hashOpen || (Boolean(me.onboarding) && !byHand)
 }
@@ -118,7 +118,7 @@ export const partnerLanding = (partnerId: string | null) =>
  * offers it in its top bar ("Set up with AI"), for the people the page itself is for. An instance admin: the
  * install's page (#setup-agent). A workspace owner: their workspace's page, by the same rules that open it on its own
  * (`ownerAgentSetupDue`). The owner of the white-label partner whose client workspace this is: the partner's page
- * (#partner/agent), as from the partner area's top bar. Nobody while impersonating.
+ * (#partner/agent), as from the partner area's top bar. The same during support access: the page opens read-only.
  */
 export type AgentSetupWayBack = 'install' | 'owner' | 'partner' | null
 
@@ -126,7 +126,6 @@ export function agentSetupWayBack(
   me: Pick<Me, 'role' | 'onboarding' | 'impersonation' | 'emailUnconfirmed' | 'workspace' | 'partners'>,
   { instanceAdmin }: { instanceAdmin: boolean },
 ): AgentSetupWayBack {
-  if (me.impersonation) return null
   if (instanceAdmin) return 'install'
   if (ownerAgentSetupDue(me, { instanceAdmin, hashOpen: true, byHand: true })) return 'owner'
   const partner = me.partners?.[0]

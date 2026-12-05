@@ -5,6 +5,7 @@ import { T, useT } from '@linedesk/i18n/react'
 import { type FormEvent, useEffect, useState } from 'react'
 import type { LegalTerms } from '../auth.ts'
 import { callAction } from '../settings/settings-api.ts'
+import { useImpersonating } from '../supportAccess.ts'
 import { ExternalLink } from '../ui/AppLink.tsx'
 import { Dialog, FormMessage } from '../ui/form.tsx'
 import { Button } from '../ui/kit.tsx'
@@ -73,6 +74,8 @@ type Props = {
 
 export function TermsUpdate({ terms, onDone }: Props) {
   const t = useT()
+  // Support access shows the dialog the person sees; accepting is their own consent, so Accept stays disabled.
+  const impersonating = useImpersonating()
   const [later, setLater] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -91,7 +94,7 @@ export function TermsUpdate({ terms, onDone }: Props) {
   }
   async function accept(e: FormEvent) {
     e.preventDefault()
-    if (busy || !asked) return
+    if (busy || !asked || impersonating) return
     setBusy(true)
     setError(null)
     try {
@@ -120,13 +123,20 @@ export function TermsUpdate({ terms, onDone }: Props) {
           <Button variant="ghost" onClick={postpone} disabled={busy}>
             {t('shell.termsUpdate.later')}
           </Button>
-          <Button busy={busy} type="submit" variant="primary" disabled={busy}>
+          <Button
+            busy={busy}
+            type="submit"
+            variant="primary"
+            disabled={busy || impersonating}
+            title={impersonating ? t('shell.termsUpdate.supportAccess') : undefined}
+          >
             {t('shell.termsUpdate.accept')}
           </Button>
         </>
       }
     >
       <TermsUpdateText terms={asked} />
+      {impersonating && <p className="help">{t('shell.termsUpdate.supportAccess')}</p>}
       {error && <FormMessage>{error}</FormMessage>}
     </Dialog>
   )

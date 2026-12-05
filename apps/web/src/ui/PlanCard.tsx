@@ -11,6 +11,7 @@
 // where the bill has several workspaces ("Each workspace includes:"), what the place adds (`children`), one grey tax
 // line, and a closed "See all details" with the install's other prices. Dates, reminders and cancelling are the
 // timeline's, not the card's.
+import { NUMBER_MIN_CENTS } from '@linedesk/actions'
 import type { PlanPrices } from '@linedesk/db/types'
 import { useFormat, useT } from '@linedesk/i18n/react'
 import type { ReactNode } from 'react'
@@ -161,11 +162,14 @@ function AllDetails({
       value: perMinute(p.ultraMicrosPerMinute),
       note: t('common.plan.prices.perAssistant'),
     })
-  if (p.extraNumberCents > 0)
+  // Numbers at the carrier's list price, at least NUMBER_MIN_CENTS; the first one included up to the cut-off (null: a
+  // comped bill, free).
+  if (p.includedNumberMaxCents !== null)
     rows.push({
       key: 'number',
-      label: t('common.plan.prices.number'),
-      value: t('common.plan.prices.perMonthEach', { price: usd(p.extraNumberCents) }),
+      label: t('common.plan.prices.numbers'),
+      value: t('common.plan.prices.carrierPrice', { price: usd(NUMBER_MIN_CENTS) }),
+      note: t('common.plan.prices.firstNumberIncluded'),
     })
   if (calls && calls.maxExtra > 0)
     rows.push({

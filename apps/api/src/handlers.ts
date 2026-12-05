@@ -19,6 +19,7 @@ import {
   type CorrectTranscriptData,
   buyableAreaCode,
   buyOfferIn,
+  countryOfNumber,
   behaviourOn,
   callerRecognized,
   type CallerAttestation,
@@ -183,8 +184,10 @@ import { liveCallHandlers } from './live-call.ts'
 import { membershipHandlers } from './memberships.ts'
 import {
   areaCodeCountryRefusal,
+  boughtNumberCents,
   buyCountryRefusal,
   installPurchaseRefusal,
+  keepCountryForForeignNumber,
   logPurchase,
   NUMBER_NOT_ACTIVATED,
   NUMBER_SETUP_BUSY,
@@ -2156,21 +2159,22 @@ const handlers: Record<string, Handler> = {
     await refusePendingPayment(tx, workspace_id)
     const assistant = await assistantIn(tx, workspace_id, input.assistantId)
     const onInstallAccount = carrier_account === 'install' && provider.name !== 'dev'
+    // Only workspaces in a country of the install's buy offers may buy (numberBuyOffers: the US, Canada, Puerto Rico;
+    // Germany where the server has it on), and by area code only in their own country and its offered codes
+    // (LIN-300). A business that chose a number of another country to forward to (foreignNumber, global rollout) buys
+    // there. Asked once, when a purchase is allowed by the input; refused before the carrier is searched.
+    const offers = await numberBuyOffers(tx, { account: carrier_account, provider: provider.name })
+    const country = input.purchase ? await purchaseCountry(tx, workspace_id, input, offers) : null
+    const offer = country ? buyOfferIn(offers, country) : undefined
     // A number on our carrier account is paid from the bill: Checkout confirmed, not held, the trial's limit, the
-    // balance for an extra one.
+    // balance for one the plan does not include (its carrier price, 1:1).
     if (carrier_account === 'install' && input.purchase) {
-      const billRefusal = await billingNumberRefusal(tx, actor, workspace_id)
+      const billRefusal = await billingNumberRefusal(tx, actor, workspace_id, boughtNumberCents(country))
       if (billRefusal) throw new Reject(billRefusal)
     }
     // Attaching names a number already in the account: refused before the carrier is asked (attachRefused).
     const attachRule = { account: carrier_account, provider: provider.name }
     if (!input.purchase && attachRefused(actor, attachRule)) throw new Forbidden(INSTALL_NUMBER_ADMIN_ONLY)
-    // Only workspaces in a country of the install's buy offers may buy (numberBuyOffers: the US, Canada, Puerto Rico;
-    // Germany where the server has it on), and by area code only in their own country and its offered codes
-    // (LIN-300). Asked once, when a purchase is allowed by the input; refused before the carrier is searched.
-    const offers = await numberBuyOffers(tx, { account: carrier_account, provider: provider.name })
-    const country = input.purchase ? await purchaseCountry(tx, workspace_id, input, offers) : null
-    const offer = country ? buyOfferIn(offers, country) : undefined
     const countryRefusal = country ? buyCountryRefusal(country, offers) : null
     if (countryRefusal && !input.e164) throw new Reject(countryRefusal)
     const areaRefusal =
@@ -2244,6 +2248,8 @@ const handlers: Record<string, Handler> = {
     if (buying && countryRefusal) throw new Reject(countryRefusal)
     const numberRefusal = buying && country && input.e164 ? numberCountryRefusal(input.e164, country) : null
     if (numberRefusal) throw new Reject(numberRefusal)
+    // A number of another country to forward to: the workspace keeps its own country (not the number's).
+    if (buying && input.foreignNumber) await keepCountryForForeignNumber(tx, workspace_id)
     // Logged (committed) before the carrier is asked: a purchase that fails later still counts.
     if (buying)
       await logPurchase(actor, {
@@ -2276,6 +2282,8 @@ const handlers: Record<string, Handler> = {
         // target, the product's default, and counts as verified only after a test call.
         mode: input.mode ?? (existing ? 'forward_conditional' : 'new'),
         purchased: !existing,
+        // Its carrier price a month (1:1), kept from now on: a later price update never reprices it.
+        monthly_cents: existing ? null : boughtNumberCents(countryOfNumber(e164) ?? searchCountry),
         verified_at: !existing && (input.mode ?? 'new') === 'new' ? now : null,
         // The API's clock, as calls.started_at: forwardingVerifiedFor compares the two, and the database's clock
         // (transaction start, microseconds) can be a few milliseconds ahead of a call that comes in right after.

@@ -12,7 +12,7 @@ const prices = {
   standardMicrosPerMinute: 50_000,
   premiumMicrosPerMinute: 100_000,
   ultraMicrosPerMinute: 200_000,
-  extraNumberCents: 300,
+  includedNumberMaxCents: 300,
 }
 const calls = { step: 5, maxExtra: 45, extraCallCents: 100 }
 const text = (html: string) =>
@@ -47,7 +47,7 @@ test('"See all details": the install\'s other prices; the included number and ca
   const details = all.slice(all.indexOf('See all details'))
   expect(details).toContain('Premium call quality Optional, you turn it on per assistant $0.10 a minute')
   expect(details).toContain('Ultra call quality Optional, you turn it on per assistant $0.20 a minute')
-  expect(details).toContain('Extra phone numbers $3 a month each')
+  expect(details).toContain('Phone numbers First number included in most countries From $3 a month')
   expect(details).toContain('5 more calls at the same time $5 a month')
   expect(details).toContain(
     'Extra minutes and numbers are paid from your balance. Auto-recharge is off until you turn it on.',
@@ -58,13 +58,13 @@ test('"See all details": the install\'s other prices; the included number and ca
       <PlanCard
         price="$11 a month"
         note={null}
-        prices={{ ...prices, ultraMicrosPerMinute: null, extraNumberCents: 0 }}
+        prices={{ ...prices, ultraMicrosPerMinute: null, includedNumberMaxCents: null }}
         calls={{ ...calls, maxExtra: 0 }}
       />,
     ),
   )
   expect(fewer).toContain('Premium call quality')
-  expect(fewer).not.toMatch(/Ultra|Extra phone numbers|more calls at the same time/)
+  expect(fewer).not.toMatch(/Ultra|Phone numbers|more calls at the same time/)
 })
 
 test('several workspaces: one small label above the rows; no prices: no rows and no "See all details"', () => {

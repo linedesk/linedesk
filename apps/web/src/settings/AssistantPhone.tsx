@@ -18,10 +18,10 @@ type Props = {
   assistant: Assistant
   canEdit: boolean
   phoneSetup: PhoneSetupStatus | null
-  extraNumberCents: number | null
+  includedNumberMaxCents: number | null
 }
 
-export function AssistantPhone({ assistant, canEdit, phoneSetup, extraNumberCents }: Props) {
+export function AssistantPhone({ assistant, canEdit, phoneSetup, includedNumberMaxCents }: Props) {
   const t = useT()
   const assistants = useAssistants()
   // Numbers that name no assistant are the first (default) one's.
@@ -61,7 +61,7 @@ export function AssistantPhone({ assistant, canEdit, phoneSetup, extraNumberCent
       {adding && (
         <AddNumberDialog
           status={status}
-          extraNumberCents={extraNumberCents}
+          includedNumberMaxCents={includedNumberMaxCents}
           assistant={assistant}
           onClose={() => setAdding(false)}
         />

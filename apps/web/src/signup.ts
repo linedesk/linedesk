@@ -2,6 +2,7 @@
 // its checks, and account.signUp. What the page reads from its address: the plan and the interval, nothing else.
 import { clearAttribution, readAttribution } from './attribution.ts'
 import { PARTNER_AGENT_HASH } from './onboarding/setup-choice.ts'
+import type { Session } from './session.ts'
 
 /** The plan's prices and the trial at the install's rules (Server admin › Billing), in cents before tax. */
 export type SignupPlan = { monthlyCents: number; yearlyCents: number; trialDays: number }
@@ -205,3 +206,11 @@ export async function signUpBusiness(
  * ready. A business to the app, whose onboarding ends with its card (`activate`).
  */
 export const afterSignupAddress = (partner: boolean) => (partner ? `/${PARTNER_AGENT_HASH}` : '/')
+
+/**
+ * Whether the session loaded right after a sign-up can open at once (App.tsx leaveSignup): an account the server named
+ * just now, with or without a workspace. Signed out, unreachable, or opened offline from what this device remembers
+ * (possibly another account of another tab): the page loads fresh instead, never the sign-in page (LIN-947).
+ */
+export const signupSessionUsable = (session: Session) =>
+  (session.state === 'ready' && !session.offline) || session.state === 'needsWorkspace'

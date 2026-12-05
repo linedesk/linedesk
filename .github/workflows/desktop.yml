@@ -95,9 +95,11 @@ jobs:
           else
             # Ad-hoc signed (identity "-"): macOS shows notifications only from a signed app, and this one runs on this Mac.
             # No certificate: the empty variables would make electron-builder look for one; a pull request signs too.
+            # No hardened runtime: with it, macOS 26 refuses to load the ad-hoc signed Electron framework ("different
+            # Team IDs") and the app never starts; notarization, the only reason for it, needs a Developer ID anyway.
             unset CSC_LINK CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY=false CSC_FOR_PULL_REQUEST=true
-            pnpm dist:mac -c.mac.notarize=false -c.mac.identity=-
+            pnpm dist:mac -c.mac.notarize=false -c.mac.identity=- -c.mac.hardenedRuntime=false
           fi
       - name: Check the signature
         if: env.SIGNED == 'true'
@@ -141,7 +143,7 @@ jobs:
         with:
           name: linedesk-desktop-mac-${{ github.run_number }}
           path: apps/desktop/release/Linedesk-*.dmg
-          retention-days: 14
+          retention-days: 3
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -149,14 +151,15 @@ jobs:
           name: linedesk-desktop-mac-screenshots-${{ github.run_number }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
       - name: Remove the keys
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
 
   windows:
     name: Windows
-    runs-on: windows-2025
+    # Depot's Windows runner in our repo (CI_RUNNER is set); GitHub's runner for fork PRs and copies without Depot.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER && 'depot-windows-2025' || 'windows-2025' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -217,7 +220,7 @@ jobs:
         with:
           name: linedesk-desktop-windows-${{ github.run_number }}
           path: apps/desktop/release/Linedesk-*-setup.exe
-          retention-days: 14
+          retention-days: 3
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -225,4 +228,4 @@ jobs:
           name: linedesk-desktop-windows-screenshots-${{ github.run_number }}
           path: ${{ runner.temp }}\shots
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3

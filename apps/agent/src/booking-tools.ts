@@ -9,11 +9,11 @@ import {
   calendarFindSlots,
   type FindSlotsData,
 } from '@linedesk/actions'
+import { z } from 'zod'
 import { ActionError, type ApiClient } from './api-client.ts'
 import type { CallLog } from './call-log.ts'
 import type { CallSession } from './call-session.ts'
-import { type Day, resolveDay, todayIn } from './spoken-day.ts'
-import { z } from 'zod'
+import { addDays, type Day, dayLabel, resolveDay, todayIn } from './spoken-day.ts'
 
 /** Times the model gets to choose from: a few per day over a few days reads well on the phone. */
 const PER_DAY = 2
@@ -69,6 +69,19 @@ export function spreadSlots(slots: FindSlotsData['slots']): FindSlotsData['slots
 const SLOT_RULES =
   'Say each time with its weekday and date exactly as written; never change the date. These are only the earliest free days: ' +
   'if the caller wants a day that is not listed, call find_slots again with from_date and to_date set to that day before you say anything about it.'
+
+/**
+ * Said before the free times: which days today and tomorrow are, and that the asked day has nothing free when the
+ * earliest time is later. On a Thursday with nothing free before Monday, models said "tomorrow, Monday, December 7".
+ */
+export function daysNote(today: string, firstFree: string, asked: string | null): string {
+  const tomorrow = addDays(today, 1)
+  const none =
+    asked && firstFree > asked
+      ? `Nothing is free on ${dayLabel(asked)}; the earliest free day is ${dayLabel(firstFree)}. Tell the caller so. `
+      : ''
+  return `${none}Today is ${dayLabel(today)} and tomorrow is ${dayLabel(tomorrow)}; call no other day "today" or "tomorrow".\n`
+}
 
 /**
  * The times are the business's local times. A caller in New York who asked for 1 PM Eastern was offered
@@ -188,7 +201,11 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
         offeredSlots.set(key, slot)
         return `- ${slot.label} [${key}]`
       })
-      return `Free times (say only two or three of them; book with the key in brackets):\n${listed.join('\n')}\n${SLOT_RULES}\n${zoneRule((data as FindSlotsData).timeZone ?? call.booking?.timeZone ?? 'local')}`
+      const zone = (data as FindSlotsData).timeZone ?? call.booking?.timeZone
+      const days = zone
+        ? daysNote(today(), todayIn(zone, Date.parse(offered[0]!.start)), from && 'date' in from ? from.date : null)
+        : ''
+      return `${days}Free times (say only two or three of them; book with the key in brackets):\n${listed.join('\n')}\n${SLOT_RULES}\n${zoneRule(zone ?? 'local')}`
     } catch (e) {
       log.record('system', log.words.t('call.event.availabilityFailed'), calendarFindSlots.name)
       return `Checking the calendar failed (${failure(e)}). Apologize and take a message with the times the caller prefers.`

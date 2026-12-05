@@ -72,7 +72,8 @@ export type StepOutcome =
   | { status: 'confirmed'; value: string }
   | { status: 'declined'; reason: string }
   | { status: 'incomplete'; partial?: string }
-  | { status: 'question'; question: string }
+  /** `once`: only the first call asks; later calls are confirmed with the demo details (a caller who then answers). */
+  | { status: 'question'; question: string; once?: true }
 
 const STEP_LABEL: Record<CollectTool, string> = {
   get_name: 'name',

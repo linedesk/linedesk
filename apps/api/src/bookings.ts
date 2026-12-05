@@ -8,6 +8,7 @@ import {
   bookingMode,
   type CallTestFinding,
   callerRecognized,
+  DEFAULT_BUSINESS_HOURS,
   type FindSlotsData,
   fitsBookingMode,
   isE164,
@@ -58,12 +59,12 @@ const DAY_MS = 86_400_000
 export const DEFAULT_TIME_ZONE = 'America/New_York'
 /**
  * Hours the assistant books in when the business has no business hours switched on (or set):
- * Monday to Friday, 9 to 5, in its time zone. Without them a connected calendar would offer nothing, or the middle of the night.
+ * Monday to Friday, 8 to 5, in its time zone. Without them a connected calendar would offer nothing, or the middle of the night.
  */
-export const DEFAULT_BOOKING_HOURS: WorkingHours[] = [1, 2, 3, 4, 5].map(weekday => ({
+export const DEFAULT_BOOKING_HOURS: WorkingHours[] = DEFAULT_BUSINESS_HOURS.map(({ weekday, start, end }) => ({
   weekday,
-  start_time: '09:00',
-  end_time: '17:00',
+  start_time: start,
+  end_time: end,
 }))
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`

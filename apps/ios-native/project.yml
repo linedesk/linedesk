@@ -1,0 +1,70 @@
+# The native Linedesk app for iPhone (SwiftUI, iOS 26). It replaces the web app in a shell (apps/mobile) under the same
+# bundle id once it is ready. Generate the Xcode project with `xcodegen generate`; scripts/test.sh builds it, runs the
+# tests and takes the screenshots. The server it talks to is the build setting LINEDESK_SERVER (Linedesk Cloud).
+name: Linedesk
+options:
+  bundleIdPrefix: ai.linedesk
+  deploymentTarget:
+    iOS: '26.0'
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: '2.0.0'
+    CURRENT_PROJECT_VERSION: '1'
+    DEVELOPMENT_TEAM: GSQ3VDC7Y2
+    TARGETED_DEVICE_FAMILY: '1,2'
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+packages:
+  LiveKit:
+    url: https://github.com/livekit/client-sdk-swift
+    from: 2.0.0
+targets:
+  Linedesk:
+    type: application
+    platform: iOS
+    sources:
+      - path: Linedesk
+    dependencies:
+      - package: LiveKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.linedesk.app
+        PRODUCT_NAME: Linedesk
+        INFOPLIST_FILE: Linedesk/App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Linedesk/App/Linedesk.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LINEDESK_SERVER: https://app.linedesk.ai
+        ENABLE_PREVIEWS: YES
+  LinedeskTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [LinedeskTests]
+    dependencies:
+      - target: Linedesk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.linedesk.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+  LinedeskUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [LinedeskUITests]
+    dependencies:
+      - target: Linedesk
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.linedesk.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Linedesk
+schemes:
+  Linedesk:
+    build:
+      targets:
+        Linedesk: all
+    test:
+      config: Debug
+      targets:
+        - LinedeskTests
+        - LinedeskUITests

@@ -32,7 +32,7 @@ const prices = {
   standardMicrosPerMinute: 50_000,
   premiumMicrosPerMinute: 100_000,
   ultraMicrosPerMinute: 200_000,
-  extraNumberCents: 300,
+  includedNumberMaxCents: 300,
 }
 type Bill = NonNullable<PartnerData['bill']>
 
@@ -68,7 +68,7 @@ const clientsHtml = (data: PartnerData, frozen = false) =>
 const brandHtml = (approved: boolean) => {
   const data: PartnerBrandData = {
     brand: null,
-    review: { state: 'none', approved: null, approvedAt: null },
+    review: { state: 'none', approved: null, approvedAt: null, checking: false },
     emails: { active: false, approved, paid: true },
     canEdit: true,
   }
@@ -272,7 +272,7 @@ const reviewHtml = (state: PartnerBrandData['review']['state'], approved: boolea
     <ReviewNote
       data={{
         brand: BRAND,
-        review: { state, approved: state === 'none' ? null : BRAND, approvedAt: null },
+        review: { state, approved: state === 'none' ? null : BRAND, approvedAt: null, checking: false },
         emails: { active: false, approved, paid: false },
         canEdit: true,
       }}
@@ -283,7 +283,7 @@ test('Brand says where the brand stands in one note, never a second line about a
   // Not reviewed yet: the review note already says clients see this server's name; the approval line would repeat it.
   const unreviewed = reviewHtml('none', false)
   expect(unreviewed.match(/role="note"/g)?.length).toBe(1)
-  expect(unreviewed).toContain('A server admin reviews your brand')
+  expect(unreviewed).toContain('Your brand is checked before your clients see it')
   expect(unreviewed).not.toContain(APPROVAL)
   // Reviewed, the partner not approved yet: the approval is the one thing left, as the info note.
   const reviewed = reviewHtml('approved', false)

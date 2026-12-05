@@ -1256,7 +1256,7 @@ const RULE_LABELS: Record<RuleField, MessageKey> = {
   trialConcurrentCalls: msg('admin.bills.rules.field.trialConcurrentCalls'),
   billedTransferCapSeconds: msg('admin.bills.rules.field.billedTransferCapSeconds'),
   callLimitGraceSeconds: msg('admin.bills.rules.field.callLimitGraceSeconds'),
-  extraNumberCents: msg('admin.bills.rules.field.extraNumberCents'),
+  includedNumberMaxCents: msg('admin.bills.rules.field.includedNumberMaxCents'),
   rechargeCapPerWorkspaceCents: msg('admin.bills.rules.field.rechargeCapPerWorkspaceCents'),
 }
 

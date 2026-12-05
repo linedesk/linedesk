@@ -13,6 +13,7 @@ async function render(source, size, out) {
   await page.screenshot({ path: new URL(`../${out}`, import.meta.url).pathname, omitBackground: true })
 }
 await render(svg('icon-mac.svg'), 1024, 'build/icon.png')
+await render(svg('icon-mac.svg'), 512, 'static/icon-mac.png')
 for (const size of [256, 128, 64, 48, 32, 16]) await render(svg('icon-win.svg'), size, `build/win-${size}.png`)
 await render(svg('icon-win.svg'), 512, 'static/icon.png')
 await render(svg('icon-win.svg'), 32, 'static/tray.png')

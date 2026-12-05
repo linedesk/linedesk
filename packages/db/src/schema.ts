@@ -91,6 +91,11 @@ export const phone_numbers = pgTable(
       .default('install'),
     /** Bought through Linedesk (phoneNumber.setup with purchase): only these are released at the carrier. */
     purchased: boolean('purchased').notNull().default(false),
+    /**
+     * What the number costs a month, in US cents: the carrier's list price when it was bought (country-coverage.ts,
+     * passed on 1:1), kept so a later update of the price data never reprices it. Null: not bought through Linedesk.
+     */
+    monthly_cents: integer('monthly_cents'),
     /** The assistant that answers this number (one of the workspace's); null: the workspace's first one. */
     assistant_id: text('assistant_id'),
     verified_at: ts('verified_at'),
@@ -2582,6 +2587,9 @@ export const call_reservations = pgTable(
     limit_seconds: integer('limit_seconds').notNull().default(3600),
     /** The included allowance this call holds while it runs, in Standard seconds. */
     included_reserved_seconds: integer('included_reserved_seconds').notNull().default(0),
+    /** The carrier surcharge a minute of the called number's country, fixed when the call started (micro-dollars;
+     *  0 for none, a number on the workspace's own carrier account or a call not to one of our numbers). */
+    surcharge_micros_per_minute: integer('surcharge_micros_per_minute').notNull().default(0),
     created_at: createdAt(),
   },
   t => [
@@ -3024,6 +3032,10 @@ export const partner_invitations = pgTable(
  * team sees its draft. A change of name, logo, support email or links makes a new revision that waits for review; the
  * color is not reviewed and applies at once.
  */
+/** The language model's verdict on a partner's brand revision. */
+export const PARTNER_BRAND_AI_VERDICTS = ['approve', 'flag', 'failed', 'held'] as const
+export type PartnerBrandAiVerdict = (typeof PARTNER_BRAND_AI_VERDICTS)[number]
+
 export const partner_branding = pgTable(
   'partner_branding',
   {
@@ -3061,10 +3073,21 @@ export const partner_branding = pgTable(
      */
     support_email_verified: text('support_email_verified'),
     approved_at: ts('approved_at'),
-    /** The instance admin who approved it; no foreign key, like `updated_by`. */
+    /** The instance admin who approved it; no foreign key, like `updated_by`. Null when the AI review approved it. */
     approved_by: text('approved_by'),
+    /**
+     * The language model's review of a revision: the revision it judged, and its verdict: `approve` (approved
+     * at once), `flag` (serious concerns: waits for an instance admin) `failed` (no model, or the request failed:
+     * waits for an instance admin too) or `held` (the partner is not approved: no check until it is). Null while no review has ended for any revision.
+     */
+    ai_review_revision: integer('ai_review_revision'),
+    ai_review_verdict: text('ai_review_verdict', { enum: PARTNER_BRAND_AI_VERDICTS }),
+    /** The model's concerns, short sentences for the admin; [] on `approve`. */
+    ai_review_concerns: jsonb('ai_review_concerns').$type<string[]>().notNull().default([]),
+    ai_review_at: ts('ai_review_at'),
   },
   t => [
+    check('partner_branding_ai_verdict', oneOf(t.ai_review_verdict, PARTNER_BRAND_AI_VERDICTS)),
     check('partner_branding_color', sql`${t.color} is null or ${t.color} ~ '^#[0-9a-f]{6}$'`),
     check(
       'partner_branding_approved',

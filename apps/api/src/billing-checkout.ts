@@ -53,6 +53,7 @@ import {
   user,
   workspace_settings,
 } from '@linedesk/db'
+import { billedNumberCents } from '@linedesk/actions'
 import { type MessageKey, msg } from '@linedesk/i18n'
 import { and, asc, eq, gt, gte, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
 import { SIGN_IN_AGAIN } from './account.ts'
@@ -464,8 +465,9 @@ export async function activationFacts(tx: Tx, bill: Bill, rules: BillingRules, n
 
 /**
  * The install's prices the plan card shows (ui/PlanCard.tsx): the included number, minutes and calls at the same time
- * per workspace, the price a minute of each level the server admin has on (call-quality.ts `enabledLevels`), and an
- * extra number. `comped`: a bill that pays nothing for its numbers.
+ * per workspace, the price a minute of each level the server admin has on (call-quality.ts `enabledLevels`), and up to
+ * which carrier price the first number is included (every other number costs its carrier price). `comped`: a bill
+ * that pays nothing for its numbers.
  */
 export async function planPrices(tx: Tx, rules: BillingRules, { comped = false } = {}): Promise<PlanPrices> {
   const levels = await enabledLevels(tx)
@@ -476,7 +478,7 @@ export async function planPrices(tx: Tx, rules: BillingRules, { comped = false }
     standardMicrosPerMinute: rules.levels.standard.microsPerMinute,
     premiumMicrosPerMinute: levels.premium ? rules.levels.premium.microsPerMinute : null,
     ultraMicrosPerMinute: levels.ultra ? rules.levels.ultra.microsPerMinute : null,
-    extraNumberCents: comped ? 0 : rules.extraNumberCents,
+    includedNumberMaxCents: comped ? null : rules.includedNumberMaxCents,
   }
 }
 
@@ -1696,12 +1698,16 @@ export async function billOfWorkspaceForNumbers(tx: Tx, workspaceId: string) {
  * Why a workspace on a bill may not buy a number now, or null: runs before the install's
  * purchase limits. Only for workspaces on a bill while billing runs through Stripe (with billing off, as on a self-hosted
  * install, only the install's purchase limits apply); a number on the workspace's own carrier account is not limited by
- * billing. Instance admins buy regardless (they provision by hand).
+ * billing. Instance admins buy regardless (they provision by hand). `priceCents`: the carrier price a month of the
+ * number about to be bought (country-coverage.ts, 1:1); the first number of a workspace is included when it costs at
+ * most `includedNumberMaxCents`, any other needs the balance for its first month. Null: no price known (the
+ * included number's cut-off is not checked against it).
  */
 export async function billingNumberRefusal(
   tx: Tx,
   actor: Actor,
   workspaceId: string,
+  priceCents: number | null,
 ): Promise<Said | null> {
   if (actor.permissions.includes('instance:admin')) return null
   const found = await billOfWorkspaceForNumbers(tx, workspaceId)
@@ -1728,23 +1734,25 @@ export async function billingNumberRefusal(
     // A second trial number becomes an extra number once the plan starts.
     return numbers >= 1 && !inApp ? NUMBER_EXTRA_IN_APP : null
   }
-  // After the trial a number past the included one debits the bill each month (PR 10): only someone who manages the
-  // bill (M3; its owner, or an owner or admin of its only workspace: managesBill), and only with balance for its first
-  // month.
+  // After the trial a number the plan does not include debits the bill each month (PR 10): every number past the first,
+  // and the first too when its carrier price is above the included one's cut-off. Only someone who manages the bill
+  // (M3; its owner, or an owner or admin of its only workspace: managesBill), and only with balance for its first month.
   const [paying] = await tx
     .select({ n: sql<number>`count(*)::int` })
     .from(phone_numbers)
     .where(and(eq(phone_numbers.workspace_id, workspaceId), feeNumbers()))
-  if ((paying?.n ?? 0) < 1) return null
+  const rules = await billingRules(tx)
+  const price = priceCents ?? 0
+  if ((paying?.n ?? 0) < 1 && price <= rules.includedNumberMaxCents) return null
   if (!inApp) return NUMBER_EXTRA_IN_APP
   if (!(await managesBill(tx, actor, bill))) return NUMBER_OWNER_ONLY
   if (comped) return null
-  const rules = await billingRules(tx)
   const balance = await lockBalance(tx, bill.id)
-  if (balance.balance_micros - balance.reserved_micros < rules.extraNumberCents * 10_000)
+  const billed = billedNumberCents(price)
+  if (balance.balance_micros - balance.reserved_micros < billed * 10_000)
     return {
       key: msg('server.api.checkout.number.extraCost'),
-      params: { amount: reader => reader.format.currency(rules.extraNumberCents / 100, 'USD') },
+      params: { amount: reader => reader.format.currency(billed / 100, 'USD') },
     }
   return null
 }

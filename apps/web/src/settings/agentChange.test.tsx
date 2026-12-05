@@ -45,8 +45,8 @@ describe('who is offered the agent', () => {
     expect(mayChangeWithAgent(me('admin', { permissions: ['calls:read'] }))).toBe(false)
   })
 
-  test('never while a server admin is signed in as someone, without a confirmed address, or in a disabled workspace', () => {
-    expect(mayChangeWithAgent(me('owner', { impersonation: { adminEmail: 'ops@example.com' } } as never))).toBe(false)
+  test('never without a confirmed address or in a disabled workspace; during support access as the person (read-only)', () => {
+    expect(mayChangeWithAgent(me('owner', { impersonation: { adminEmail: 'ops@example.com' } } as never))).toBe(true)
     expect(mayChangeWithAgent(me('owner', { emailUnconfirmed: true } as never))).toBe(false)
     expect(
       mayChangeWithAgent(me('admin', { workspace: { id: 'ws1', name: 'Brightwater', disabled: true } } as never)),

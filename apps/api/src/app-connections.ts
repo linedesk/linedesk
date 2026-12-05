@@ -14,6 +14,7 @@ import {
   type AppDisconnectData,
   type AppSettingId,
   type ConnectableApp,
+  type IntegrationAvailableData,
 } from '@linedesk/actions'
 import {
   APP_IDS,
@@ -46,6 +47,7 @@ import { type Handler, type HandlerCtx, Forbidden, Reject } from './handler-cont
 import { noteProviderFailure, noteProviderOk } from './provider-failures.ts'
 import { resolveProvider } from './provider-settings.ts'
 import { carrierSlot } from './workspace-carrier.ts'
+import { mailAvailable } from './mail-connections.ts'
 import { markShopifySetupConnected, shopifyConnectOpen } from './shopify-setup.ts'
 import { decryptSecret, encryptSecret, hasSecretsKey, SecretsKeyError } from './secrets.ts'
 
@@ -569,6 +571,25 @@ export async function storeConnection(
 }
 
 export const appConnectionHandlers: Record<string, Handler> = {
+  // What Integrations may offer Connect for (LIN-946): an app whose OAuth app is set up (the install's or the
+  // workspace's own); Shopify always (it offers the store's own app on request); a mailbox whose app is set up.
+  'integration.available': async ({ tx, actor, ...ctx }) => {
+    const workspaceId = actor.workspaceId ?? null
+    const apps: ConnectableApp[] = []
+    for (const app of APP_IDS) {
+      if (app === 'shopify') {
+        apps.push(app)
+        continue
+      }
+      const oauth = await appServicesOf(ctx)
+        .oauth(tx, app, workspaceId)
+        .catch(e => (e instanceof SecretsKeyError ? null : Promise.reject(e)))
+      if (oauth) apps.push(app)
+    }
+    const data: IntegrationAvailableData = { apps, mail: await mailAvailable(tx, ctx) }
+    return { rows: {}, data }
+  },
+
   'app.connectStart': async ({ tx, actor, now, ...ctx }, input: { app: AppId; shop?: string }) => {
     const workspace_id = workspaceOf(actor)
     // An app connected while signed in as someone else would put the admin's account into the user's workspace.

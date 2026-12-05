@@ -24,6 +24,7 @@ import { activate, initialLocale, languageFromAddress, LocaleRoot } from './i18n
 import { startErrorReporting } from './errorReporting.ts'
 import { startErrorLog } from './feedback/errorLog.ts'
 import { loadBrand } from './brand.ts'
+import { loadLiveCoverage } from './liveCoverage.ts'
 import { NewVersionBar } from './shell/NewVersionBar.tsx'
 import { registerServiceWorker } from './serviceWorker.ts'
 import { watchUnauthorized } from './signedOutWatch.ts'
@@ -43,6 +44,8 @@ void fetchAuthMethods({ attempts: 3 })
   .catch(() => {})
 installTooltips()
 void loadBrand()
+// The carrier's prices as the server has them now (liveCoverage.ts).
+void loadLiveCoverage()
 registerServiceWorker()
 
 // Where this visit came from (utm_* in the address, the referring site), kept for the sign-up (attribution.ts).

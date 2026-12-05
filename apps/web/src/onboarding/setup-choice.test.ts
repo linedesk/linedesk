@@ -91,11 +91,12 @@ describe("a workspace owner's setup: the agent first, by hand as the alternative
     expect(due({}, { byHand: true })).toBe(false)
   })
 
-  it('never for an admin or member of the workspace, a server admin, an impersonation, an unconfirmed address or a disabled workspace', () => {
+  it('never for an admin or member of the workspace, a server admin, an unconfirmed address or a disabled workspace', () => {
     expect(due({ role: 'admin' })).toBe(false)
     expect(due({ role: 'member' }, { hashOpen: true })).toBe(false)
     expect(due({}, { instanceAdmin: true, hashOpen: true })).toBe(false)
-    expect(due({ impersonation: { by: 'x' } } as never)).toBe(false)
+    // Support access: the page the owner sees, read-only (AgentSetup.tsx).
+    expect(due({ impersonation: { by: 'x' } } as never)).toBe(true)
     expect(due({ emailUnconfirmed: true } as never)).toBe(false)
     expect(due({ workspace: { id: 'ws_1', name: 'B', disabled: true } } as never)).toBe(false)
   })
@@ -194,7 +195,7 @@ describe('set up by hand after all: every step goes back to the agent setup (202
     expect(way({ workspace: client, partners: [] })).toBe('owner')
   })
 
-  it('nobody the agent setup is not for: a member or admin, a partner admin, a suspended partner, an impersonation', () => {
+  it('nobody the agent setup is not for: a member or admin, a partner admin, a suspended partner', () => {
     expect(way({ role: 'admin' })).toBeNull()
     expect(way({ role: 'member' })).toBeNull()
     const client = { id: 'ws_2', name: 'Client', viaPartner: true }
@@ -202,8 +203,8 @@ describe('set up by hand after all: every step goes back to the agent setup (202
     expect(way({ role: 'admin', workspace: client, partners: [{ ...partnerOwner, status: 'suspended' }] })).toBeNull()
     // The partner's owner in a workspace that is not a client of theirs.
     expect(way({ role: 'admin', partners: [partnerOwner] })).toBeNull()
-    expect(way({ impersonation: { by: 'x' } }, true)).toBeNull()
-    expect(way({ impersonation: { by: 'x' } })).toBeNull()
+    // Support access: the way the person has (the page opens read-only).
+    expect(way({ impersonation: { by: 'x' } })).toBe('owner')
     // The same rules as the owner's page itself: a confirmed address, a workspace that is not disabled.
     expect(way({ emailUnconfirmed: true })).toBeNull()
     expect(way({ workspace: { id: 'ws_1', name: 'B', disabled: true } })).toBeNull()

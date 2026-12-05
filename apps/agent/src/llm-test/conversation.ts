@@ -102,6 +102,8 @@ export async function runCall(
   let ids = 0
   let responses = 0
   let transferTried = false
+  /** Collection steps that already handed back their `once` question. */
+  const questionsAsked = new Set<string>()
   /** Fixed lines said while a response's tools run: they go into the history after its tool results. */
   let afterTools: string[] = []
   const lines = spokenLines('en')
@@ -216,7 +218,10 @@ export async function runCall(
       return { result: record(step === 'ask' ? END_CALL_ASKED : END_CALL_ENDS, args), next: false }
     }
     if (isCollectTool(name)) {
-      const { result, value } = stepResult(name, sim.steps?.[name], setup)
+      const planned = sim.steps?.[name]
+      const askedBefore = planned?.status === 'question' && planned.once && questionsAsked.has(name)
+      if (planned?.status === 'question') questionsAsked.add(name)
+      const { result, value } = stepResult(name, askedBefore ? undefined : planned, setup)
       if (name === 'get_name' && value) log.confirmedName = value
       if (name === 'get_address' && value) log.confirmedAddress = value
       return { result: record(result, args), next: true }

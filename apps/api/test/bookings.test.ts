@@ -145,7 +145,7 @@ const endLiveCalls = (tx: Tx, workspaceId: string) =>
     .where(and(eq(calls.workspace_id, workspaceId), eq(calls.status, 'live')))
 
 describe('free slots', () => {
-  test('without business hours: Monday to Friday 9 to 5 in the business time zone, labelled as the business says them', async () => {
+  test('without business hours: Monday to Friday 8 to 5 in the business time zone, labelled as the business says them', async () => {
     const { services } = fakeCalendar()
     await inRollback(async tx => {
       const { data } = await run(tx, owner, services, 'calendar.findSlots', {
@@ -155,9 +155,9 @@ describe('free slots', () => {
       })
       const slots = data!.slots as { start: string; label: string }[]
       expect(DEFAULT_BOOKING_HOURS).toHaveLength(5)
-      expect(slots[0]!.start).toBe(at('09:00'))
+      expect(slots[0]!.start).toBe(at('08:00'))
       expect(slots.at(-1)!.start).toBe(at('16:00'))
-      expect(slots[0]!.label).toMatch(/^Monday, \w+ \d+ at 9:00 AM$/)
+      expect(slots[0]!.label).toMatch(/^Monday, \w+ \d+ at 8:00 AM$/)
       expect(data!.timeZone).toBe(ZONE)
     })
   })
@@ -182,7 +182,7 @@ describe('free slots', () => {
             })
           ).data!.slots as { start: string }[]
         ).map(s => s.start)
-      expect((await starts())[0]).toBe(at('09:00'))
+      expect((await starts())[0]).toBe(at('08:00'))
       await tx
         .update(workspace_settings)
         .set({ business_hours_on: true })

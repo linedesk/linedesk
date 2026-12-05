@@ -109,7 +109,8 @@ describe('a prefilled country left as it is is not saved as set (it stays Automa
     expect(countryNotServed(shown, served)).toBe(true)
     // The choice offers only the served countries, the United States first, nothing picked yet.
     const all = countryOptions('US', 'explicit').slice(1)
-    expect(servedOptions(all, served, '').map(o => o.value)).toEqual(['US', 'CA', 'PR'])
+    expect(servedOptions(all, served, '').map(o => o.value)[0]).toBe('US')
+    expect(servedOptions(all, served, '').map(o => o.value).sort()).toEqual(['CA', 'PR', 'US'])
     // The United States picked: the step goes on and saves it as set.
     expect(countryNotServed('US', served)).toBe(false)
     expect(localeToSave('US', null)).toEqual({ country: 'US' })

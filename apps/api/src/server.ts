@@ -43,6 +43,8 @@ await (await import('./ledger-guards.ts'))
 // White-label partners' own addresses (request-host.ts, S5): loaded now and every 30 s.
 const { watchHosts } = await import('./request-host.ts')
 watchHosts()
+// The carrier's countries and prices as the nightly refresh stored them (country-coverage-refresh.ts): now and every 10 min.
+;(await import('./country-coverage-refresh.ts')).watchCountryCoverage()
 const { app } = await import('./app.ts')
 // Every email's result goes into the provider failure record (provider-failures.ts).
 const { watchEmailFailures } = await import('./provider-failures.ts')

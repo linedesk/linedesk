@@ -1,33 +1,49 @@
 // Who may sign up in which country (packages/actions/src/signup-access.ts). The countries an
-// install can serve: the sign-up countries (SIGNUP_COUNTRIES, open by default) and SIGNUP_ACCESS_COUNTRIES (Germany,
-// only invited addresses by default). Whether German numbers can be bought yet does not change who may sign up
-// (number-buy.ts: until then German workspaces read that numbers are being set up). Each has a mode,
-// open / only invited / off, set by a server admin (Server admin › Billing › Sign-up); one invite list serves every country set
-// to "only invited". Both are instance settings; an install that sets nothing behaves as before. The mode gates new
-// choices of a country (sign-up, the Business step, Workspace settings, Checkout; served-countries.ts).
+// install can serve: every country Linedesk Cloud sells in (SELLABLE_COUNTRIES, country-coverage.ts: all but the
+// excluded ones), open by default, only invited addresses by default where INVITE_COUNTRIES lists it. Whether numbers
+// can be bought there does not change who may sign up: a country without numbers gets a number of another country
+// (number-buy.ts). Each has a mode, open / only invited / off, set by a server admin (Server admin › Sign-up & access);
+// the stored modes are overrides of the defaults. One invite list serves every country set to "only invited". Both
+// are instance settings. The mode gates new choices of a country (sign-up, the Business step, Workspace settings,
+// Checkout; served-countries.ts).
 import {
+  type CountryPricesData,
+  coverageOf,
+  coverageReadAt,
+  INBOUND_INCLUDED_MILLICENTS_PER_MIN,
   normalizeInviteEmail,
-  SIGNUP_ACCESS_COUNTRIES,
+  SELLABLE_COUNTRIES,
   SIGNUP_MODES,
   type SignupAccessData,
   type SignupMode,
 } from '@linedesk/actions'
-import { instance_settings, SIGNUP_COUNTRIES, type Tx } from '@linedesk/db'
+import { instance_settings, type Tx } from '@linedesk/db'
 import { inArray } from 'drizzle-orm'
-import type { Handler } from './handler-context.ts'
+import { decideProposal, pendingProposal } from './country-coverage-refresh.ts'
+import { type Handler, Reject } from './handler-context.ts'
 
 const MODES_KEY = 'signup_access.modes'
 const INVITES_KEY = 'signup_access.invites'
 
 type Reader = Pick<Tx, 'select'>
 
-/** The countries this install can serve, in order, with the mode each has while no admin set one. */
-export async function servableCountries(_tx?: Reader): Promise<{ country: string; defaultMode: SignupMode }[]> {
-  return [
-    ...SIGNUP_COUNTRIES.map(country => ({ country, defaultMode: 'open' as const })),
-    ...SIGNUP_ACCESS_COUNTRIES.map(country => ({ country, defaultMode: 'invited' as const })),
-  ]
-}
+type Servable = Omit<SignupAccessData['countries'][number], 'mode'>
+
+/**
+ * The countries this install can serve, in code order, with the mode each has while no admin set one and what a
+ * business there gets as its number (the carrier data in use now: it changes with the nightly refresh). Excluded
+ * countries are not in it: always off, never settable.
+ */
+export const servableCountries = (): Servable[] => SELLABLE_COUNTRIES.map(country => {
+  const c = coverageOf(country)
+  return {
+    country,
+    defaultMode: c.signup,
+    tier: c.tier,
+    monthlyCents: c.tier === 'foreign' ? null : c.monthlyCents,
+  }
+})
+const SERVABLE = new Set(SELLABLE_COUNTRIES)
 
 async function settings(tx: Reader): Promise<{ modes: Record<string, SignupMode>; invites: string[] }> {
   const rows = await tx
@@ -67,7 +83,7 @@ function parseJson(raw: string | undefined): unknown {
 async function data(tx: Reader): Promise<SignupAccessData> {
   const { modes, invites } = await settings(tx)
   return {
-    countries: (await servableCountries(tx)).map(c => ({ ...c, mode: modes[c.country] ?? c.defaultMode })),
+    countries: servableCountries().map(c => ({ ...c, mode: modes[c.country] ?? c.defaultMode })),
     invites,
   }
 }
@@ -95,9 +111,8 @@ export const signupAccessHandlers: Record<string, Handler> = {
   /** Server admin › Billing › Sign-up: a country's sign-up mode, or who is invited. Audited (audit.ts). */
   'signupAccess.set': async ({ tx, actor, now }, input: { modes?: Record<string, SignupMode>; invites?: string[] }) => {
     if (input.modes !== undefined) {
-      const servable = new Set((await servableCountries(tx)).map(c => c.country))
       const { modes } = await settings(tx)
-      for (const [country, mode] of Object.entries(input.modes)) if (servable.has(country)) modes[country] = mode
+      for (const [country, mode] of Object.entries(input.modes)) if (SERVABLE.has(country)) modes[country] = mode
       await store(tx, MODES_KEY, JSON.stringify(modes), actor.actorId, now)
     }
     if (input.invites !== undefined) {
@@ -106,4 +121,23 @@ export const signupAccessHandlers: Record<string, Handler> = {
     }
     return { rows: {}, data: await data(tx) }
   },
+
+  /** Server admin › Sign-up & access › Countries: the carrier price proposal of the nightly read, if any. */
+  'countryPrices.get': async ({ tx }) => ({ rows: {}, data: await countryPricesData(tx) }),
+
+  /** Approve or discard that proposal (country-coverage-refresh.ts decideProposal). Audited (audit.ts). */
+  'countryPrices.decide': async ({ tx, actor }, input: { readAt: string; approve: boolean }) => {
+    if (!(await decideProposal(tx, input.readAt, input.approve, actor.actorId ?? 'admin')))
+      throw Reject.t('server.api.countryPrices.outdated')
+    return { rows: {}, data: await countryPricesData(tx) }
+  },
+}
+
+async function countryPricesData(tx: Tx): Promise<CountryPricesData> {
+  const pending = await pendingProposal(tx)
+  return {
+    proposal: pending && { readAt: pending.readAt, changes: pending.changes },
+    inUseSince: coverageReadAt(),
+    includedMilliCents: INBOUND_INCLUDED_MILLICENTS_PER_MIN,
+  }
 }

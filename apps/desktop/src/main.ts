@@ -279,7 +279,7 @@ app.whenReady().then(() => {
   if (!isMac) {
     tray = makeTray(staticFile('tray.png'), actions)
   } else {
-    app.dock?.setIcon(nativeImage.createFromPath(staticFile('icon.png')))
+    app.dock?.setIcon(nativeImage.createFromPath(staticFile('icon-mac.png')))
   }
   setMenus()
   void startUpdates()

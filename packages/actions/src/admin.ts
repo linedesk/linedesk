@@ -6,6 +6,7 @@ import { isRecordingPrefix } from './calls.ts'
 import { defineAction } from './define.ts'
 import { type MembershipRole, membershipRoles } from './membership.ts'
 import type { ProviderCheckStatus, ProviderFailureReason } from './provider-health.ts'
+import type { PersonalKeySummary } from './personal-keys.ts'
 import { isShopifyAppStoreUrl } from './shopify-app.ts'
 import { SUMMARY_MODEL_DEFAULTS } from './usage-level.ts'
 import { english, type Words } from './words.ts'
@@ -1616,6 +1617,32 @@ export const impersonationSetEdits = defineAction({
   input: z.object({ on: z.boolean() }).strict(),
   permission: 'impersonation:stop',
 })
+
+/**
+ * Account settings as the person sees them, for the admin signed in as them (support access shows what the user sees):
+ * the profile, the ways they sign in, their sessions, passkeys and personal API keys. Read-only and only in an
+ * impersonated session (`impersonation:stop`). Never a token, a password, an IP address or a key itself: sessions and
+ * passkeys come with a running number as id, not theirs, so nothing here signs anyone out or names a credential.
+ */
+export const impersonationAccount = defineAction({
+  name: 'impersonation.account',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    'While signed in as another user: their Account settings as they see them (profile, sign-in methods, sessions, passkeys, personal API keys), read-only. Never a token, password, IP address or key.',
+  input: z.object({}).strict(),
+  permission: 'impersonation:stop',
+  readOnly: true,
+})
+
+export type ImpersonationAccountData = {
+  user: { name: string; email: string; emailVerified: boolean; locale: string | null }
+  /** The sign-in methods linked to the account: `credential` is a password, else the provider (google, …). */
+  accounts: { providerId: string }[]
+  /** Their sessions, newest first; the admin's own support session is not one of them. */
+  sessions: { id: string; userAgent: string | null; updatedAt: string }[]
+  passkeys: { id: string; name: string | null; deviceType: string; createdAt: string | null }[]
+  personalKeys: PersonalKeySummary[]
+}
 
 /**
  * Setup emails (day 0, 1 and 3 until the first real call, the first call, the first week's summary) to the owners of

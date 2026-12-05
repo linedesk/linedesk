@@ -65,6 +65,8 @@ const NO_SKELETON_NEEDED: Record<string, string> = {
   'admin/Providers.tsx': 'the walkthrough button is off on Cloud, so it is not always shown; the agent button is',
   'admin/ShopifySetups.tsx': 'shown only while a Shopify store waits for its own app',
   'call/EvaluationCard.tsx': 'shown only when the call has an evaluation, or for a test call',
+  'integrations/available.tsx':
+    'a hook and a note, no screen of its own: the pages that use it (catalog, app page, support email) draw the skeleton',
   'integrations/ShopifySetup.tsx': 'the not-connected Shopify card shows a short busy line until the request is read',
   'onboarding/InstanceSetup.tsx': 'the notes show only when a part of the server is missing or failing',
   'partner/ClientSettingsDialog.tsx':

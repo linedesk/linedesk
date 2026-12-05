@@ -29,6 +29,7 @@ import {
   FROM,
   randomIp,
   request,
+  signUp,
   type User,
   type Workspace,
 } from './helpers.ts'
@@ -470,6 +471,34 @@ describe('GET /v1/workspace/agent-setup', () => {
     const memberUser = await addMember(own.id, 'member')
     expect((await request(memberUser, 'GET', '/v1/workspace/agent-setup')).status).toBe(403)
     expect((await request({ headers: {} }, 'GET', '/v1/workspace/agent-setup')).status).toBe(401)
+  })
+
+  test('support access reads the page as the owner sees it (never the key); making or ending a link stays refused', async () => {
+    const own = await createWorkspace('Support Business')
+    const made = await makeWorkspaceKey(own.owner)
+    const operator = await signUp()
+    await db.update(user).set({ instanceAdmin: true }).where(eq(user.id, operator.userId))
+    const impersonate = (by: string | null, edits: Date | null = null) =>
+      db
+        .update(session)
+        .set({ impersonatedBy: by, impersonationEditsAt: edits })
+        .where(eq(session.userId, own.owner.userId))
+    try {
+      for (const edits of [null, new Date()]) {
+        await impersonate(operator.userId, edits)
+        const seen = await request(own.owner, 'GET', '/v1/workspace/agent-setup')
+        expect(seen.status).toBe(200)
+        expect(seen.body.key.prefix).toBe(made.prefix)
+        expect(JSON.stringify(seen.body)).not.toContain(made.key)
+        expect((await act(own.owner, 'agentSetup.createWorkspaceKey', {})).status).toBe(403)
+        expect((await act(own.owner, 'agentSetup.revokeWorkspace', {})).status).toBe(403)
+      }
+    } finally {
+      await impersonate(null)
+      await db.update(user).set({ instanceAdmin: false }).where(eq(user.id, operator.userId))
+    }
+    // The owner's link is still the one they made.
+    expect((await request(own.owner, 'GET', '/v1/workspace/agent-setup')).body.key.prefix).toBe(made.prefix)
   })
 })
 

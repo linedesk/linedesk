@@ -67,6 +67,8 @@ const srcTestsNeedingDatabase = () =>
  * files, which run at the same time, never see their keys or their counts move under them, and none clears another's.
  */
 const INSTANCE_WIDE_FILES = [
+  // Stores the carrier data (an instance setting) that every country price reads.
+  'test/country-coverage-refresh.test.ts',
   'test/admin.test.ts',
   // Counts sign-ups across workspaces and makes an instance admin (the funnel).
   'test/admin-funnel.test.ts',

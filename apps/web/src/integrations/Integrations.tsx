@@ -35,6 +35,7 @@ import { SkeletonText, useLoadState } from '../ui/LoadStates.tsx'
 import { ListEmpty } from '../ui/list.tsx'
 import { PageTitle, SearchButton, SearchField } from '../ui/listPage.tsx'
 import { StatusMark } from '../ui/StatusMark.tsx'
+import { useIntegrationsAvailable } from './available.tsx'
 import { ConnectedApp } from './ConnectedApp.tsx'
 import {
   CATALOG,
@@ -189,6 +190,7 @@ function useFacts(canManageKeys: boolean): Facts {
   const mailboxes = useRows('mail_connections')
   const mailboxesLoad = useLoadState('mail_connections')
   const calendarProviders = useCalendarProviders()
+  const available = useIntegrationsAvailable()
   return useMemo(() => {
     const perProvider: Partial<Record<ProviderId, number>> = {}
     for (const c of calendars) perProvider[c.provider] = (perProvider[c.provider] ?? 0) + 1
@@ -211,6 +213,7 @@ function useFacts(canManageKeys: boolean): Facts {
               microsoft: mailboxCount(mailboxes.filter(m => m.provider === 'microsoft')),
             }
           : undefined,
+      available,
     }
   }, [
     canManageKeys,
@@ -225,6 +228,7 @@ function useFacts(canManageKeys: boolean): Facts {
     appsLoad,
     mailboxes,
     mailboxesLoad,
+    available,
   ])
 }
 
@@ -474,9 +478,9 @@ function Row({
           <button
             type="button"
             className={className}
-            disabled={connect.opening !== null}
+            disabled={connect.opening !== null || connect.blocked !== null}
             aria-busy={opening || undefined}
-            title={t('settings.integrations.app.connectTip', { name })}
+            title={connect.blocked ?? t('settings.integrations.app.connectTip', { name })}
             onClick={() => connect.start(integration.id)}
           >
             <span>{t(opening ? 'settings.integrations.action.opening' : 'settings.integrations.action.connect')}</span>

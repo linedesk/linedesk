@@ -62,6 +62,19 @@ export const defaultMailServices: MailServices = {
 
 const servicesOf = (ctx: Pick<HandlerCtx, 'mail'>) => ctx.mail ?? defaultMailServices
 
+/** The mail providers whose app is set up on this server (integration.available): the ones a member can connect. */
+export async function mailAvailable(tx: Tx, ctx: Pick<HandlerCtx, 'mail'>): Promise<MailProviderId[]> {
+  const out: MailProviderId[] = []
+  for (const provider of ['google', 'microsoft'] as const) {
+    // A stored key that no longer decrypts (SECRETS_KEY changed) counts as not set up, never as an error of the page.
+    const oauth = await servicesOf(ctx)
+      .oauth(tx, provider)
+      .catch(e => (e instanceof SecretsKeyError ? null : Promise.reject(e)))
+    if (oauth) out.push(provider)
+  }
+  return out
+}
+
 /** The install's app a provider's failures are recorded on (Server admin › Providers). */
 const APP_PROVIDER = { google: 'google_mail', microsoft: 'microsoft' } as const
 

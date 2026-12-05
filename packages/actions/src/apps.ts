@@ -35,6 +35,24 @@ export type AppConnectError = (typeof appConnectErrors)[number]
 export const isAppConnectError = (value: unknown): value is AppConnectError =>
   (appConnectErrors as readonly unknown[]).includes(value)
 
+/**
+ * Which apps and support mailboxes this server can connect now: those whose OAuth app is set up (Server admin ›
+ * Providers, or the workspace's own app). Integrations offers Connect only for these; the others are folded into
+ * "not on this server", as calendars are (GET /v1/calendar/providers). Shopify is always listed: without an app it
+ * offers the store's own app on request (shopify.requestSetup).
+ */
+export const integrationAvailable = defineAction({
+  name: 'integration.available',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    'Which apps (HubSpot, Slack, Jobber, Shopify, Zoho CRM) and support mailboxes (Gmail, Microsoft 365) this server can connect: the ones whose app an instance admin set up. Connecting another one is refused with `not_set_up`.',
+  input: z.object({}),
+  permission: 'call:read',
+  readOnly: true,
+})
+/** `data` of integration.available. */
+export type IntegrationAvailableData = { apps: ConnectableApp[]; mail: ('google' | 'microsoft')[] }
+
 export const appConnectStart = defineAction({
   name: 'app.connectStart',
   description:

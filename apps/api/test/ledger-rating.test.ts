@@ -23,6 +23,7 @@ import {
   usageMicros,
   workspaceCallLimit,
 } from '@linedesk/db'
+import { inboundMilliCentsPerMin, inboundSurchargeCents, inboundSurchargeMicrosPerMinute } from '@linedesk/actions'
 import { describe, expect, test } from 'vitest'
 import { checkBillingRules, invoiceTax, isLinedeskPlan, mergeBillingRules, planCatalog } from '../src/billing-rules.ts'
 
@@ -124,6 +125,41 @@ describe('rating a call', () => {
       seconds: 600,
       allowanceSeconds: 0,
       priceMicros: 0,
+    })
+  })
+
+  test("the carrier surcharge of the number's country: every inbound second, included and own-keys ones too", () => {
+    // 14.75¢ a minute inbound at the carrier: 13.75¢ above the 1¢ the plan covers, 137_500 micro-dollars a minute.
+    const surchargeMicrosPerMinute = inboundSurchargeMicrosPerMinute('PH')
+    expect(surchargeMicrosPerMinute).toBe(137_500)
+    expect(inboundSurchargeCents('PH')).toBe(13.75)
+    // Included minutes: the allowance covers the minute price, not the surcharge.
+    expect(rate({ durationSeconds: 120, surchargeMicrosPerMinute })).toMatchObject({
+      includedSeconds: 120,
+      surchargeMicros: 275_000,
+      priceMicros: 275_000,
+    })
+    // The transfer leg is not the inbound leg: no surcharge on it.
+    expect(
+      rate({ durationSeconds: 60, transferSeconds: 60, allowanceUsed: 3000, surchargeMicrosPerMinute }),
+    ).toMatchObject({ surchargeMicros: 137_500, priceMicros: 100_000 + 137_500 })
+    expect(rate({ durationSeconds: 60, ownKeysConfirmed: true, surchargeMicrosPerMinute })).toMatchObject({
+      basis: 'own_keys',
+      priceMicros: 137_500,
+    })
+    expect(rate({ durationSeconds: 60, comped: true, surchargeMicrosPerMinute }).priceMicros).toBe(0)
+    // 1¢ or less at the carrier (the US: 0.32¢), or a price the carrier does not publish: nothing on top.
+    expect(inboundSurchargeMicrosPerMinute('US')).toBe(0)
+    expect(inboundSurchargeCents('TH')).toBe(0)
+    // Fractions of a cent stay exact: Hungary's 1.6¢ → 0.6¢.
+    expect(inboundMilliCentsPerMin('HU')).toBe(1600)
+    expect(inboundSurchargeCents('HU')).toBe(0.6)
+  })
+
+  test('the reservation holds the surcharge for the whole limit', () => {
+    expect(callReservation('standard', 1200, 3000, BILLING_DEFAULTS, 140_000)).toEqual({
+      heldSeconds: 1200,
+      reservedMicros: 2_800_000,
     })
   })
 
@@ -342,7 +378,7 @@ describe('the recharge decision', () => {
     amountCents: 2000,
     capBaseCents: 5000,
     workspaces: 1,
-    extraNumbers: 0,
+    numberCents: 0,
     pending: false,
     failedWaiting: false,
     availableMicros: 4_000_000,
@@ -372,7 +408,7 @@ describe('the recharge decision', () => {
     expect(rechargeDecision({ ...bill, status: 'canceled', trialRecharge: true })).toEqual({ kind: 'none' })
   })
 
-  test('the monthly cap cuts the amount, below $20 it is reached; each extra number adds $3', () => {
+  test('the monthly cap cuts the amount, below $20 it is reached; each paid number adds its carrier price', () => {
     expect(rechargeDecision({ ...bill, usedThisMonthCents: 2500 })).toEqual({ kind: 'recharge', amountCents: 2000 })
     expect(rechargeDecision({ ...bill, usedThisMonthCents: 3000 })).toEqual({ kind: 'recharge', amountCents: 2000 })
     expect(rechargeDecision({ ...bill, usedThisMonthCents: 3001 })).toEqual({ kind: 'cap_reached' })
@@ -380,7 +416,7 @@ describe('the recharge decision', () => {
       kind: 'recharge',
       amountCents: 3000,
     })
-    expect(rechargeDecision({ ...bill, usedThisMonthCents: 3001, extraNumbers: 1 })).toEqual({
+    expect(rechargeDecision({ ...bill, usedThisMonthCents: 3001, numberCents: 400 })).toEqual({
       kind: 'recharge',
       amountCents: 2000,
     })
@@ -393,13 +429,13 @@ describe('the recharge decision', () => {
         ...bill,
         amountCents: 2000 + r.int(48_000),
         workspaces: 1 + r.int(10),
-        extraNumbers: r.int(40),
+        numberCents: r.int(40) * 100,
         availableMicros: r.int(10_000_000) - 5_000_000,
         usedThisMonthCents: r.int(60_000),
       }
       const answer = rechargeDecision(input)
       if (answer.kind !== 'recharge') continue
-      const cap = rechargeCapCents(input.capBaseCents, input.workspaces) + 300 * input.extraNumbers
+      const cap = rechargeCapCents(input.capBaseCents, input.workspaces) + input.numberCents
       expect(answer.amountCents).toBeGreaterThanOrEqual(RECHARGE_LIMITS.amountCents.min)
       expect(answer.amountCents).toBeLessThanOrEqual(input.amountCents)
       expect(input.usedThisMonthCents + answer.amountCents).toBeLessThanOrEqual(cap)
@@ -455,7 +491,7 @@ describe("an install's own rules", () => {
       balanceBufferMicros: 0,
       concurrentCallsBase: 1,
       concurrentCallsPerWorkspace: 1,
-      extraNumberCents: 500,
+      includedNumberMaxCents: 500,
       levels: { standard: { microsPerMinute: 30_000, allowanceFactor: 1 } },
     })
     expect(

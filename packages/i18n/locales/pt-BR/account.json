@@ -269,8 +269,8 @@
   "signInAgain.toChangeEmail": "Entre de novo para alterar seu endereço de e-mail.",
   "signInAgain.toDoThis": "Entre de novo para fazer isso.",
   "signInAgain.toSetPassword": "Entre de novo para definir uma senha.",
-  "supportAccess.text": "O perfil, os métodos de login, as sessões, as preferências e as notificações pertencem a essa pessoa. Só ela os vê e altera.",
-  "supportAccess.title": "Indisponível enquanto você está conectado como outro usuário",
+  "supportAccess.text": "Você vê esta página como essa pessoa vê. O perfil, os métodos de login, as sessões e as chaves são só dela, então só ela pode alterá-los.",
+  "supportAccess.title": "Somente leitura enquanto você está conectado como outro usuário",
   "title": "Configurações do usuário",
   "yourAccount": "Sua conta"
 }

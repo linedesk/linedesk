@@ -72,7 +72,7 @@ test('the rules form round-trips the defaults to every field reset, nothing stor
   expect(form['levels.standard.price']).toBe('0.05')
   expect(form['levels.ultra.factor']).toBe('')
   expect(form.balanceBufferMicros).toBe('5')
-  expect(form.extraNumberCents).toBe('3')
+  expect(form.includedNumberMaxCents).toBe('2')
   expect(rulesFromForm(form, BILLING_DEFAULTS)).toEqual({ rules: RESETS, problems: [] })
 })
 
@@ -89,7 +89,7 @@ test('only what differs from the defaults is stored (the rest reset), in the uni
     'levels.premium.price': '0.12',
     concurrentCallsPerWorkspace: '10',
     balanceBufferMicros: '2.5',
-    extraNumberCents: '4.50',
+    includedNumberMaxCents: '4.50',
     extraCallCents: '1.50',
   }
   expect(rulesFromForm(form, BILLING_DEFAULTS)).toEqual({
@@ -97,7 +97,7 @@ test('only what differs from the defaults is stored (the rest reset), in the uni
       ...RESETS,
       concurrentCallsPerWorkspace: 10,
       balanceBufferMicros: 2_500_000,
-      extraNumberCents: 450,
+      includedNumberMaxCents: 450,
       extraCallCents: 150,
       levels: { ...RESETS.levels, premium: { microsPerMinute: 120_000, allowanceFactor: 2 } },
     },

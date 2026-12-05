@@ -328,8 +328,8 @@ describe('the billing rules setting', () => {
     expect(await billingRules(db)).toEqual(BILLING_DEFAULTS)
     await db
       .insert(instance_settings)
-      .values({ key: BILLING_RULES_KEY, value: JSON.stringify({ extraNumberCents: 500 }) })
-    expect(await billingRules(db)).toEqual({ ...BILLING_DEFAULTS, extraNumberCents: 500 })
+      .values({ key: BILLING_RULES_KEY, value: JSON.stringify({ includedNumberMaxCents: 500 }) })
+    expect(await billingRules(db)).toEqual({ ...BILLING_DEFAULTS, includedNumberMaxCents: 500 })
     await db.update(instance_settings).set({ value: '{' }).where(eq(instance_settings.key, BILLING_RULES_KEY))
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(await billingRules(db)).toEqual(BILLING_DEFAULTS)

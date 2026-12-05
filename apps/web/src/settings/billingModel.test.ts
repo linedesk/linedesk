@@ -99,7 +99,7 @@ const bill = (over: Partial<BillingOverviewBill> = {}): BillingOverviewBill => (
   rechargeFailure: null,
   rechargePending: null,
   heldForReview: false,
-  extraNumberCents: 300,
+  includedNumberMaxCents: 300,
   prices: {
     includedNumbers: 1,
     includedMinutes: 50,
@@ -107,7 +107,7 @@ const bill = (over: Partial<BillingOverviewBill> = {}): BillingOverviewBill => (
     standardMicrosPerMinute: 50_000,
     premiumMicrosPerMinute: 100_000,
     ultraMicrosPerMinute: 200_000,
-    extraNumberCents: 300,
+    includedNumberMaxCents: 300,
   },
   canBuyMinutes: true,
   hasPortal: true,

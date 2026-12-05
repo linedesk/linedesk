@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchAuthMethods, isInstanceAdmin, lostSignInState, providerElsewhereMessage, providerSignInElsewhere, redirectErrorMessage } from './auth.ts'
+import {
+  fetchAuthMethods,
+  isInstanceAdmin,
+  lostSignInState,
+  providerElsewhereMessage,
+  providerReturn,
+  providerSignInElsewhere,
+  redirectErrorMessage,
+} from './auth.ts'
 
 const methods = { password: true, emailCode: false, sso: [] }
 const ok = () => new Response(JSON.stringify(methods), { status: 200 })
@@ -9,7 +17,11 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('fetchAuthMethods', () => {
   it('keeps trying until the API answers', async () => {
-    const fetch = vi.fn().mockImplementationOnce(down).mockResolvedValueOnce(new Response('', { status: 502 })).mockResolvedValueOnce(ok())
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(down)
+      .mockResolvedValueOnce(new Response('', { status: 502 }))
+      .mockResolvedValueOnce(ok())
     vi.stubGlobal('fetch', fetch)
     expect(await fetchAuthMethods({ retryMs: [0] })).toEqual(methods)
     expect(fetch).toHaveBeenCalledTimes(3)
@@ -48,7 +60,9 @@ describe('providerSignInElsewhere', () => {
     const at = providerSignInElsewhere({ signInOrigin: 'https://abc.ngrok.app' }, 'http://livemode.localhost:8490')
     expect(at).toMatchObject({ origin: 'https://abc.ngrok.app', host: 'abc.ngrok.app' })
     expect(at?.href.startsWith('https://abc.ngrok.app')).toBe(true)
-    expect(providerElsewhereMessage('abc.ngrok.app')).toMatch(/^Sign-in with Google, Microsoft or GitHub has to start from abc\.ngrok\.app\./)
+    expect(providerElsewhereMessage('abc.ngrok.app')).toMatch(
+      /^Sign-in with Google, Microsoft or GitHub has to start from abc\.ngrok\.app\./,
+    )
   })
 
   it('says nothing on the right address or when an older API does not tell', () => {
@@ -68,5 +82,20 @@ describe('isInstanceAdmin', () => {
     expect(isInstanceAdmin({ permissions: ['instance:admin'] })).toBe(true)
     expect(isInstanceAdmin({ permissions: [], adminSecondFactor: 'confirm' })).toBe(true)
     expect(isInstanceAdmin({ permissions: ['settings:write'], adminSecondFactor: null })).toBe(false)
+  })
+})
+
+describe('providerReturn', () => {
+  it('comes back to the sign-up page with its plan and interval (LIN-931)', () => {
+    const back = providerReturn('https://app.example.com/signup?plan=partner&interval=month')
+    expect(back.callbackURL).toBe('https://app.example.com/signup?plan=partner&interval=month')
+    expect(back.errorCallbackURL).toBe(back.callbackURL)
+  })
+
+  it('keeps the hash and leaves out an earlier redirect error', () => {
+    const back = providerReturn(
+      'https://app.example.com/signup?plan=partner&error=state_mismatch&error_description=x#a',
+    )
+    expect(back.callbackURL).toBe('https://app.example.com/signup?plan=partner#a')
   })
 })

@@ -15,6 +15,7 @@ import { Button, cx } from '../ui/kit.tsx'
 import { PageTitle, ShortcutHints, ZeroState } from '../ui/listPage.tsx'
 import { NewOutboundCall } from './NewOutboundCall.tsx'
 import { OutboundStatus, useCalleeName } from './OutboundStatus.tsx'
+import { useImpersonating } from '../supportAccess.ts'
 import { OutboundDetail } from './OutboundDetail.tsx'
 import { goalOfChain, isLive, outboundCallIdOf, outboundCalls, outboundHash } from './model.ts'
 import './outbound.css'
@@ -93,10 +94,12 @@ export function Outbound({ menu, toast, workspaceName }: Props) {
     }
   }, [calls])
 
+  // A real call to someone outside: never by an admin signed in as this person, also with edits (impersonation-guard.ts).
+  const impersonating = useImpersonating()
   const keys = useRef<(key: string) => boolean>(() => false)
   keys.current = key => {
     const i = opened ? calls.indexOf(opened) : -1
-    if (key === 'n') setDialing(true)
+    if (key === 'n' && !impersonating) setDialing(true)
     else if (key === 'j' || key === 'ArrowDown') open(calls[Math.min(calls.length - 1, i + 1)]?.id ?? null)
     else if (key === 'k' || key === 'ArrowUp') open(calls[Math.max(0, i - 1)]?.id ?? null)
     else if (key === 'i' && opened && isLive(opened)) document.getElementById('oc-guide')?.focus()
@@ -122,7 +125,10 @@ export function Outbound({ menu, toast, workspaceName }: Props) {
             icon="plus"
             shortcut={['N']}
             aria-label={newCall}
-            title={t('common.withKey', { label: newCall, key: 'N' })}
+            title={
+              impersonating ? t('settings.testCall.supportAccess') : t('common.withKey', { label: newCall, key: 'N' })
+            }
+            disabled={impersonating}
             onClick={() => setDialing(true)}
           >
             <span className="oc-new-label">{newCall}</span>
@@ -161,7 +167,7 @@ export function Outbound({ menu, toast, workspaceName }: Props) {
           <div className="oc-none">{calls.length > 0 && <span>{t('call.outbound.pick')}</span>}</div>
         )}
       </div>
-      {dialing && (
+      {dialing && !impersonating && (
         <NewOutboundCall
           workspaceName={workspaceName}
           onClose={() => setDialing(false)}

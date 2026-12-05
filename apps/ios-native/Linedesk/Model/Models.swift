@@ -1,0 +1,183 @@
+import Foundation
+
+// The synced rows the app shows, with the columns of packages/db/src/schema.ts (snake_case there, camelCase here).
+// Each is read from a read-sync row; a row without its required columns is skipped.
+
+struct ActionItem: Hashable {
+    var text: String
+    var done: Bool
+}
+
+struct CallField: Hashable {
+    var label: String
+    var value: String
+}
+
+struct Call: Identifiable, Hashable {
+    var id: String
+    var contactId: String?
+    var fromNumber: String
+    var toNumber: String
+    /// `in` or `out`.
+    var direction: String
+    /// `phone`, `test`, `sample` or `simulated`.
+    var source: String
+    var startedAt: Date
+    var endedAt: Date?
+    var durationSec: Int?
+    /// `live` or `completed`.
+    var status: String
+    /// booked, rescheduled, cancelled, callback, message, answered, transferred, hangup, spam; nil while live.
+    var outcome: String?
+    /// `urgent`, `normal` or `low`.
+    var urgency: String
+    var title: String?
+    var summary: String?
+    var actionItems: [ActionItem]
+    var fields: [CallField]
+    /// `ai` or `human`.
+    var answeredBy: String
+    var recordingKey: String?
+    /// `open` or `done`.
+    var inboxState: String
+    var reminderAt: Date?
+    var reminderLabel: String?
+    var unread: Bool
+    var spamLikely: Bool
+    var assistantId: String?
+    var deletedAt: Date?
+
+    var isLive: Bool { status == "live" }
+    var isUrgent: Bool { urgency == "urgent" }
+    var isDone: Bool { inboxState == "done" }
+    var hasRecording: Bool { recordingKey != nil && !isLive }
+    /// The first open action item: what to do next.
+    var nextStep: String? { actionItems.first { !$0.done }?.text }
+}
+
+extension Call {
+    init?(row: Row) {
+        guard let id = row.string("id"), let from = row.string("from_number"), let started = row.date("started_at") else {
+            return nil
+        }
+        self.id = id
+        contactId = row.string("contact_id")
+        fromNumber = from
+        toNumber = row.string("to_number") ?? ""
+        direction = row.string("direction") ?? "in"
+        source = row.string("source") ?? "phone"
+        startedAt = started
+        endedAt = row.date("ended_at")
+        durationSec = row.int("duration_sec")
+        status = row.string("status") ?? "completed"
+        outcome = row.string("outcome")
+        urgency = row.string("urgency") ?? "normal"
+        title = row.string("title")
+        summary = row.string("summary")
+        actionItems = (row.json("action_items")?.arrayValue ?? []).compactMap { item in
+            guard let text = item["text"]?.stringValue else { return nil }
+            return ActionItem(text: text, done: item["done"]?.boolValue ?? false)
+        }
+        fields = (row.json("fields")?.arrayValue ?? []).compactMap { field in
+            guard let label = field["label"]?.stringValue, let value = field["value"]?.stringValue else { return nil }
+            return CallField(label: label, value: value)
+        }
+        answeredBy = row.string("answered_by") ?? "ai"
+        recordingKey = row.string("recording_key")
+        inboxState = row.string("inbox_state") ?? "open"
+        reminderAt = row.date("reminder_at")
+        reminderLabel = row.string("reminder_label")
+        unread = row.bool("unread") ?? false
+        spamLikely = row.bool("spam_likely") ?? false
+        assistantId = row.string("assistant_id")
+        deletedAt = row.date("deleted_at")
+    }
+}
+
+struct Contact: Identifiable, Hashable {
+    var id: String
+    var name: String?
+    var company: String?
+    var phone: String
+    var email: String?
+    var address: String?
+    var note: String?
+    var blockedAt: Date?
+    var deletedAt: Date?
+    var mergedInto: String?
+
+    /// The name, else the number.
+    var displayName: String { (name?.isEmpty == false ? name : nil) ?? Format.phone(phone) }
+}
+
+extension Contact {
+    init?(row: Row) {
+        guard let id = row.string("id"), let phone = row.string("phone") else { return nil }
+        self.id = id
+        name = row.string("name")
+        company = row.string("company")
+        self.phone = phone
+        email = row.string("email")
+        address = row.string("address")
+        note = row.string("note")
+        blockedAt = row.date("blocked_at")
+        deletedAt = row.date("deleted_at")
+        mergedInto = row.string("merged_into")
+    }
+}
+
+/// One line of a transcript.
+struct Segment: Identifiable, Hashable {
+    var id: String
+    var callId: String
+    /// `agent` (the assistant), `caller`, `human` (a member who took over) or `system`.
+    var speaker: String
+    var text: String
+    var atMs: Int
+}
+
+extension Segment {
+    init?(row: Row) {
+        guard let id = row.string("id"), let callId = row.string("call_id"), let speaker = row.string("speaker"),
+              let text = row.string("text")
+        else { return nil }
+        self.init(id: id, callId: callId, speaker: speaker, text: text, atMs: row.int("at_ms") ?? 0)
+    }
+}
+
+struct Booking: Identifiable, Hashable {
+    var id: String
+    var callId: String?
+    var contactId: String?
+    var startAt: Date
+    /// `confirmed`, `rescheduled` or `cancelled`.
+    var status: String
+}
+
+extension Booking {
+    init?(row: Row) {
+        guard let id = row.string("id"), let start = row.date("start_at") else { return nil }
+        self.init(
+            id: id, callId: row.string("call_id"), contactId: row.string("contact_id"), startAt: start,
+            status: row.string("status") ?? "confirmed")
+    }
+}
+
+/// A workspace the member belongs to (`GET /v1/me/workspaces`, and in `/v1/me`).
+struct Workspace: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var disabled: Bool?
+}
+
+/// What the app needs from `GET /v1/me`.
+struct Me: Codable, Equatable {
+    struct Current: Codable, Equatable {
+        var id: String
+        var name: String
+    }
+    var actorId: String
+    var permissions: [String]
+    var workspace: Current?
+    var workspaces: [Workspace]
+}

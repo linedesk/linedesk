@@ -60,7 +60,8 @@ export function mayChangeWithAgent(
 ): boolean {
   if (me.role !== 'owner' && me.role !== 'admin') return false
   if (!me.permissions.includes('settings:write')) return false
-  return !me.impersonation && !me.emailUnconfirmed && !me.workspace?.disabled
+  // Support access too: the page as the person sees it, read-only (AgentSetup.tsx).
+  return !me.emailUnconfirmed && !me.workspace?.disabled
 }
 
 /** A target in the address (`parse`), followed as it changes. */

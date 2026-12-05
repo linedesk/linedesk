@@ -106,9 +106,12 @@ export type BillingOverviewBill = {
    * it.
    */
   heldForReview: boolean
-  /** The monthly price of each extra number (paid from the balance), the install's rules; 0 on a comped bill. */
-  extraNumberCents: number
-  /** The install's prices for the plan card (ui/PlanCard.tsx); `extraNumberCents` 0 on a comped bill. */
+  /**
+   * The first number of each workspace is included up to this carrier price a month, in cents (the install's rules);
+   * every other number costs its carrier price, 1:1, from the balance. Null on a comped bill (numbers are free).
+   */
+  includedNumberMaxCents: number | null
+  /** The install's prices for the plan card (ui/PlanCard.tsx); `includedNumberMaxCents` null on a comped bill. */
   prices: PlanPrices
   /** Buy minutes and the Stripe portal are open (a Stripe customer, in the trial or paid). */
   canBuyMinutes: boolean

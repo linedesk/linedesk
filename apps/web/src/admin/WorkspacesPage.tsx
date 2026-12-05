@@ -241,6 +241,11 @@ export function WorkspaceDetail({
           <Fact label={t('admin.workspaces.fact.partner')}>
             {w.partner_name ?? t('admin.workspaces.fact.noPartner')}
           </Fact>
+          {w.on_bill !== undefined && (
+            <Fact label={t('admin.workspaces.fact.bill')}>
+              {w.on_bill ? t('admin.workspaces.fact.onBill') : t('admin.workspaces.fact.noBill')}
+            </Fact>
+          )}
           <Fact label={t('admin.workspaces.fact.created')}>{day(w.created_at)}</Fact>
         </dl>
       </Card>

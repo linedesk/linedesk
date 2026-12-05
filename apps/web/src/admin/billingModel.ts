@@ -86,7 +86,7 @@ export const RULE_FIELDS = [
   ['trialConcurrentCalls', 'count'],
   ['billedTransferCapSeconds', 'minutes'],
   ['callLimitGraceSeconds', 'seconds'],
-  ['extraNumberCents', 'cents'],
+  ['includedNumberMaxCents', 'cents'],
   ['rechargeCapPerWorkspaceCents', 'cents'],
 ] as const satisfies readonly (readonly [Exclude<keyof BillingRules, 'levels'>, Unit])[]
 export type RuleField = (typeof RULE_FIELDS)[number][0]
@@ -188,7 +188,7 @@ export const RULE_GROUPS = [
       'workspaceYearlyCents',
       'partnerMonthlyCents',
       'partnerYearlyCents',
-      'extraNumberCents',
+      'includedNumberMaxCents',
     ],
   },
   { id: 'minutes', fields: ['includedStandardSeconds'] },
@@ -225,7 +225,7 @@ const RULE_UNITS: Record<RuleField, FieldUnit> = {
   workspaceYearlyCents: 'usdPerYear',
   partnerMonthlyCents: 'usdPerMonth',
   partnerYearlyCents: 'usdPerYear',
-  extraNumberCents: 'usdPerMonth',
+  includedNumberMaxCents: 'usdPerMonth',
   extraCallCents: 'usdPerMonth',
   balanceBufferMicros: 'usd',
   rechargeCapPerWorkspaceCents: 'usd',

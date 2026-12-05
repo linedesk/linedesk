@@ -1,4 +1,4 @@
-import { appConnectErrors } from '@linedesk/actions'
+import { appConnectErrors, type ConnectableApp } from '@linedesk/actions'
 import { appErrorCodes } from '@linedesk/db/types'
 import { type MessageKey, msg } from '@linedesk/i18n'
 import en from '@linedesk/i18n/locales/en/settings.json'
@@ -121,6 +121,33 @@ describe('the catalog', () => {
     const broken = { ...NOTHING, mailboxes: { google: none, microsoft: { count: 1, needsReconnect: 1 } } }
     expect(statusOf('outlook-mail', broken)).toEqual({ kind: 'needsAttention' })
     expect(statusOf('gmail', broken)).toEqual({ kind: 'notConnected' })
+  })
+
+  it('folds an app or mailbox whose app is not set up on this server into "not on this server" (LIN-946)', () => {
+    const only = {
+      ...NOTHING,
+      available: { apps: ['slack', 'shopify'] as ConnectableApp[], mail: ['google' as const] },
+    }
+    expect(statusOf('hubspot', only)).toEqual({ kind: 'unavailable' })
+    expect(statusOf('slack', only)).toEqual({ kind: 'notConnected' })
+    expect(statusOf('outlook-mail', only)).toEqual({ kind: 'unavailable' })
+    expect(statusOf('gmail', only)).toEqual({ kind: 'notConnected' })
+    // Connected ones stay, to manage or disconnect them; while the list loads, nothing offers Connect.
+    expect(statusOf('hubspot', { ...only, apps: { hubspot: 'connected' } })).toEqual({ kind: 'connected' })
+    const mailbox = { count: 1, needsReconnect: 0 }
+    const outlook = { ...only, mailboxes: { google: mailbox, microsoft: mailbox } }
+    expect(statusOf('outlook-mail', outlook)).toEqual({ kind: 'connected', count: 1 })
+    expect(statusOf('hubspot', { ...NOTHING, available: null })).toEqual({ kind: 'loading' })
+    expect(statusOf('gmail', { ...NOTHING, available: null })).toEqual({ kind: 'loading' })
+    // In the catalog: not among the offered categories, nor suggested.
+    const view = catalogView(CATALOG, {
+      only: null,
+      searching: false,
+      kind: null,
+      status: id => statusOf(id, only).kind,
+    })
+    expect(view.folded.map(i => i.id)).toEqual(expect.arrayContaining(['hubspot', 'outlook-mail']))
+    expect(view.groups.flatMap(g => g.items).map(i => i.id)).not.toContain('hubspot')
   })
 
   it('sends the old Support email address to Gmail, with the callback result', () => {

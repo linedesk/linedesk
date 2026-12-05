@@ -44,7 +44,7 @@ const offers = vi.hoisted(() => ({ extra: [] as unknown[] }))
 
 const render = (
   setupError: string | null = null,
-  bill: { extraNumberCents?: number | null; partnerManaged?: boolean } = {},
+  bill: { includedNumberMaxCents?: number | null; partnerManaged?: boolean } = {},
   canAttach = true,
 ) =>
   renderToStaticMarkup(
@@ -127,13 +127,19 @@ describe('the phone step by country', () => {
     )
   })
 
-  test('outside the buying countries: no area code field, the line says where buying works', () => {
-    place.country = 'AT'
+  test('outside the buying countries: a US number to forward the business line to, with US area codes (LIN-938)', () => {
+    place.country = 'KR'
     const html = render()
-    expect(html).not.toContain('id="ob-area"')
-    expect(html).toContain(
-      'Buying numbers is available in United States, Canada, and Puerto Rico for now. Connect a number you already have in Telnyx.',
-    )
+    expect(html).toContain('There are no local numbers for South Korea yet. Get a United States number and forward your business line to it.')
+    expect(html).toContain('an international call on your phone carrier&#x27;s bill')
+    expect(html).toContain('id="ob-area"')
+    // Only the forwarding card: a number abroad is never one to give out.
+    expect(html).toContain('Keep your number')
+    expect(html).not.toContain('Get a new number')
+    expect(html).toContain('About $1 a month plus call minutes, billed by Telnyx.')
+    // A country whose local numbers need the carrier's business check (not offered yet): the same, said so.
+    place.country = 'AT'
+    expect(render()).toContain('Local numbers for Austria need a short business check, coming in the next update.')
   })
 
   test('Germany only hinted (the sign-up location, left as shown): the German offer, never US area codes (LIN-645)', () => {
@@ -156,10 +162,15 @@ describe('the phone step by country', () => {
     expect(html).toContain('Numbers in your country are being set up. Continue for now and connect your number later.')
   })
 
-  test('a hint of a country without an offer, or nothing known: every buyable area code, as before', () => {
+  test('a hint of a country without local numbers: a US number abroad; nothing known: every buyable area code', () => {
     place.country = 'FR'
     place.source = 'sign_up_location'
     place.businessPhone = '+17875550100'
+    // A Puerto Rico code is not a US one: dropped.
+    expect(areaField(render())).toBe('')
+    expect(render()).toContain('Local numbers for France need a short business check')
+    place.country = 'US'
+    place.source = 'default'
     expect(areaField(render())).toBe('787 · San Juan, PR')
   })
 
@@ -174,12 +185,12 @@ describe('the phone step by country', () => {
     expect(html).not.toContain('Connect number')
     expect(html).not.toMatch(/<button[^>]*disabled/)
     expect(html).toContain('Connect later')
-    // Outside the buying countries the same: where buying works, and Connect later.
-    place.country = 'AT'
+    // Outside the buying countries a US number is still offered: no link to numbers in the carrier account.
+    place.country = 'KR'
     place.source = 'explicit'
     const elsewhere = render(null, {}, false)
-    expect(elsewhere).toContain('Buying numbers is available in United States, Canada, and Puerto Rico for now.')
-    expect(elsewhere).not.toContain('Use a number you have')
+    expect(elsewhere).toContain('Get a United States number')
+    expect(elsewhere).not.toContain('Use a number you already have')
     expect(elsewhere).not.toMatch(/<button[^>]*disabled/)
   })
 
@@ -217,17 +228,17 @@ describe('the price line on a bill', () => {
   })
 
   test('on a bill: the first number is in the plan, not the carrier price', () => {
-    const html = render(null, { extraNumberCents: 300 })
+    const html = render(null, { includedNumberMaxCents: 200 })
     expect(html).toContain('Your first number is included in your plan.')
     expect(html).not.toContain('billed by Telnyx')
   })
 
   test('off billing: the carrier price as before', () => {
-    expect(render(null, { extraNumberCents: null })).toContain('billed by Telnyx')
+    expect(render(null, { includedNumberMaxCents: null })).toContain('billed by Telnyx')
   })
 
   test('a white-label client sees no price', () => {
-    const html = render(null, { extraNumberCents: 300, partnerManaged: true })
+    const html = render(null, { includedNumberMaxCents: 200, partnerManaged: true })
     expect(html).not.toContain('Your first number is included')
     expect(html).not.toContain('billed by Telnyx')
   })

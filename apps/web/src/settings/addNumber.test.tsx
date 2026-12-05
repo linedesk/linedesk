@@ -31,12 +31,12 @@ const { ConnectNumber, answerForMode, modeForAnswer } = await import('./PhoneNum
 const boughtNumber = { id: 'pn_1', e164: '+15035550111', purchased: true, carrier_account: 'install' }
 
 const render = ({
-  extraNumberCents = null,
+  includedNumberMaxCents = null,
   canAttach = true,
   provider = 'telnyx',
   buy = [...BASE_BUY_OFFERS],
 }: {
-  extraNumberCents?: number | null
+  includedNumberMaxCents?: number | null
   canAttach?: boolean
   provider?: string
   buy?: BuyOffer[]
@@ -44,7 +44,7 @@ const render = ({
   renderToStaticMarkup(
     <ConnectNumber
       status={{ provider, available: true, detail: null, canAttach, buy }}
-      extraNumberCents={extraNumberCents}
+      includedNumberMaxCents={includedNumberMaxCents}
       onDone={() => {}}
     />,
   )
@@ -66,25 +66,35 @@ describe('step 1: a new number', () => {
     expect(html).not.toContain('Keep my number')
   })
 
-  test('on a bill: the extra number price from the billing data, large, per month', () => {
-    const html = render({ extraNumberCents: 300 })
+  test("on a bill: a further number's carrier price (1:1), large, per month", () => {
+    const html = render({ includedNumberMaxCents: 200 })
+    // $1 at the carrier: a paid number costs at least $3 (NUMBER_MIN_CENTS).
     expect(html).toMatch(/class="pn-price-amount">\$3</)
     expect(html).toContain('a month')
-    expect(html).toContain('Paid from your balance')
+    expect(html).toContain('Paid from your balance until you release the number.')
     expect(html).not.toContain('billed by Telnyx')
-    // Whatever the install charges: never a fixed $3.
-    expect(render({ extraNumberCents: 450 })).toMatch(/class="pn-price-amount">\$4\.50</)
+    // Puerto Rico's numbers cost $3 at the carrier: that is the price.
+    state.place = { country: 'PR', known: true, source: 'explicit' }
+    expect(render({ includedNumberMaxCents: 200 })).toMatch(/class="pn-price-amount">\$3</)
+  })
+
+  test('a business without local numbers: a US number to forward to, at its carrier price (LIN-938)', () => {
+    state.place = { country: 'KR', known: true, source: 'explicit' }
+    const html = render({ includedNumberMaxCents: 200 })
+    expect(html).toContain('There are no local numbers for South Korea yet. Get a United States number')
+    expect(html).toContain('id="st-pn-area"')
+    expect(html).toMatch(/class="pn-price-amount">\$3</)
   })
 
   test("on a bill, the workspace's first number is the included one", () => {
     state.numbers = []
-    const html = render({ extraNumberCents: 300 })
+    const html = render({ includedNumberMaxCents: 200 })
     expect(html).toContain('Your first number is included in your plan.')
     expect(html).not.toContain('pn-price-amount')
   })
 
   test('without a bill: the hint that the carrier bills the number', () => {
-    const html = render({ extraNumberCents: null })
+    const html = render({ includedNumberMaxCents: null })
     expect(html).toContain('About $1 a month plus call minutes, billed by Telnyx.')
     expect(html).not.toContain('pn-price-amount')
   })
@@ -92,7 +102,7 @@ describe('step 1: a new number', () => {
   test('the link to a number already in the carrier account only where the server allows it (canAttach)', () => {
     expect(render({ canAttach: true })).toContain('Use a number you already have in Telnyx')
     expect(render({ canAttach: false })).not.toContain('Use a number you already have in Telnyx')
-    expect(render({ canAttach: false, extraNumberCents: 300 })).not.toContain('already have')
+    expect(render({ canAttach: false, includedNumberMaxCents: 300 })).not.toContain('already have')
     // Any install carrier: the link names it, and is hidden the same way for whoever is not an instance admin.
     expect(render({ provider: 'twilio', canAttach: true })).toContain('Use a number you already have in Twilio')
     expect(render({ provider: 'twilio', canAttach: false })).not.toContain('already have')

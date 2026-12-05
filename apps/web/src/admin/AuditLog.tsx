@@ -183,6 +183,7 @@ const REASONED = new Set([
   'billing.setCap',
   'billing.setConcurrency',
   'billing.moveWorkspace',
+  'billing.requireCheckout',
   'billing.transferOwner',
   'billing.reviewHold',
   'billingRules.set',
@@ -489,6 +490,8 @@ export function auditLabel(
         : t('admin.audit.billingConcurrency', { count: Number(input.concurrentCalls) })
     case 'billing.moveWorkspace':
       return t('admin.audit.billingMoveWorkspace')
+    case 'billing.requireCheckout':
+      return t('admin.audit.billingRequireCheckout')
     case 'billing.transferOwner':
       return t('admin.audit.billingTransferOwner')
     case 'billing.reviewHold':

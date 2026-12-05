@@ -13,7 +13,6 @@ import { browserTimeZone } from '../settings/timeZones.ts'
 import { useAssistantName, useRows, useRun } from '../store.tsx'
 import { RadioCard } from '../ui/controls.tsx'
 import { FormField } from '../ui/form.tsx'
-import { Note } from '../ui/kit.tsx'
 import { useClientWord } from './clientWords.tsx'
 import { Foot, StepHead, StepLoading } from './Frame.tsx'
 import {
@@ -109,8 +108,6 @@ function PickupForm({ saved, onBack, onNext, memory, onMemory }: StepProps & { s
   }
   useSetupKeys({ onEnter: next, onEscape: onBack })
 
-  const set = (weekday: number, change: Partial<DayHours>) =>
-    setDays(all => all.map(d => (d.weekday === weekday ? { ...d, ...change } : d)))
   return (
     <>
       <div className="ob-body">
@@ -133,10 +130,9 @@ function PickupForm({ saved, onBack, onNext, memory, onMemory }: StepProps & { s
               <TimeZoneSelect id="ob-tz" value={timeZone} onChange={setTimeZone} />
             </FormField>
             <span className="ob-label">{t('onboarding.pickup.businessHours')}</span>
-            <HoursGrid days={days} set={set} canEdit />
+            <HoursGrid days={days} update={setDays} canEdit />
           </>
         )}
-        {problem && <Note tone="danger">{problem}</Note>}
       </div>
       <Foot onBack={onBack} onContinue={next} canContinue={!problem} />
     </>

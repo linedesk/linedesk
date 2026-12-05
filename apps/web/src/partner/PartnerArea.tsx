@@ -25,6 +25,7 @@ import {
   PARTNER_SETUP_HASH,
   rememberPartnerByHand,
 } from '../onboarding/setup-choice.ts'
+import { AiButton } from '../settings/AgentChange.tsx'
 import { Billing } from '../settings/Billing.tsx'
 import { purchaseKeys } from '../settings/billingModel.ts'
 import { CountrySelect } from '../settings/CountrySelect.tsx'
@@ -32,6 +33,7 @@ import { callAction } from '../settings/settings-api.ts'
 import { TimeZonePicker } from '../settings/TimeZonePicker.tsx'
 import { browserTimeZone } from '../settings/timeZones.ts'
 import { AskName } from '../shell/AskName.tsx'
+import { useImpersonating, useSupportAccess } from '../supportAccess.ts'
 import { switchToWorkspace } from '../shell/invitations.ts'
 import { Toast } from '../shell/Toast.tsx'
 import { useToast } from '../shell/useToast.ts'
@@ -135,40 +137,17 @@ function useHashStartsWith(prefix: string) {
 /** `hash` is `prefix` or a page below it. */
 export const hashUnder = (hash: string, prefix: string) => hash === prefix || hash.startsWith(`${prefix}/`)
 
+/**
+ * The partner area on its own screen, for someone on a partner team who is in no workspace yet (NoWorkspace.tsx): the
+ * setup pages' top bar over the same page the app shows under Partner settings (PartnerSettings) once there is one.
+ */
 function PartnerConsole({ partner, onExit, onFirstWorkspace }: Props) {
   const t = useT()
+  const impersonating = useImpersonating()
   const toaster = useToast()
-  const query = useQuery(PARTNER_QUERY(partner.id), () => loadPartner(partner.id))
-  const data = query.data
-  const status = data?.partner.status ?? partner.status
-  // Partner › Billing: the partner bill's own page, for its owner (the partner's owner). Until the partner has loaded,
-  // a link straight to it (`#partner/billing`) keeps its section, so the page does not fall back to Clients. Never in
-  // the iOS and Android app: nothing is bought there (LIN-874).
-  const billMine = !!data?.bill?.mine && !isNativeApp()
-  const [linked] = useState(() => {
-    const section = sectionParts('partner', window.location.hash).section
-    return section === 'billing' && isNativeApp() ? null : section
-  })
-  const sections = useMemo(
-    () =>
-      partnerSections(
-        t,
-        billMine || (!data && linked === 'billing'),
-        !!data?.bill || (!data && (linked === 'keys' || linked === 'email')),
-        data?.offers,
-      ),
-    [t, billMine, data, linked],
-  )
-  const current = useSection('partner', sections)
-  // A link to a section this partner does not have here (Domain or Email sender on a server without them, Billing for
-  // an admin of the team): once the partner has loaded, the address says where the page really is (Clients).
-  useEffect(() => {
-    if (!data) return
-    const { section } = sectionParts('partner', window.location.hash)
-    if (section && !sections.some(s => s.id === section)) window.history.replaceState(null, '', '#partner')
-  }, [data, sections])
-  // Esc goes back to the inbox, as from Server admin (not while typing in a field, and not when it closes a dialog or
-  // a menu: that Esc only closes it).
+  const status = partner.status
+  // Esc goes back to the inbox (not while typing in a field, and not when it closes a dialog or a menu: that Esc only
+  // closes it).
   useEffect(() => {
     if (!onExit) return
     const onKey = (e: KeyboardEvent) => {
@@ -203,61 +182,116 @@ function PartnerConsole({ partner, onExit, onFirstWorkspace }: Props) {
         brand="install"
         away
       />
-      <div className="page">
-        <SettingsLayout
-          page="partner"
-          title={t('team.partner.page')}
-          context={<span className="sl-context-text">{data?.partner.name ?? partner.name}</span>}
-          sections={sections}
-          current={current}
-        >
-          {/* Only what stops the partner shows above every section; approval never does where billing is on (it only
-              gates the brand in emails: said in Brand), and activating is the Clients section's own card. */}
-          {status === 'suspended' && <Note tone="danger">{t('team.partner.suspended')}</Note>}
-          {data?.bill && status !== 'suspended' && !RUNNING.includes(data.bill.status) && !unpaidPartner(data) && (
-            <Note tone="danger">
-              {isNativeApp() ? t('team.partner.bill.inactiveApp') : t('team.partner.bill.inactive')}
-            </Note>
-          )}
-          <Loading
-            what={t('team.partner.page')}
-            loading={!data}
-            error={query.error}
-            onRetry={() => void query.reload()}
-            skeleton={<SkeletonRows rows={3} columns={2} />}
-          >
-            {data &&
-              (current === 'billing' && billMine ? (
-                <Billing toast={text => toaster.show(text)} partnerId={data.partner.id} />
-              ) : current === 'email' && data.bill ? (
-                <PartnerSender partnerId={data.partner.id} toast={text => toaster.show(text)} />
-              ) : current === 'keys' && data.bill ? (
-                <PartnerKeys partnerId={data.partner.id} toast={text => toaster.show(text)} />
-              ) : current === 'domain' ? (
-                <PartnerDomain partnerId={data.partner.id} toast={text => toaster.show(text)} />
-              ) : current === 'brand' ? (
-                <PartnerBrand partnerId={data.partner.id} partnerName={data.partner.name} />
-              ) : current === 'team' ? (
-                <Team
-                  data={data}
-                  frozen={status === 'suspended' || unpaidPartner(data)}
-                  toast={text => toaster.show(text)}
-                />
-              ) : (
-                <Clients
-                  data={data}
-                  frozen={clientsFrozen(data)}
-                  onFirstWorkspace={onFirstWorkspace}
-                  toast={text => toaster.show(text)}
-                />
-              ))}
-          </Loading>
-        </SettingsLayout>
-      </div>
+      <PartnerSettings partner={partner} onFirstWorkspace={onFirstWorkspace} toast={text => toaster.show(text)} />
       {toaster.toast && <Toast toast={toaster.toast} onUndo={() => {}} />}
-      {/* A team member who joined with an email code has no name yet: asked here, never in a client workspace. The
-          partner area is never open while a server admin is signed in as someone (no `partner` permission then). */}
-      <AskName impersonating={false} />
+      {/* A team member who joined with an email code has no name yet: asked here, never in a client workspace. */}
+      <AskName impersonating={impersonating} />
+    </div>
+  )
+}
+
+/**
+ * Partner settings (`#partner/<section>`): the partner's clients, team, brand, domain, email sender, AI keys and bill,
+ * laid out like Workspace settings. In the app it is a page of the navigation, below Settings (shell/pages.tsx); for
+ * someone in no workspace yet, the partner area's own screen (PartnerConsole).
+ */
+export function PartnerSettings({
+  partner,
+  onFirstWorkspace,
+  toast,
+  agent = false,
+}: {
+  partner: MyPartner
+  onFirstWorkspace?: () => void
+  toast: (text: string) => void
+  /** In the app: Set up with AI beside the partner's name (the partner area's own screen has it in its top bar). */
+  agent?: boolean
+}) {
+  const t = useT()
+  // An instance admin signed in as this person sees the page as they do; changes wait for Allow edits.
+  const supportAccess = useSupportAccess()
+  const query = useQuery(PARTNER_QUERY(partner.id), () => loadPartner(partner.id))
+  const data = query.data
+  const status = data?.partner.status ?? partner.status
+  // Partner › Billing: the partner bill's own page, for its owner (the partner's owner). Until the partner has loaded,
+  // a link straight to it (`#partner/billing`) keeps its section, so the page does not fall back to Clients. Never in
+  // the iOS and Android app: nothing is bought there (LIN-874).
+  const billMine = !!data?.bill?.mine && !isNativeApp()
+  const [linked] = useState(() => {
+    const section = sectionParts('partner', window.location.hash).section
+    return section === 'billing' && isNativeApp() ? null : section
+  })
+  const sections = useMemo(
+    () =>
+      partnerSections(
+        t,
+        billMine || (!data && linked === 'billing'),
+        !!data?.bill || (!data && (linked === 'keys' || linked === 'email')),
+        data?.offers,
+      ),
+    [t, billMine, data, linked],
+  )
+  const current = useSection('partner', sections)
+  // A link to a section this partner does not have here (Domain or Email sender on a server without them, Billing for
+  // an admin of the team): once the partner has loaded, the address says where the page really is (Clients).
+  useEffect(() => {
+    if (!data) return
+    const { section } = sectionParts('partner', window.location.hash)
+    if (section && !sections.some(s => s.id === section)) window.history.replaceState(null, '', '#partner')
+  }, [data, sections])
+  return (
+    <div className="page">
+      <SettingsLayout
+        page="partner"
+        title={t('shell.page.partner')}
+        context={<span className="sl-context-text">{data?.partner.name ?? partner.name}</span>}
+        actions={
+          agent && partner.role === 'owner' && status !== 'suspended' ? (
+            <AiButton
+              label={t('onboarding.frame.agent')}
+              spark
+              title={t('onboarding.frame.agentTitle')}
+              onClick={() => backToPartnerAgent(partner.id)}
+            />
+          ) : undefined
+        }
+        sections={sections}
+        current={current}
+      >
+        {/* Only what stops the partner shows above every section; approval never does where billing is on (it only
+            gates the brand in emails: said in Brand), and activating is the Clients section's own card. */}
+        {supportAccess && <Note tone="info">{t('settings.readOnly.supportAccessEdits')}</Note>}
+        {status === 'suspended' && <Note tone="danger">{t('team.partner.suspended')}</Note>}
+        {data?.bill && status !== 'suspended' && !RUNNING.includes(data.bill.status) && !unpaidPartner(data) && (
+          <Note tone="danger">
+            {isNativeApp() ? t('team.partner.bill.inactiveApp') : t('team.partner.bill.inactive')}
+          </Note>
+        )}
+        <Loading
+          what={t('team.partner.page')}
+          loading={!data}
+          error={query.error}
+          onRetry={() => void query.reload()}
+          skeleton={<SkeletonRows rows={3} columns={2} />}
+        >
+          {data &&
+            (current === 'billing' && billMine ? (
+              <Billing toast={toast} partnerId={data.partner.id} />
+            ) : current === 'email' && data.bill ? (
+              <PartnerSender partnerId={data.partner.id} toast={toast} />
+            ) : current === 'keys' && data.bill ? (
+              <PartnerKeys partnerId={data.partner.id} toast={toast} />
+            ) : current === 'domain' ? (
+              <PartnerDomain partnerId={data.partner.id} toast={toast} />
+            ) : current === 'brand' ? (
+              <PartnerBrand partnerId={data.partner.id} partnerName={data.partner.name} />
+            ) : current === 'team' ? (
+              <Team data={data} frozen={status === 'suspended' || unpaidPartner(data)} toast={toast} />
+            ) : (
+              <Clients data={data} frozen={clientsFrozen(data)} onFirstWorkspace={onFirstWorkspace} toast={toast} />
+            ))}
+        </Loading>
+      </SettingsLayout>
     </div>
   )
 }

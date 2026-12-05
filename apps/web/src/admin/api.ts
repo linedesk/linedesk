@@ -53,6 +53,8 @@ export type AdminWorkspace = {
   cost_this_month: number
   /** null: no monthly spending cap. */
   spending_cap_usd: number | null
+  /** Whether it is on a bill (absent from an older API): a workspace on no bill is free. */
+  on_bill?: boolean
   /** Its white-label partner (absent from an older API); null: none. */
   partner_id?: string | null
   partner_name?: string | null
@@ -357,6 +359,8 @@ export type AdminInputs = {
   'billingEnabled.set': { on: boolean }
   'signupAccess.get': Record<string, never>
   'signupAccess.set': { modes?: Record<string, SignupMode>; invites?: string[] }
+  'countryPrices.get': Record<string, never>
+  'countryPrices.decide': { readAt: string; approve: boolean }
   'zapierApp.get': Record<string, never>
   'zapierApp.set': { url: string | null }
   'workspace.create': {
@@ -406,6 +410,7 @@ export type AdminInputs = {
   'billing.setCap': { billingAccountId: string; capBaseCents: number; reason: string }
   'billing.setConcurrency': { billingAccountId: string; concurrentCalls: number | null; reason: string }
   'billing.moveWorkspace': { workspaceId: string; toBillingAccountId: string; reason: string; requestId: string }
+  'billing.requireCheckout': { workspaceId: string; noTrial?: boolean; reason: string; requestId: string }
   'billing.transferOwner': { billingAccountId: string; userId: string; reason: string }
   'billing.reviewHold': { billingAccountId: string; decision: 'approve' | 'deny'; reason: string }
   // The Stripe Tax switch alone needs no reason (`{ rules: { automaticTax } }`); every other change of the rules does.
@@ -419,8 +424,8 @@ export type AdminInputs = {
   'partner.suspend': { partnerId: string }
   'partner.adminMoveClient': { workspaceId: string; toPartnerId: string | null; confirmName: string; reason: string }
   'partnerBrand.reviews': Record<string, never>
-  'partnerBrand.approve': { partnerId: string; revision: number; contentHash: string; reason: string }
-  'partnerBrand.reset': { partnerId: string; reason: string }
+  'partnerBrand.approve': { partnerId: string; revision: number; contentHash: string; reason?: string }
+  'partnerBrand.reset': { partnerId: string; reason?: string }
   // A partner's own AI keys (S7, partner-keys.ts): the kill switch.
   'partnerKeys.adminDisable': { partnerId: string; reason: string }
   'partnerKeys.adminEnable': { partnerId: string }
@@ -477,6 +482,7 @@ const stepUpLabels: Partial<Record<keyof AdminInputs, MessageKey>> = {
   'billing.setCap': msg('admin.stepUp.what.billingMoney'),
   'billing.setConcurrency': msg('admin.stepUp.what.billingMoney'),
   'billing.moveWorkspace': msg('admin.stepUp.what.billingMoney'),
+  'billing.requireCheckout': msg('admin.stepUp.what.billingMoney'),
   'billing.transferOwner': msg('admin.stepUp.what.billingMoney'),
   'billing.reviewHold': msg('admin.stepUp.what.billingMoney'),
   'billingRules.set': msg('admin.stepUp.what.billingRules'),

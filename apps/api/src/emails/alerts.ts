@@ -166,6 +166,8 @@ export type PartnerBrandChange = {
   color: string | null
   /** Server admin › Partners, where the change is approved or the brand reset. */
   reviewUrl: string
+  /** The automatic check's concerns, or null when it could not check. */
+  concerns: string[] | null
 }
 
 export const partnerBrandChangedAlert =
@@ -177,6 +179,9 @@ export const partnerBrandChangedAlert =
       subject: t('email.adminAlert.partnerBrand.subject', { brand: emailBrandName(), partner: change.partner }),
       blocks: [
         { kind: 'text', text: t('email.adminAlert.partnerBrand.text', { partner: change.partner }) },
+        change.concerns
+          ? { kind: 'list', title: t('email.adminAlert.partnerBrand.concerns'), items: change.concerns }
+          : { kind: 'text', text: t('email.adminAlert.partnerBrand.unchecked') },
         {
           kind: 'facts',
           rows: [

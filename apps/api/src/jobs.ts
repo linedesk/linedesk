@@ -1,9 +1,11 @@
 // Background jobs with pg-boss, in the API process: its tables live in the `pgboss` schema of the
 // same database, so self-hosting needs nothing extra. Several API replicas share the work.
 // JOBS_ENABLED=false: this process only queues jobs and runs none (another replica does them).
+import { runCountryCoverageRefresh } from './country-coverage-refresh.ts'
 import { checkPartnerKeys } from './partner-keys.ts'
 import { checkSenderDomains } from './partner-sender.ts'
 import { checkOneDomain, checkPartnerDomains, recheckPartnerDomains } from './partner-domain.ts'
+import { reviewPartnerBrand } from './partner-brand-review.ts'
 import type { RecordingStoreName } from '@linedesk/actions'
 import { BillingSetupError } from '@linedesk/billing'
 import { calls, type Tx } from '@linedesk/db'
@@ -101,6 +103,8 @@ const SENDER_DOMAIN_CHECK_CRON = '*/5 * * * *'
  * Cloudflare and the probe), and one right after an address is added (`domainId`, one per address).
  */
 export const PARTNER_DOMAIN_CHECK = 'partner.domainCheck'
+/** The language model's check of a partner's brand change (partner-brand-review.ts): one per revision. */
+export const PARTNER_BRAND_REVIEW = 'partner.brandReview'
 const PARTNER_DOMAIN_CHECK_CRON = '*/5 * * * *'
 /** Daily: live and failed addresses checked again; those failed (or of a suspended partner) for 30 days removed. */
 const PARTNER_DOMAIN_RECHECK = 'partner.domainRecheck'
@@ -153,6 +157,9 @@ const SIGNUP_SWEEP_CRON = '7 4 * * *'
 /** Daily: the public holidays and yearly days of the next twelve months move one day on (public-holidays.ts). */
 export const HOLIDAY_SYNC = 'holidays.sync'
 const HOLIDAY_SYNC_CRON = '17 2 * * *'
+/** Nightly: the carrier's countries, number types and prices are read again (country-coverage-refresh.ts). */
+export const COUNTRY_COVERAGE_REFRESH = 'countryCoverage.refresh'
+const COUNTRY_COVERAGE_REFRESH_CRON = '43 3 * * *'
 /** One forwarding check (forwarding-check.ts): dials, waits up to a minute, never retried (each try is a real call). */
 export const FORWARDING_CHECK = 'forwarding.check'
 /** Checks one API process runs at the same time; each mostly waits on the phone ringing. */
@@ -372,6 +379,10 @@ async function runJobs(instance: PgBoss, env: Env) {
     if (job?.data?.domainId) await checkOneDomain(job.data.domainId)
     else await checkPartnerDomains()
   })
+  // Never retried: a check that fails leaves the change to an instance admin (it records that and emails them).
+  await instance.work<{ partnerId: string; revision: number }>(PARTNER_BRAND_REVIEW, async ([job]) =>
+    reviewPartnerBrand(job!.data.partnerId, job!.data.revision),
+  )
   await instance.schedule(PARTNER_DOMAIN_RECHECK, PARTNER_DOMAIN_RECHECK_CRON)
   await instance.work(PARTNER_DOMAIN_RECHECK, async () => recheckPartnerDomains())
   await instance.schedule(SETUP_EMAILS, SETUP_EMAILS_CRON)
@@ -437,6 +448,9 @@ async function runJobs(instance: PgBoss, env: Env) {
   // Periods, extra numbers and renewal reminders (billing-periods.ts).
   await runBillingPeriodJobs(instance, emailSender)
   await runBillingLifecycleJobs(instance)
+  await instance.schedule(COUNTRY_COVERAGE_REFRESH, COUNTRY_COVERAGE_REFRESH_CRON)
+  // A few hundred paced requests to the carrier (about five minutes); a failure keeps the last data and alerts.
+  await instance.work(COUNTRY_COVERAGE_REFRESH, async () => runCountryCoverageRefresh())
   await instance.schedule(HOLIDAY_SYNC, HOLIDAY_SYNC_CRON)
   await instance.work(HOLIDAY_SYNC, async () => {
     // One transaction per workspace, so a long run holds no locks for long.
@@ -590,6 +604,8 @@ async function startQueue(instance: PgBoss, env: Env): Promise<PgBoss> {
   await instance.createQueue(SETUP_FEEDBACK_RETRY, { retryLimit: 0, expireInSeconds: 900 })
   await instance.createQueue(COMMAND_PRUNE)
   await instance.createQueue(HOLIDAY_SYNC)
+  // One run a night, never retried (the next night is the retry); the paced reads take minutes, not an hour.
+  await instance.createQueue(COUNTRY_COVERAGE_REFRESH, { retryLimit: 0, expireInSeconds: 3600 })
   await instance.createQueue(LEDGER_CHECK, { retryLimit: 0, expireInSeconds: 600 })
   await instance.createQueue(STUCK_RECHARGE_CHECK, { retryLimit: 0, expireInSeconds: 300 })
   await instance.createQueue(BILLING_RECHARGE, {
@@ -612,6 +628,7 @@ async function startQueue(instance: PgBoss, env: Env): Promise<PgBoss> {
   await instance.createQueue(SENDER_DOMAIN_CHECK)
   // Never retried: the next scheduled run is the retry.
   await instance.createQueue(PARTNER_DOMAIN_CHECK, { retryLimit: 0, expireInSeconds: 600 })
+  await instance.createQueue(PARTNER_BRAND_REVIEW, { retryLimit: 0, expireInSeconds: 300 })
   await instance.createQueue(PARTNER_DOMAIN_RECHECK, { retryLimit: 0, expireInSeconds: 1800 })
   // One run at a time, never retried: the next scheduled run is the retry.
   await instance.createQueue(PROVIDER_HEALTH_CHECK, { retryLimit: 0, expireInSeconds: 600 })
@@ -741,6 +758,15 @@ export async function queueDomainCheck(tx: Tx, domainId: string) {
     PARTNER_DOMAIN_CHECK,
     { domainId },
     { db: fromDrizzle(tx, sql), singletonKey: domainId },
+  )
+}
+
+/** Queues the language model's check of a brand revision in partnerBrand.set's transaction. Without a queue (tests) none. */
+export async function queuePartnerBrandReview(tx: Tx, partnerId: string, revision: number) {
+  await (await queueForSend())?.send(
+    PARTNER_BRAND_REVIEW,
+    { partnerId, revision },
+    { db: fromDrizzle(tx, sql), singletonKey: `${partnerId}:${revision}` },
   )
 }
 

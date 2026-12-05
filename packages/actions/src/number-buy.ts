@@ -6,6 +6,7 @@
 // from the phone setup status (`buy`).
 import { z } from 'zod'
 import { type AreaCode, areaCodesIn, NUMBER_BUY_COUNTRIES } from './area-codes.ts'
+import { coverageOf, FOREIGN_NUMBER_DEFAULT_COUNTRY, numberMonthlyCents } from './country-coverage.ts'
 import { defineAction } from './define.ts'
 import { countryNamed, type WorkspaceCountrySource } from './workspace-locale.ts'
 
@@ -59,15 +60,83 @@ export function buyingCountryOf(
 }
 
 /**
- * The carriers' list prices for a local number a month, in USD, by country (telnyx.com/phone-numbers, Twilio's
- * pricing pages, 15 Nov 2026; Telnyx's German local numbers from its number search, 19 Nov 2026). A country not
- * listed: the carrier's own price, unnamed. Where no bill pays for the number (off billing, a comped bill, the
- * workspace's own carrier account), the app and the setup agent name this price.
+ * How a business in `country` gets a local number on this install (global rollout, 2026-12-04; country-coverage.ts):
+ * - `buy`: bought at once (a ready buy offer: the US, Canada, Puerto Rico by area code);
+ * - `held`: a number held in the install's name (Germany; ready once Server admin set it up, numbersBeingSetUp);
+ * - `documents`: the carrier activates one only after a short business check (numberRequest.*, its own flow; a
+ *   country without requirements goes the same way, the check is then empty); until a business has that, it can
+ *   take a number of another country instead (foreignNumberOffered);
+ * - `no_stock`: sold there, but the carrier has none in stock right now (`inStock`, read live by the caller): as
+ *   `foreign` until it has again;
+ * - `foreign`: no local numbers here (none at the carrier, requirements a business cannot hand in online, or a price
+ *   the carrier does not publish: the monthly or the inbound one): the business takes a number of
+ *   FOREIGN_NUMBER_DEFAULT_COUNTRY and forwards its line to it, or connects its own carrier account.
+ * One rule for the phone step, Settings › Phone numbers and the setup agent; the business-check flow plugs in at
+ * `documents`.
  */
-export const NUMBER_LIST_PRICES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  telnyx: { US: 1, CA: 1, PR: 3, DE: 1 },
-  twilio: { US: 1.15, CA: 1.15, PR: 3.25 },
+export type LocalNumberHow = 'buy' | 'held' | 'documents' | 'no_stock' | 'foreign'
+export function localNumberHow(
+  country: string,
+  offers: readonly BuyOffer[] = BASE_BUY_OFFERS,
+  /** Whether the carrier has numbers of the country in stock now; null: not asked (stock is never assumed gone). */
+  inStock: boolean | null = null,
+): LocalNumberHow {
+  const c = coverageOf(country)
+  if (c.tier === 'held') return 'held'
+  if (buyOfferIn(offers, country)) return 'buy'
+  if (c.tier === 'foreign' || c.monthlyCents === null || c.inboundMilliCentsPerMin === null) return 'foreign'
+  return inStock === false ? 'no_stock' : 'documents'
 }
+
+/** The ways a business takes a number of another country (or its own carrier account): no local one to buy now. */
+export const noLocalNumber = (how: LocalNumberHow) => how === 'foreign' || how === 'documents' || how === 'no_stock'
+
+/**
+ * How loudly the app points to connecting the business's own carrier account (CountryCoverage.ownCarrierHint):
+ * `suggest` (a second option next to the number of another country) where no local number can be bought now, else
+ * `offer` (a quiet note).
+ */
+export const ownCarrierHint = (
+  country: string,
+  offers: readonly BuyOffer[] = BASE_BUY_OFFERS,
+  inStock: boolean | null = null,
+): 'offer' | 'suggest' => (noLocalNumber(localNumberHow(country, offers, inStock)) ? 'suggest' : 'offer')
+
+/**
+ * Whether the phone step and Add number offer "Get a number of FOREIGN_NUMBER_DEFAULT_COUNTRY and forward your line to
+ * it" to a business in `country`: where no local number can be bought at once (noLocalNumber), and where the
+ * local number costs more a month than the plan includes (`includedMaxCents`, the billing rule
+ * includedNumberMaxCents; null: no bill, nothing included). Never in that country itself, and only when the install
+ * can buy there.
+ */
+export function foreignNumberOffered(
+  country: string | null | undefined,
+  offers: readonly BuyOffer[] = BASE_BUY_OFFERS,
+  includedMaxCents: number | null = null,
+  inStock: boolean | null = null,
+): boolean {
+  if (!country) return false
+  const code = country.toUpperCase()
+  if (code === FOREIGN_NUMBER_DEFAULT_COUNTRY || buyOfferIn(offers, FOREIGN_NUMBER_DEFAULT_COUNTRY)?.ready !== true)
+    return false
+  if (noLocalNumber(localNumberHow(code, offers, inStock))) return true
+  const price = numberMonthlyCents(code)
+  return includedMaxCents !== null && price !== null && price > includedMaxCents
+}
+
+/**
+ * The carriers' list prices for a local number a month, in US cents, by country. Telnyx's from the country coverage
+ * data (country-coverage.data.ts, read from its API: the same 1:1 price a bill charges); Twilio's from its pricing
+ * pages (15 Nov 2026). Null: the carrier's own price, unnamed. Where no bill pays for the number (off billing, a
+ * comped bill, the workspace's own carrier account), the app and the setup agent name this price.
+ */
+export function carrierListPriceCents(provider: string | null | undefined, country: string): number | null {
+  if (provider === 'telnyx') return numberMonthlyCents(country)
+  if (provider === 'twilio') return TWILIO_LIST_PRICES_CENTS[country.toUpperCase()] ?? null
+  return null
+}
+const TWILIO_LIST_PRICES_CENTS: Readonly<Record<string, number>> = { US: 115, CA: 115, PR: 325 }
+
 /** The carriers whose list prices are known, by name. */
 // i18n-ignore: brand names, the same in every language
 export const CARRIER_LABELS: Readonly<Record<string, string>> = { telnyx: 'Telnyx', twilio: 'Twilio' }

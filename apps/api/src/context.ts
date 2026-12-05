@@ -320,12 +320,13 @@ export async function resolveCaller(
         : ['instance:admin', 'setupLink:end', 'secondFactor:own']
       : []
   // On a white-label partner's team (docs/white-label.md): the partner area, also before any client workspace exists;
-  // or invited to one, so a new account can open the invitation link and join. Only signed in as themselves: never
-  // while impersonated, never with a key. Each partner action checks the caller is on that partner's team.
+  // or invited to one, so a new account can open the invitation link and join. Also while an instance admin is signed
+  // in as them (support access shows what the person sees; impersonation-guard.ts decides what may change),
+  // never with a key. Each partner action checks the caller is on that partner's team.
   // A partner's owner also owns the partner bill: billing:manage in a client workspace on that bill, where they are an
   // admin (below, ownsBillOf), never account-wide (security review of #1109, M-1). Partner › Billing names the partner instead
   // (`partnerId`, run-action.ts), where partnerBillOf is the gate.
-  const partnerAccess = impersonation || partnerHost ? null : await partnerCaller(account.id, account.email)
+  const partnerAccess = partnerHost ? null : await partnerCaller(account.id, account.email)
   if (partnerAccess) extraPermissions.push('partner')
   const extra = {
     sessionId: session.session.id,
@@ -363,15 +364,16 @@ export async function resolveCaller(
         partnerHost.partnerId,
       )
     : await personActor(account.id, session.session.activeOrganizationId ?? null, extraPermissions, own, extra)
-  if (actor && !impersonation && (await ownsBillOf(actor))) actor.permissions = [...actor.permissions, 'billing:manage']
+  // Also while an admin is signed in as them: the bill's page as they see it; its writes follow the guard.
+  if (actor && (await ownsBillOf(actor))) actor.permissions = [...actor.permissions, 'billing:manage']
   return actor ? { actor } : { missing: 'no_workspace' }
 }
 
 /**
  * Whether the bill of the actor's workspace (not disabled) is theirs: then they hold billing:manage there whatever their
  * workspace role, since the rights come from the bill (LIN-400). A member
- * who owns the bill reaches the billing actions, and each handler still asks managesBill. Only signed in as themselves
- * (never an impersonation; API keys, personal keys and setup links never come through here). A partner bill counts only
+ * who owns the bill reaches the billing actions, and each handler still asks managesBill. A session of theirs,
+ * also an instance admin's support access (API keys, personal keys and setup links never come through here). A partner bill counts only
  * for the owner of that bill's partner (`partners.billing_account_id`), in a client workspace on that bill: nowhere
  * else, and never for the owner of another partner (security review of #1109, M-1; of #1235).
  */

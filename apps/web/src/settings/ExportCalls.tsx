@@ -7,7 +7,8 @@ import { DateInput, FormField } from '../ui/form.tsx'
 import { Button } from '../ui/kit.tsx'
 import { callAction } from './settings-api.ts'
 
-type Props = { toast: (text: string) => void }
+/** `disabledNote`: why the export cannot run here (support access): the fields show, Export is disabled, the note under it. */
+type Props = { toast: (text: string) => void; disabledNote?: string | null }
 
 const isoDay = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -21,13 +22,14 @@ function download(filename: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function ExportCalls({ toast }: Props) {
+export function ExportCalls({ toast, disabledNote = null }: Props) {
   const t = useT()
   const today = new Date()
   const [from, setFrom] = useState(() => isoDay(new Date(today.getFullYear(), today.getMonth(), 1)))
   const [to, setTo] = useState(() => isoDay(today))
   const [busy, setBusy] = useState(false)
   async function run() {
+    if (disabledNote) return
     setBusy(true)
     try {
       const data = await callAction<CallExportData>('call.export', { from, to })
@@ -51,9 +53,15 @@ export function ExportCalls({ toast }: Props) {
       <FormField id="ex-to" label={t('settings.export.to')}>
         <DateInput id="ex-to" value={to} min={from} onChange={setTo} />
       </FormField>
-      <Button busy={busy} disabled={busy || !from || !to} onClick={run}>
+      <Button
+        busy={busy}
+        disabled={busy || !from || !to || !!disabledNote}
+        title={disabledNote ?? undefined}
+        onClick={run}
+      >
         {busy ? t('settings.export.exporting') : t('settings.export.button')}
       </Button>
+      {disabledNote && <span className="help">{disabledNote}</span>}
     </div>
   )
 }
