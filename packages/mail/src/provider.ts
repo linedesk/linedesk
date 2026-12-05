@@ -315,7 +315,10 @@ export function htmlToText(html: string): string {
     .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (reference, code: string) => {
-      if (code[0] !== '#') return HTML_ENTITIES[code.toLowerCase()] ?? reference
+      if (code[0] !== '#') {
+        const name = code.toLowerCase()
+        return Object.hasOwn(HTML_ENTITIES, name) ? HTML_ENTITIES[name] : reference
+      }
       const value = /^#x/i.test(code) ? Number.parseInt(code.slice(2), 16) : Number.parseInt(code.slice(1), 10)
       return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
         ? String.fromCodePoint(value)

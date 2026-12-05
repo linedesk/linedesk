@@ -412,7 +412,7 @@ describe('htmlToText', () => {
   })
 
   test('keeps invalid code points and unknown references unchanged', () => {
-    const text = '&#0; &#xD800; &#55296; &#x110000; &#1114112; &#-1; &#xZZ; &unknown;'
+    const text = '&#0; &#xD800; &#55296; &#x110000; &#1114112; &#-1; &#xZZ; &unknown; &constructor;'
     expect(htmlToText(text)).toBe(text)
   })
 
