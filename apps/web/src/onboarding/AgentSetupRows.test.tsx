@@ -1,6 +1,7 @@
 import type { AgentSetupState } from '@linedesk/actions'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
+import { setQueryData } from '../cachedQuery.ts'
 import {
   AgentEndedNote,
   NEW_WORKSPACE,
@@ -55,6 +56,22 @@ test('the test call is made right on the setup page: "Call Maya now", never "do 
   // Before the workspace exists there is nothing to call yet.
   expect(row(step('test_call', 'admin_only'), null)).toContain('once the workspace exists')
   expect(row(step('test_call', 'done'), null)).toBe('')
+})
+
+test('without the voice service the Test call row says so instead of a button that does nothing', () => {
+  setQueryData('assistant.status.v2', { voiceReady: false, voiceFailing: false }, { persist: true })
+  try {
+    for (const here of [workspace, null]) {
+      const open = row(step('test_call', 'admin_only'), here, () => {})
+      expect(open).toContain('once this server answers calls')
+      expect(open).not.toContain('<button')
+    }
+    expect(row(step('test_call', 'done'))).toBe('')
+  } finally {
+    setQueryData('assistant.status.v2', { voiceReady: true, voiceFailing: false }, { persist: true })
+  }
+  // The service answers: the button is back.
+  expect(row(step('test_call', 'admin_only'))).toMatch(/k-btn-secondary[^>]*>.*Call Maya now/)
 })
 
 test('the buttons always act on the workspace shown: another than the active one is opened first, never hidden (LIN-237)', () => {
