@@ -13,7 +13,11 @@ export type MenuActions = {
   quit: () => void
 }
 
-const DOCS_URL = 'https://linedesk.ai/docs'
+// The README on GitHub, the same address the web app's Help › Documentation
+// opens (DOCS_URL in apps/web/src/feedback/report.ts): linedesk.ai/docs does
+// not exist. The desktop app cannot import from apps/web, so the value is
+// copied here.
+const DOCS_URL = 'https://github.com/linedesk/linedesk#readme'
 const isMac = process.platform === 'darwin'
 
 export function appMenu(labels: Labels | null, actions: MenuActions): Menu {
