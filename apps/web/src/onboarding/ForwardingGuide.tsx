@@ -569,7 +569,7 @@ export function ForwardingSteps({
             ? t('onboarding.forwarding.settingsOffCheck', { steps: steps.off.join(' '), where: steps.check })
             : t('onboarding.forwarding.settingsOff', { steps: steps.off.join(' ') })}
         </p>
-        {guide.note && <p className="help">{guide.note}</p>}
+        {way.note && <p className="help">{way.note}</p>}
         {missing}
         <div className="fg-folds">{extras}</div>
       </Card>
@@ -648,7 +648,7 @@ export function ForwardingSteps({
       <p className="help">
         {mobile && path === 'copy' ? t('onboarding.forwarding.typeHelp') : t('onboarding.forwarding.dialHelp')}
       </p>
-      {guide.note && <p className="help">{guide.note}</p>}
+      {way.note && <p className="help">{way.note}</p>}
       {missing}
       <div className="fg-folds">
         {qr && (
@@ -700,7 +700,7 @@ function OtherWays({
   return (
     <Card className="fg-guide fg-other">
       <p className="fg-none">
-        {guide.note ??
+        {path.note ??
           (path.kind === 'switch'
             ? t('onboarding.forwarding.path.noCode', { carrier: guide.name, mode: wants })
             : t('onboarding.forwarding.noSteps', { carrier: guide.name }))}

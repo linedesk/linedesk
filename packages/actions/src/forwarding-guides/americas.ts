@@ -591,7 +591,7 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'TELUS sets busy and no-answer forwarding to a fixed number itself; new accounts can’t change it. Forward every call, or ask TELUS.',
+    missingNote: 'TELUS sets busy and no-answer forwarding to a fixed number itself; new accounts can’t change it. Forward every call, or ask TELUS.',
     pitfalls: [
       'Dial *72, wait for 3 beeps and a dial tone, then the number. Someone must answer at the assistant’s number: it does.',
       'Long distance charges apply if the assistant’s number is long distance.',
@@ -677,7 +677,7 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Rogers documents forwarding every call; missed-call forwarding (“Enhanced Call Forward”) is ordered from Rogers.',
+    missingNote: 'Rogers documents forwarding every call; missed-call forwarding (“Enhanced Call Forward”) is ordered from Rogers.',
     pitfalls: [
       'Stay on the line at least 5 seconds after the assistant answers, or forwarding won’t turn on.',
       'Dial *72 again to check: a busy tone means forwarding is on.',
@@ -713,7 +713,7 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Cogeco documents forwarding every call only.',
+    missingNote: 'Cogeco documents forwarding every call only.',
     pitfalls: [
       'Call Forwarding must be on your account first.',
       'Dial *72, wait for the stutter tone, then the 10-digit number.',
@@ -747,7 +747,7 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Telcel only documents forwarding every call. For missed calls only, use the phone’s call forwarding settings (When unanswered / busy / unreachable).',
+    missingNote: 'Telcel only documents forwarding every call. For missed calls only, use the phone’s call forwarding settings (When unanswered / busy / unreachable).',
     pitfalls: [
       'Dial from the Telcel phone itself, with the 10-digit number.',
       'Forwarded calls are charged like a call from your line to that number.',
@@ -885,7 +885,7 @@ export const americasGuides: readonly ForwardingGuide[] = [
         when: 'Every call',
       },
     ],
-    note: 'Claro only documents forwarding every call (Siga-me) on mobile. For missed calls only, use the phone’s call forwarding settings.',
+    missingNote: 'Claro only documents forwarding every call (Siga-me) on mobile. For missed calls only, use the phone’s call forwarding settings.',
     pitfalls: [
       'Claro writes the number with 0 and the area code (DDD) when it’s in another area; for your own area the number alone also works.',
       'A text message confirms it.',
@@ -1101,7 +1101,7 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Movistar documents forwarding every call on fixed lines only.',
+    missingNote: 'Movistar documents forwarding every call on fixed lines only.',
     pitfalls: [
       'Order “Desvío Directo” from Movistar first.',
       'Enter the number the way you’d dial it from this line: drop the area code when it’s the same as yours.',
@@ -1341,7 +1341,7 @@ export const americasGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Claro documents forwarding every call only.',
+    missingNote: 'Claro documents forwarding every call only.',
     pitfalls: [
       'Forwarding to a mobile or a long-distance number costs extra.',
       'Claro allows forwarding on company lines only; personal fixed lines are blocked.',

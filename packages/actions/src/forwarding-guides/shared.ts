@@ -41,8 +41,14 @@ export type GuideBase = {
   pitfalls: readonly string[]
   /** Where the codes or steps come from: the carrier's own page first. */
   sources: readonly { url: string; label: string }[]
-  /** Said next to the instructions, e.g. that a mode isn't offered and what to do instead. */
+  /** Said next to the instructions in every mode, e.g. where the codes come from or a limit of the line. */
   note?: string
+  /**
+   * What the guide says about the mode it has no way for, and what to do instead ("has a code only for forwarding every
+   * call: …"). Said only while that mode is the one chosen (forwardingPath `note`), never next to the steps of the mode
+   * it has: after a switch to that mode it would be out of date (LIN-1017).
+   */
+  missingNote?: string
 }
 
 export type DialGuide = GuideBase & {

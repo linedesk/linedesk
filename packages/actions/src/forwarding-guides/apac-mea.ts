@@ -338,7 +338,7 @@ export const apacMeaGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Optus documents only forwarding every call from the home phone. For missed calls only, ask Optus or forward every call.',
+    missingNote: 'Optus documents only forwarding every call from the home phone. For missed calls only, ask Optus or forward every call.',
     pitfalls: [
       'Lift the handset, wait for the dial tone, dial the code. Two short beeps mean it worked.',
       'Only eligible Optus home phone services can forward.',
@@ -1483,7 +1483,7 @@ export const apacMeaGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Telkom documents only forwarding every call from the landline.',
+    missingNote: 'Telkom documents only forwarding every call from the landline.',
     pitfalls: [
       'Lift the handset, wait for the dial tone, dial the code and wait for the acknowledgement tone.',
       'You pay for the forwarded part of the call; the caller pays for the call to your line.',

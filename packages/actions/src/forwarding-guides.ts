@@ -113,7 +113,7 @@ function usLandline(g: {
     how: 'dial',
     numberFormat: 'ten',
     modes: { forward_all: { on: [{ code: g.on ?? '*72{number}' }], off: [{ code: g.off ?? '*73' }] } },
-    note: `${g.name} has a code only for forwarding every call: forward every call, or ask the carrier to forward the calls you miss (no answer, busy).`,
+    missingNote: `${g.name} has a code only for forwarding every call: forward every call, or ask the carrier to forward the calls you miss (no answer, busy).`,
     pitfalls: [STAR_CODE_PITFALL],
     sources: [{ url: g.url, label: g.name }],
   }
@@ -445,7 +445,7 @@ export const forwardingGuides: readonly ForwardingGuide[] = [
       },
     },
     check: 'Google Fi app › Phone settings › Call forwarding',
-    note: 'Google Fi can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
+    missingNote: 'Google Fi can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
     pitfalls: ['Codes and the phone’s own forwarding settings don’t work on Fi; only the Fi app does.'],
     sources: [{ url: 'https://support.google.com/fi/answer/6201380?hl=en', label: 'Google Fi: call forwarding' }],
   },
@@ -1204,10 +1204,17 @@ export function coveredMissedParts(steps: DialSteps): MissedPart[] | null {
  *   carrier) and the assistant's own number as the fallback way.
  * "Check forwarding" stays the proof under every one of them.
  */
-export type ForwardingPath =
+export type ForwardingPath = (
   | { kind: 'steps'; mode: ForwardingMode; missing: MissedPart[] }
   | { kind: 'switch'; mode: ForwardingMode; ask: boolean }
   | { kind: 'ask'; ask: boolean }
+) & {
+  /**
+   * The guide's own words that fit this path: next to steps only its `note` (true in every mode); where the mode chosen
+   * has no way, its `missingNote` (what it lacks, what to do instead) before the `note`. Null: nothing to say.
+   */
+  note: string | null
+}
 
 export function forwardingPath(guide: ForwardingGuide, mode: ForwardingMode): ForwardingPath {
   const carrier = guide.kind !== 'phone_system'
@@ -1215,9 +1222,10 @@ export function forwardingPath(guide: ForwardingGuide, mode: ForwardingMode): Fo
     const steps = guide.how === 'dial' ? guide.modes[mode] : undefined
     const covered = mode === 'forward_conditional' && steps ? coveredMissedParts(steps) : null
     const missing = covered ? (['no_answer', 'busy'] as const).filter(p => !covered.includes(p)) : []
-    return { kind: 'steps', mode, missing }
+    return { kind: 'steps', mode, missing, note: guide.note ?? null }
   }
+  const note = guide.missingNote ?? guide.note ?? null
   const other: ForwardingMode = mode === 'forward_all' ? 'forward_conditional' : 'forward_all'
-  if (guide.modes[other]) return { kind: 'switch', mode: other, ask: carrier }
-  return { kind: 'ask', ask: carrier }
+  if (guide.modes[other]) return { kind: 'switch', mode: other, ask: carrier, note }
+  return { kind: 'ask', ask: carrier, note }
 }

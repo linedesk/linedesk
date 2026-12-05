@@ -337,7 +337,7 @@ export const europeNorthWestGuides: readonly ForwardingGuide[] = [
       },
     },
     check: '1&1 Control-Center › Vertrag › Weiterleitung (a tick marks numbers that forward)',
-    note: 'The Control-Center forwards every call. For missed calls only, set it on the 1&1 router (a Fritz!Box): use the Fritz!Box guide.',
+    missingNote: 'The Control-Center forwards every call. For missed calls only, set it on the 1&1 router (a Fritz!Box): use the Fritz!Box guide.',
     pitfalls: ['Calls to the forwarding number can cost extra, depending on your plan and the number.'],
     sources: [
       {
@@ -604,7 +604,7 @@ export const europeNorthWestGuides: readonly ForwardingGuide[] = [
         when: 'Every call (not in Red areas)',
       },
     ],
-    note: 'Virgin Media only documents diverting every call.',
+    missingNote: 'Virgin Media only documents diverting every call.',
     pitfalls: [
       'Call 1765 first to hear your area colour; Red areas use a different code.',
       'Dial the star code, wait for the tone, then the number.',
@@ -724,7 +724,7 @@ export const europeNorthWestGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'eir only documents forwarding every call on a landline.',
+    missingNote: 'eir only documents forwarding every call on a landline.',
     pitfalls: [
       'Lift the receiver first, then dial the code.',
       'eir charges about 31c to set it up, plus each forwarded call at standard rates.',

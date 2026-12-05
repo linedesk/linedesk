@@ -234,7 +234,7 @@ export const europeSouthNordicsGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Bouygues sets up forwarding of every call through its 610 voice menu, not a code: call 610, choose “Renvoyez tous mes appels vers le numéro de mon choix”, then enter your assistant’s number and #. #21# turns it off.',
+    missingNote: 'Bouygues sets up forwarding of every call through its 610 voice menu, not a code: call 610, choose “Renvoyez tous mes appels vers le numéro de mon choix”, then enter your assistant’s number and #. #21# turns it off.',
     pitfalls: [
       'After each code you should hear a message confirming the forwarding and the number.',
       '#002# turns off all forwarding at once.',
@@ -338,7 +338,7 @@ export const europeSouthNordicsGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'Orange documents only forwarding every call from the desk phone. For missed calls only, use the Orange Pro app or the 3000 voice service (2 › 1).',
+    missingNote: 'Orange documents only forwarding every call from the desk phone. For missed calls only, use the Orange Pro app or the 3000 voice service (2 › 1).',
     pitfalls: [
       'Forwarding must first be added to your line in the Espace client Pro.',
       'Forwarded calls count against your plan like calls you make.',
@@ -1358,7 +1358,7 @@ export const europeSouthNordicsGuides: readonly ForwardingGuide[] = [
         when: 'Every call',
       },
     ],
-    note: 'WINDTRE documents only forwarding every call from the landline.',
+    missingNote: 'WINDTRE documents only forwarding every call from the landline.',
     pitfalls: [
       'A steady tone means it’s on.',
       'Depending on your line, WINDTRE customer service may have to switch the service on first.',
@@ -1517,7 +1517,7 @@ export const europeSouthNordicsGuides: readonly ForwardingGuide[] = [
         ],
       },
     },
-    note: 'NOS documents only forwarding every call from the landline.',
+    missingNote: 'NOS documents only forwarding every call from the landline.',
     pitfalls: [
       'Press the green key first, then the code. Some phones need # instead of the green key at the end.',
       'Only for fibre or cable lines.',

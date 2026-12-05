@@ -121,7 +121,7 @@ export const phoneSystemGuides: readonly ForwardingGuide[] = [
       },
     },
     check: 'voice.google.com › Settings › Calls › Call forwarding',
-    note: 'Google Voice rings linked numbers together; it can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
+    missingNote: 'Google Voice rings linked numbers together; it can’t forward only the calls you miss. Forward every call, or give your assistant its own new number.',
     pitfalls: ['Google doesn’t support forwarding to automated systems; turn off call screening, or use a new number.'],
     sources: [
       {
@@ -195,7 +195,7 @@ export const phoneSystemGuides: readonly ForwardingGuide[] = [
         off: ['Set “When a call comes in” back to ringing your devices in the same place. From an Ooma phone: *74.'],
       },
     },
-    note: 'Ooma documents forwarding every call; for missed calls only, ask Ooma or forward every call.',
+    missingNote: 'Ooma documents forwarding every call; for missed calls only, ask Ooma or forward every call.',
     pitfalls: ['“Require key press on answer” adds a press-1 prompt your assistant can’t answer.'],
     sources: [
       {
@@ -371,7 +371,7 @@ export const phoneSystemGuides: readonly ForwardingGuide[] = [
         off: ['Set Advanced missed call routing back to voicemail in the same place.'],
       },
     },
-    note: 'Dialpad has no setting to forward every call of a person’s line, only the calls nobody answers.',
+    missingNote: 'Dialpad has no setting to forward every call of a person’s line, only the calls nobody answers.',
     mainNumber: msg('server.forwardingGuides.dialpad.mainNumber'),
     pitfalls: [
       'Dialpad asks “press 1” when a forwarded call is answered within 5 seconds, and it can’t be fully turned off. Your assistant answers fast, so test it.',
@@ -686,7 +686,7 @@ export const phoneSystemGuides: readonly ForwardingGuide[] = [
       },
     },
     check: 'zoom.us › Profile › Zoom Phone › Settings › Call Handling',
-    note: 'Zoom documents forwarding the calls nobody answers; for every call, ask your Zoom admin.',
+    missingNote: 'Zoom documents forwarding the calls nobody answers; for every call, ask your Zoom admin.',
     mainNumber: msg('server.forwardingGuides.zoomPhone.mainNumber'),
     pitfalls: [
       'Zoom asks “press 1” on forwarded calls by default, and your assistant can’t: untick it. In a call queue it can’t be turned off.',
@@ -975,7 +975,7 @@ export const phoneSystemGuides: readonly ForwardingGuide[] = [
       },
     },
     check: 'Aircall Dashboard › Users › the user › Call Preferences',
-    note: 'Aircall rings the app and the forwarding number together; there is no setting for missed calls only. Forward every call, or route a number’s missed calls with your call flow.',
+    missingNote: 'Aircall rings the app and the forwarding number together; there is no setting for missed calls only. Forward every call, or route a number’s missed calls with your call flow.',
     pitfalls: [
       'Forwarded calls ask “press 1” within 10 seconds, which your assistant can’t answer: ask Aircall Support to turn the press-1 prompt off.',
       'Turning forwarding off and on again brings the press-1 prompt back.',
