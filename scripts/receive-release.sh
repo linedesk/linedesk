@@ -27,6 +27,8 @@
 #    signature. So neither the GitHub token nor a broken-into machine that can push or run workflows releases alone.
 #    The guard's own messages (the approval link, who approved) go only to deploy.log, never back to the caller: the
 #    deploy job's log is public.
+#    A 24-hour OK (the maintainer ticked "and the releases of the next 24 hours" on the guard's page):
+#    within it the guard's root signs this release under it without a new tap; the voice servers check both signatures.
 #    No guard installed (/usr/local/lib/linedesk-guard/guard and /etc/linedesk-guard/config.json): refused.
 # Tags are not signed today; once they are, add `git verify-tag` after step 2.
 # Anything else is refused (exit 2) and logged in deploy.log. Exit codes of scripts/deploy.sh pass through (75, 76).
@@ -236,7 +238,7 @@ require_approval() {
     log "$TAG has a passkey OK (checked here)"
     return
   fi
-  log "$TAG waits for a passkey OK (up to 30 minutes; mail to the maintainers)"
+  log "$TAG needs a passkey OK (an open 24-hour OK counts; else it waits up to 30 minutes; mail to the maintainers)"
   line=$({ release_summary "$commit" || true; } | "$GUARD" release-approval "$TAG" "$commit" 2>>"$LOG") ||
     refuse "no passkey OK for $TAG"
   [[ "$line" =~ ^LINEDESK-APPROVAL\ [A-Za-z0-9_-]+$ ]] || refuse "the guard gave no OK for $TAG"

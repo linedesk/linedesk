@@ -12,8 +12,8 @@
 #           that this run is this workflow, pushed to or run on production at such a commit; takes the code from
 #           its own copy and pulls the images of the artifact by digest; then updates without downtime and
 #           without cutting off calls (scripts/deploy.sh). Before it pulls anything, the server waits up to 30
-#           minutes for a maintainer's passkey OK of this tag and commit (its release guard mails the link) and
-#           refuses without one; the signed OK comes back in the output and goes on to the voice servers;
+#           minutes for a maintainer's passkey OK of this tag and commit (its release guard mails the link; an
+#           open 24-hour OK counts without a new tap) and refuses without one; the signed OK comes back in the output and goes on to the voice servers;
 #           then the job checks the site answers
 # No tests here: tests.yml runs beside the deploys and never blocks a release a person merges (docs/ci.md, "Tests").
 # Rollback or a re-run: Actions -> Deploy production -> Run workflow (from production) with an earlier tag.
