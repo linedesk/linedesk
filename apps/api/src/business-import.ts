@@ -3,6 +3,8 @@
 // it with assistant.update. The listing and the pages are untrusted text: they go to the model fenced as data
 // (fenceData), the website only through public-fetch.ts (readSite).
 import {
+  type AddressDetailsData,
+  type AddressSuggestionsData,
   businessKinds,
   type BusinessImportData,
   type BusinessLookupFailure,
@@ -26,8 +28,11 @@ import { type EvaluationModel, evaluationModel } from './evaluations.ts'
 import { serverEnv } from './instance-env.ts'
 import { type Handler, Reject } from './handler-context.ts'
 import {
+  addressOfPlace,
+  autocompleteAddresses,
   type PlaceDetails,
   PlacesError,
+  placeAddressDetails,
   placeArea,
   placeCountry,
   placeDetails,
@@ -47,6 +52,13 @@ export const BUSINESS_SEARCHES_PER_HOUR = 20
 export const BUSINESS_IMPORTS_PER_HOUR = 10
 const searchBudget = createFailureLimiter({ max: BUSINESS_SEARCHES_PER_HOUR, windowMs: 3600_000 })
 const importBudget = createFailureLimiter({ max: BUSINESS_IMPORTS_PER_HOUR, windowMs: 3600_000 })
+/**
+ * Address autocomplete in the number request form (numberRequest.addressSuggestions), per workspace and hour: one
+ * request per pause in typing. Not counted in the daily lookup caps: the form opens only once the plan runs, and Google
+ * bills the keystrokes of a session with its pick (counted there, numberRequest.addressDetails).
+ */
+export const ADDRESS_SUGGESTIONS_PER_HOUR = 60
+const addressBudget = createFailureLimiter({ max: ADDRESS_SUGGESTIONS_PER_HOUR, windowMs: 3600_000 })
 
 /**
  * Business lookups per UTC day, each search and each import (a Places request, or a website read and a model request):
@@ -381,6 +393,54 @@ export const businessHandlers: Record<string, Handler> = {
         return { rows: {}, data: { lookup: false, results: [], failure } satisfies BusinessSearchData }
       }
       if (e instanceof PlacesError) throw new Reject(e.message)
+      throw e
+    }
+  },
+
+  /**
+   * Read-only: one Autocomplete request, in the number's country. Never an error: without a key, over the hourly limit
+   * or when Google fails, `lookup` is false and the owner types the address as before.
+   */
+  'numberRequest.addressSuggestions': async (
+    { actor },
+    input: { query: string; country: string; session: string; language?: string },
+  ) => {
+    const workspaceId = workspaceOf(actor.workspaceId)
+    const none = { rows: {}, data: { lookup: false, results: [] } satisfies AddressSuggestionsData }
+    const key = await placesKey()
+    if (!key || dailyCap() <= 0 || addressBudget.blocked(workspaceId)) return none
+    addressBudget.fail(workspaceId)
+    const language = searchLanguage(input.language) ?? (await workspaceLocale(db, workspaceId)).resolvedLanguage
+    try {
+      const results = await autocompleteAddresses(key, input.query, input.country, input.session, fetch, language)
+      return { rows: {}, data: { lookup: true, results } satisfies AddressSuggestionsData }
+    } catch (e) {
+      if (e instanceof PlacesError) return none
+      throw e
+    }
+  },
+
+  /** Read-only: the picked address's parts (one Place Details, counted like a lookup); null when it can't be read. */
+  'numberRequest.addressDetails': async (
+    { actor },
+    input: { placeId: string; session: string; language?: string },
+  ) => {
+    const workspaceId = workspaceOf(actor.workspaceId)
+    const none = { rows: {}, data: { address: null } satisfies AddressDetailsData }
+    const key = await placesKey()
+    if (!key) return none
+    try {
+      await spendDailyBudget(workspaceId)
+    } catch (e) {
+      if (e instanceof Reject) return none
+      throw e
+    }
+    const language = searchLanguage(input.language) ?? (await workspaceLocale(db, workspaceId)).resolvedLanguage
+    try {
+      const details = await placeAddressDetails(key, input.placeId, input.session, fetch, language)
+      return { rows: {}, data: { address: addressOfPlace(details) } satisfies AddressDetailsData }
+    } catch (e) {
+      if (e instanceof PlacesError) return none
       throw e
     }
   },

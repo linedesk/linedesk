@@ -583,6 +583,54 @@ export const numberRequestCreate = defineAction({
   sensitive: ['letter'],
 })
 
+/** One address the owner can pick while typing it (Google Places Autocomplete). */
+export type AddressSuggestion = { placeId: string; main: string; secondary: string }
+/** A picked address in the request form's parts; parts Google does not know are missing. */
+export type AddressParts = Partial<RegulatoryAddress>
+
+/**
+ * `data` of numberRequest.addressSuggestions. `lookup` false: this install has no business lookup (Google Places) or
+ * it did not answer; the form's fields are typed as they are.
+ */
+export type AddressSuggestionsData = { lookup: boolean; results: AddressSuggestion[] }
+/** `data` of numberRequest.addressDetails: the picked address, null when Google did not answer. */
+export type AddressDetailsData = { address: AddressParts | null }
+
+/** A Google place ID: letters, digits, - and _ (it goes into a URL path). */
+const placeIdInput = z.string().regex(/^[A-Za-z0-9_-]{10,300}$/)
+/** The autocomplete session (one per address typed): Google bills its keystrokes and the pick together. */
+const addressSession = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)
+
+export const numberRequestAddressSuggestions = defineAction({
+  name: 'numberRequest.addressSuggestions',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    "Addresses in `country` that start like `query`, from Google Places (when the install has business lookup), to fill the business address of a number request faster. Read only; typing the address by hand always works. `session`: one random id per address typed, passed again to numberRequest.addressDetails.",
+  input: z
+    .object({
+      query: z.string().trim().min(3).max(200),
+      country,
+      session: addressSession,
+      // The language the suggestions are written in (the person's UI language); else the workspace's.
+      language: z.string().trim().max(10).optional(),
+    })
+    .strict(),
+  permission: 'settings:write',
+  readOnly: true,
+})
+
+export const numberRequestAddressDetails = defineAction({
+  name: 'numberRequest.addressDetails',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    'The parts (street, floor or suite, postal code, city, region, country) of an address picked from numberRequest.addressSuggestions, for the form to fill. Read only.',
+  input: z
+    .object({ placeId: placeIdInput, session: addressSession, language: z.string().trim().max(10).optional() })
+    .strict(),
+  permission: 'settings:write',
+  readOnly: true,
+})
+
 export const numberRequestLetterOfIntent = defineAction({
   name: 'numberRequest.letterOfIntent',
   // i18n-ignore: API and MCP docs for agents and developers, not shown in the app

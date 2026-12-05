@@ -611,6 +611,8 @@ export const REFUSED_WHILE_PENDING_PAYMENT: ReadonlySet<string> = new Set([
   // Numbers with documents: stored documents and live carrier reads, not needed before the plan starts.
   'numberRequest.requirements',
   'numberRequest.areas',
+  'numberRequest.addressSuggestions',
+  'numberRequest.addressDetails',
   'numberRequest.saveProfile',
   'numberRequest.copyProfile',
   'numberRequest.uploadDocument',

@@ -115,6 +115,9 @@ const IMPERSONATION_REFUSED_READS: ReadonlySet<string> = new Set([
   'workspace.deletePreview',
   'oauth.describe',
   'numberRequest.getProfile',
+  // Ask Google Places (the install's key) with what is typed into the business address.
+  'numberRequest.addressSuggestions',
+  'numberRequest.addressDetails',
 ])
 
 /**

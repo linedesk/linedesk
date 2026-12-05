@@ -2,7 +2,13 @@
 // (business.search, business.import) with the install's key (Server admin › Providers › Business lookup). Each request
 // asks for as few fields as it needs (the field mask decides what Google bills), has a timeout, and nothing Google
 // says is passed on as an error: the owner gets a fixed sentence.
-import { BUSINESS_SEARCH_RESULTS, type BusinessCandidate, type BusinessHoursSpan } from '@linedesk/actions'
+import {
+  type AddressParts,
+  type AddressSuggestion,
+  BUSINESS_SEARCH_RESULTS,
+  type BusinessCandidate,
+  type BusinessHoursSpan,
+} from '@linedesk/actions'
 
 const BASE = 'https://places.googleapis.com/v1'
 export const PLACES_TIMEOUT_MS = 8_000
@@ -207,3 +213,105 @@ export function placesHoursToSpans(periods: readonly PlacesPeriod[] | undefined)
   }
   return spans.length && spans.length <= MAX_SPANS ? spans : null
 }
+
+// --- Address autocomplete (number requests) -------------------------------------------------------------------
+
+/** Autocomplete: only what the suggestion list shows. */
+export const AUTOCOMPLETE_FIELD_MASK =
+  'suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat'
+/** Place Details for a picked address: its parts only (the cheapest details a pick needs). */
+export const ADDRESS_FIELD_MASK = 'id,formattedAddress,addressComponents'
+/** Suggestions one autocomplete shows at most. */
+export const ADDRESS_SUGGESTIONS = 5
+
+type PlacePrediction = {
+  placeId?: string
+  text?: { text?: string }
+  structuredFormat?: { mainText?: { text?: string }; secondaryText?: { text?: string } }
+}
+
+/**
+ * Autocomplete (New) for an address being typed, only in `country` (ISO 3166-1 alpha-2) and in `language`. `session`
+ * ties the keystrokes to the Place Details of the pick (Google bills them as one session).
+ */
+export async function autocompleteAddresses(
+  apiKey: string,
+  input: string,
+  country: string,
+  session: string,
+  doFetch: Fetch = fetch,
+  language = 'en',
+): Promise<AddressSuggestion[]> {
+  const body = (await placesRequest(doFetch, apiKey, `${BASE}/places:autocomplete`, AUTOCOMPLETE_FIELD_MASK, {
+    input,
+    includedRegionCodes: [country.toLowerCase()],
+    languageCode: language,
+    regionCode: country.toLowerCase(),
+    sessionToken: session,
+  })) as { suggestions?: { placePrediction?: PlacePrediction }[] } | null
+  return (body?.suggestions ?? [])
+    .flatMap(({ placePrediction: p }) => {
+      const main = p?.structuredFormat?.mainText?.text ?? p?.text?.text
+      return p?.placeId && main
+        ? [{ placeId: p.placeId, main, secondary: p.structuredFormat?.secondaryText?.text ?? '' }]
+        : []
+    })
+    .slice(0, ADDRESS_SUGGESTIONS)
+}
+
+/** Place Details (New) of a picked suggestion: its address parts, in `language`; `session` ends the autocomplete session. */
+export async function placeAddressDetails(
+  apiKey: string,
+  placeId: string,
+  session: string,
+  doFetch: Fetch = fetch,
+  language = 'en',
+): Promise<PlaceDetails> {
+  const query = new URLSearchParams({ languageCode: language, sessionToken: session })
+  const url = `${BASE}/places/${encodeURIComponent(placeId)}?${query}`
+  return ((await placesRequest(doFetch, apiKey, url, ADDRESS_FIELD_MASK)) ?? {}) as PlaceDetails
+}
+
+/** Countries that write the house number before the street ("123 Main St"); the others after it ("Hauptstraße 112"). */
+const NUMBER_FIRST = new Set(['US', 'CA', 'GB', 'IE', 'AU', 'NZ', 'ZA', 'FR', 'IN', 'PH', 'SG', 'MY', 'IL', 'LU'])
+/** Countries whose addresses name the neighbourhood (colonia, barrio) after the street: it is part of the street line. */
+const WITH_NEIGHBOURHOOD = new Set(['MX', 'GT', 'HN', 'SV', 'NI', 'CR', 'PA', 'CO', 'VE', 'EC', 'PE', 'BO', 'DO', 'BR'])
+
+/**
+ * A listing's address in the request form's parts: street line (number and street as the country writes them), floor
+ * or suite, city, postal code, region (the state's short form, "OR") and country. Parts Google does not know are left
+ * out; without a street, the first part of the formatted address stands in.
+ */
+export function addressOfPlace(details: PlaceDetails): AddressParts {
+  const part = (type: string, short = false) => {
+    const c = details.addressComponents?.find(a => a.types?.includes(type))
+    return ((short ? c?.shortText : c?.longText) ?? '').trim()
+  }
+  const country = placeCountry(details) ?? ''
+  const number = part('street_number')
+  const route = part('route')
+  const street =
+    route && number
+      ? NUMBER_FIRST.has(country)
+        ? `${number} ${route}`
+        : `${route} ${number}`
+      : route || part('premise') || (details.formattedAddress?.split(',')[0]?.trim() ?? '')
+  const neighbourhood = part('sublocality_level_1') || part('neighborhood')
+  const city =
+    part('locality') || part('postal_town') || part('administrative_area_level_2') || part('sublocality_level_1')
+  const postal = part('postal_code')
+  const suffix = part('postal_code_suffix')
+  const region = part('administrative_area_level_1', true)
+  const address: AddressParts = {}
+  if (street)
+    address.street =
+      WITH_NEIGHBOURHOOD.has(country) && neighbourhood && neighbourhood !== city ? `${street}, ${neighbourhood}` : street
+  const extended = part('subpremise')
+  if (extended) address.extended = extended
+  if (city) address.city = city
+  if (postal) address.postal_code = suffix && country === 'US' ? `${postal}-${suffix}` : postal
+  if (region && region !== city) address.region = region
+  if (country) address.country = country
+  return address
+}
+
