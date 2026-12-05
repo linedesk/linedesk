@@ -75,9 +75,8 @@ export type ProviderListSpec = {
   providers: ProviderName[]
 }
 
-/** The lists of a group, in the order they are shown; call audio has none (LiveKit is set on the server). */
+/** The lists of a group, in the order they are shown. */
 export function listsOfGroup(group: ProviderGroupId): ProviderListSpec[] {
-  if (group === 'call-audio') return []
   const providers = providersOfGroup(group)
   const categories = [...new Set(providers.map(p => providerSpec(p).category))]
   return categories.map(category => ({

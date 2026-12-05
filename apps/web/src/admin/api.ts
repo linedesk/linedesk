@@ -187,6 +187,8 @@ export type AdminHealth = Record<HealthPart, ServiceStatus> & {
   livekitCloud?: boolean
   /** Whether the inbound trunk takes calls only from the carriers' addresses; null or absent: nothing to say. */
   sipAllowlist?: ServiceStatus | null
+  /** Workspaces' own phone systems on trusted addresses while LiveKit does not apply address lists (count only). */
+  sipTrusted?: ServiceStatus | null
   /** How the server is installed (apps/api/src/install-type.ts): what to run when the voice agent is not running. */
   installType?: 'docker' | 'dev' | 'cloud' | 'unknown'
 }

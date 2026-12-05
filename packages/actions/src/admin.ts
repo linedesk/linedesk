@@ -27,6 +27,7 @@ export type ProviderCategory =
   | 'domains'
   | 'mobile'
   | 'messaging'
+  | 'call_audio'
 export const providerCategoryKeys: Record<ProviderCategory, MessageKey> = {
   telephony: msg('admin.provider.category.telephony'),
   stt: msg('admin.provider.category.stt'),
@@ -43,6 +44,7 @@ export const providerCategoryKeys: Record<ProviderCategory, MessageKey> = {
   domains: msg('admin.provider.category.domains'),
   mobile: msg('admin.provider.category.mobile'),
   messaging: msg('admin.provider.category.messaging'),
+  call_audio: msg('admin.provider.category.callAudio'),
 }
 /** A category's name ("Speech to text") in the reader's words; English for the setup MCP and the CLI. */
 export const providerCategoryLabel = (category: ProviderCategory, words: Words = english) =>
@@ -526,12 +528,34 @@ const guides = {
     ],
     costKey: msg('admin.provider.guide.cloudflare_saas.cost'),
   },
+  livekit: {
+    url: 'https://cloud.livekit.io',
+    stepKeys: [
+      msg('admin.provider.guide.livekit.step1'),
+      msg('admin.provider.guide.livekit.step2'),
+      msg('admin.provider.guide.livekit.step3'),
+    ],
+    costKey: msg('admin.provider.guide.livekit.cost'),
+  },
 } as const satisfies Record<string, GuideSource>
 
 /**
  * The provider we suggest per category: a quiet "Recommended" tag on Server admin › Providers, and the guide the setup MCP
  * and `setup.sh --check` print first.
  */
+/**
+ * The LiveKit fields that make one connection: a stored URL is never used with the server's own key and secret (they
+ * may belong to another LiveKit), so these three count only together. provider.setKeys refuses a set with one or two
+ * of them; the API and the agent ignore all three when one is missing (stored before this rule, or edited by hand).
+ */
+export const LIVEKIT_CONNECTION_FIELDS = ['url', 'api_key', 'api_secret'] as const
+/** True when the stored LiveKit fields hold all three connection fields or none of them. */
+export const livekitConnectionComplete = (stored: Iterable<string>): boolean => {
+  const present = new Set(stored)
+  const count = LIVEKIT_CONNECTION_FIELDS.filter(field => present.has(field)).length
+  return count === 0 || count === LIVEKIT_CONNECTION_FIELDS.length
+}
+
 export const recommendedProviders: Record<ProviderCategory, ProviderName> = {
   telephony: 'telnyx',
   stt: 'assemblyai_stt',
@@ -548,6 +572,7 @@ export const recommendedProviders: Record<ProviderCategory, ProviderName> = {
   domains: 'cloudflare_saas',
   mobile: 'apns',
   messaging: 'telnyx_sms',
+  call_audio: 'livekit',
 }
 
 /**
@@ -1264,6 +1289,33 @@ export const providers = {
     },
     help: 'The bot check on the self-serve sign-up page. While self-serve sign-up needs it and it is not set up, sign-up stays closed.',
   },
+  // Call audio (LIN-999): LiveKit on this server (the compose default, its values in env) or LiveKit Cloud. Stored
+  // values win over the env, field by field, like every provider; the API reads them through livekit-config.ts and
+  // the voice agent gets them with its provider settings (it restarts, after its calls, when they change).
+  livekit: {
+    label: 'LiveKit',
+    category: 'call_audio',
+    guide: guides.livekit,
+    fields: {
+      url: {
+        labelKey: msg('admin.provider.field.livekitUrl'),
+        env: 'LIVEKIT_URL',
+        secret: false,
+        hint: 'wss://<project>.livekit.cloud',
+      },
+      api_key: { labelKey: msg('admin.provider.field.apiKey'), env: 'LIVEKIT_API_KEY', secret: false },
+      api_secret: { labelKey: msg('admin.provider.field.apiSecret'), env: 'LIVEKIT_API_SECRET', secret: true },
+      sip_endpoint: {
+        labelKey: msg('admin.provider.field.sipEndpoint'),
+        env: 'LIVEKIT_SIP_ENDPOINT',
+        secret: false,
+        optional: true,
+        hint: '<id>.sip.livekit.cloud',
+        helpKey: msg('admin.provider.field.sipEndpointHelp'),
+      },
+    },
+    helpKey: msg('admin.provider.help.livekit'),
+  },
   // White-label partners' own addresses (S5, apps/api/src/partner-domain.ts): each partner address is a custom
   // hostname in the install's zone. Without it, Partner › Domain is hidden.
   cloudflare_saas: {
@@ -1359,6 +1411,11 @@ export const providersIn = (category: ProviderCategory) =>
   providerNames.filter(name => providers[name].category === category)
 
 const provider = z.enum(providerNames)
+/**
+ * A LiveKit server address: scheme, host (a name, an IPv4 or a bracketed IPv6 address) and an optional port; no user
+ * or password, path, query or fragment (the key and secret are their own fields).
+ */
+const LIVEKIT_URL = /^(wss?|https?):\/\/([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?\/?$/i
 /** A Stripe secret or restricted key, test or live (the same format @linedesk/billing reads the mode from). */
 const STRIPE_SECRET_KEY = /^(sk|rk)_(test|live)_[A-Za-z0-9]+$/
 
@@ -1393,6 +1450,14 @@ export const providerSetKeys = defineAction({
           message: msg('server.input.provider.s3Endpoint'),
           params: { example: 'https://s3.us-east-1.amazonaws.com' },
         })
+      if (provider === 'livekit' && values.url !== undefined && !LIVEKIT_URL.test(values.url))
+        ctx.addIssue({ code: 'custom', message: msg('server.input.provider.livekitUrl') })
+      if (
+        provider === 'livekit' &&
+        values.sip_endpoint !== undefined &&
+        !/^[a-z0-9.-]+(:\d{1,5})?$/i.test(values.sip_endpoint)
+      )
+        ctx.addIssue({ code: 'custom', message: msg('server.input.provider.sipEndpoint') })
       if (provider === 'smtp' && values.url !== undefined && !/^smtps?:\/\/\S+$/i.test(values.url))
         ctx.addIssue({ code: 'custom', message: msg('server.input.provider.smtpUrl') })
       if (provider === 'oidc' && values.discovery_url !== undefined && !/^https:\/\/\S+$/i.test(values.discovery_url))

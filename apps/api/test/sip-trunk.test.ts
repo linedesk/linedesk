@@ -13,6 +13,7 @@ import { actions } from '@linedesk/actions'
 import { mayRunWhileImpersonating } from '../src/impersonation-guard.ts'
 import { installDestinations, workspaceOutboundCountries } from '../src/outbound-policy.ts'
 import { removeSipTrunks, SIP_NUMBERS_MAX, sipHostProblem, sipTestFailure, sipTrunkName } from '../src/sip-trunk.ts'
+import { sipTrustedStatus } from '../src/admin-overview.ts'
 import { act, addMember, agent, createWorkspace, type User, type Workspace } from './helpers.ts'
 
 const env = {
@@ -375,7 +376,17 @@ describe('trusted addresses (sipTrunk.setTrusted)', () => {
     expect((await act(e.owner, 'sipTrunk.setTrusted', { addresses: null })).status).toBe(200)
     vi.stubEnv('LIVEKIT_CLOUD_ALLOWLIST', 'enabled')
     expect((await act(e.owner, 'sipTrunk.setTrusted', { addresses: ['185.45.152.1'] })).status).toBe(200)
+    expect(await sipTrustedStatus()).toBeNull()
+    // Set before the lists stopped applying (a move to LiveKit Cloud): kept, and Server admin counts it, no names.
+    vi.stubEnv('LIVEKIT_CLOUD_ALLOWLIST', '')
+    const status = await sipTrustedStatus()
+    expect(status).toEqual({
+      ok: false,
+      message: expect.stringMatching(/^\d+ workspaces?'s? own phone systems? sends? calls from trusted addresses/),
+    })
+    expect(status!.message).not.toContain(e.id)
     expect((await act(e.owner, 'sipTrunk.setTrusted', { addresses: null })).status).toBe(200)
+    expect(await sipTrustedStatus()).toBeNull()
   })
 
   test('refuses what is not an address, a range wider than /16, and members', async () => {

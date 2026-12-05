@@ -4,6 +4,7 @@
 // the quota cannot be read otherwise. The result is ok, warning (works, but soon will not) or error, with a reason
 // and a message that names the fix. It never contains a key: provider text is only searched for known codes.
 import { isLivekitCloud } from '@linedesk/telephony'
+import { english, type Words } from '@linedesk/actions'
 import {
   DEFAULT_VOICE_MODELS,
   type LlmProvider,
@@ -15,6 +16,7 @@ import {
   type ProviderName,
   type ProviderTestData,
   providerDefaultVoices,
+  livekitConnectionComplete,
   providerFieldLabel,
   providerSpec,
   type RecordingStoreName,
@@ -23,7 +25,7 @@ import {
 } from '@linedesk/actions'
 import { LIVE_KEYS_REFUSED, liveKeysAllowed, loadBillingProvider, stripeKeyMode } from '@linedesk/billing'
 import { JOBBER_API, JOBBER_CLIENT_REFUSED, ZOHO_CLIENT_REFUSED, ZOHO_DATA_CENTERS } from '@linedesk/connectors'
-import { msg } from '@linedesk/i18n'
+import { type MessageKey, msg } from '@linedesk/i18n'
 import { probeApns, probeFcm, readApnsConfig, readFcmConfig } from './native-push.ts'
 import { toPem } from './apple-sign-in.ts'
 import { smtpCheck } from './email.ts'
@@ -32,6 +34,8 @@ import { isMailService, type MailService, mailConnectionOf } from './email-servi
 import { type Reader, type Said, said, sayIn } from './handler-context.ts'
 import { type ProviderProblem, problemOfError, problemOfResponse, problemOfStatus } from './provider-errors.ts'
 import type { ProviderConfig } from './provider-settings.ts'
+import { serverEnv } from './instance-env.ts'
+import { livekitStatus } from './livekit-status.ts'
 import {
   createFileRecordingStore,
   RecordingConfigError,
@@ -39,7 +43,7 @@ import {
   S3RequestError,
   s3StoreFromValues,
 } from './recording-store.ts'
-import { s3EndpointProblem, s3Fetch } from './s3-endpoint.ts'
+import { linkLocalUrl, s3EndpointProblem, s3Fetch } from './s3-endpoint.ts'
 
 export const TIMEOUT_MS = 8000
 const MAX_MESSAGE = 300
@@ -617,9 +621,75 @@ const shopify: Check = async values => {
   return warning('unknown', said('server.api.providerTest.shopify.atConnect'))
 }
 
+// --- Call audio ---------------------------------------------------------------------------------
+// LiveKit: the same checks as Server admin › Status (livekit-status.ts) with the values given: the server answers with
+// the key and secret (ListRooms), then its SIP API (ListSIPInboundTrunk). Each text is kept as its key, so the reader
+// gets it in their language.
+
+/** Words that keep each text's key and params: the result is said again in the reader's language. */
+function keptWords() {
+  const kept = new Map<string, Said>()
+  const words: Words = {
+    ...english,
+    t: ((key: MessageKey, params?: Record<string, string | number>) => {
+      const text = english.t(key, params)
+      kept.set(text, said(key, params))
+      return text
+    }) as Words['t'],
+  }
+  return { words, kept: (text: string): Said | undefined => kept.get(text) }
+}
+
+const livekit: Check = async (values, http) => {
+  const { words, kept } = keptWords()
+  const status = await livekitStatus(
+    {
+      LIVEKIT_URL: values.url,
+      LIVEKIT_API_KEY: values.api_key,
+      LIVEKIT_API_SECRET: values.api_secret,
+      LIVEKIT_CLOUD_ALLOWLIST: process.env.LIVEKIT_CLOUD_ALLOWLIST,
+    },
+    (url, init) => http.send(String(url), init),
+    words,
+  )
+  const server = kept(status.server.message)
+  if (!status.server.ok)
+    return error(server?.key === 'admin.livekit.server.rejected' ? 'auth' : 'network', server ?? status.server.message)
+  const sip = kept(status.sip.message)
+  if (sip?.key === 'admin.livekit.sip.rejected') return error('permission', sip)
+  // Browsers connect to LiveKit Cloud directly for test calls: the site's CSP must allow it (docker/Caddyfile). Only
+  // where this process knows the proxy's value: in the all-in-one image Caddy runs with the same environment
+  // (LINEDESK_PROXY_ENV=shared, docker/app-entrypoint.sh); its connect-src has LIVEKIT_PUBLIC_URL and LINEDESK_CSP_CONNECT
+  // (where a deploy puts wss://*.livekit.cloud). With docker compose the proxy has its own (the Cloud
+  // override allows every *.livekit.cloud project), so nothing is said there.
+  const csp = serverEnv()
+  const allowed = [csp.LIVEKIT_PUBLIC_URL, csp.LINEDESK_CSP_CONNECT]
+    .map(v => v?.trim() ?? '')
+    .filter(Boolean)
+    .join(' ')
+  if (process.env.LINEDESK_PROXY_ENV === 'shared' && isLivekitCloud(values.url) && !cspAllows(allowed, values.url!))
+    return warning(
+      'config',
+      said('admin.provider.livekit.cspMissing', { allowed: allowed || "'self'", url: values.url! }),
+    )
+  return ok(server)
+}
+
+/** Whether a CSP source list (LIVEKIT_PUBLIC_URL) lets a browser connect to this wss:// address. */
+export function cspAllows(sources: string, url: string): boolean {
+  const host = new URL(url).hostname
+  return sources.split(/\s+/).some(source => {
+    const m = /^(?:wss:\/\/)?([^/:]+)\/?$/.exec(source)
+    if (!m) return false
+    const pattern = m[1]!
+    return pattern.startsWith('*.') ? host.endsWith(pattern.slice(1)) : host === pattern
+  })
+}
+
 type HttpProvider = Exclude<ProviderName, RecordingStoreName | OAuthApp | 'smtp' | MailService | 'stripe'>
 /** How to test each provider of the registry (packages/actions/src/admin.ts) that answers over HTTP. */
 const checks: Record<HttpProvider, Check> = {
+  livekit,
   telnyx,
   twilio,
   deepgram,
@@ -1084,6 +1154,13 @@ export async function testProviderSaid(
   }
   if (isOAuthApp(provider)) return testOAuthApp(provider, values, doFetch)
   if (provider === 'stripe') return testStripe(values, doFetch, env, { automaticTax })
+  if (provider === 'livekit') {
+    // A stored URL never goes with the server's own key and secret, nor does a request go to a link-local or metadata
+    // address (admin-handlers.ts refuses both when they are stored; this covers values stored before, or by hand).
+    const stored = Object.entries(config).flatMap(([field, entry]) => (entry?.source === 'app' ? [field] : []))
+    if (!livekitConnectionComplete(stored)) return error('config', said('server.api.providerTest.livekit.incomplete'))
+    if (await linkLocalUrl(values.url!)) return error('config', said('server.api.livekitUrlLinkLocal'))
+  }
 
   // Whatever comes back, a key must not travel on: drop every secret value that appears in the text.
   const scrub = (text: string) =>

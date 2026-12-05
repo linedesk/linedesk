@@ -43,6 +43,9 @@ export LIVEKIT_UPSTREAM="${LIVEKIT_UPSTREAM:-127.0.0.1:7880}"
 # The API trusts Caddy's X-Forwarded-For hop (apps/api/src/client-ip.ts); Caddy decides who the client is.
 export TRUSTED_PROXIES="${TRUSTED_PROXIES:-127.0.0.1}"
 export LINEDESK_INSTALL_TYPE="${LINEDESK_INSTALL_TYPE:-docker}"
+# Caddy and the API share this environment: the API may check the CSP's LIVEKIT_PUBLIC_URL against a LiveKit URL
+# stored in the app (provider-test.ts). With docker compose the proxy has its own environment.
+export LINEDESK_PROXY_ENV=shared
 
 stopping=
 caddy_pid=

@@ -25,6 +25,7 @@ import {
   zeroDataRetentionOn,
 } from '@linedesk/actions'
 import { z } from 'zod'
+import { storedLivekitSettings } from './livekit-settings.ts'
 import { type RecordingConfig, recordingSettings, resolveRecording } from './recording.ts'
 
 export interface AgentConfig {
@@ -138,6 +139,8 @@ const providerSettings = z.object({
   stt_fallback: entry.optional(),
   recording: recordingSettings,
   tts_providers: z.array(entry.unwrap()).optional(),
+  // LiveKit as stored in Server admin (livekit-settings.ts); missing from an API older than the agent.
+  call_audio: storedLivekitSettings,
 })
 export type ProviderSettings = z.infer<typeof providerSettings>
 type Entry = z.infer<typeof entry>

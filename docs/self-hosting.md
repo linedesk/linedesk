@@ -75,7 +75,7 @@ Postgres (with `wal_level=logical`, which Electric needs), Electric, LiveKit wit
 Instead of running LiveKit, its SIP bridge, Valkey and egress yourself, Linedesk can use a [LiveKit Cloud](https://cloud.livekit.io) project for call audio and SIP. Your server then opens no call port at all (only HTTPS), so Linedesk runs on app platforms without public UDP. The agent still runs on your side and joins each call through LiveKit Cloud.
 
 1. Create a project at [cloud.livekit.io](https://cloud.livekit.io), in the US region (closest to US callers and carriers).
-2. Under Settings › Keys, create an API key. Under Telephony (or Settings › Project), copy the project's SIP URI, e.g. `sip:4xvpuezx8g4.sip.livekit.cloud`.
+2. Under Settings › Keys, create an API key. Under Telephony (or Settings › Project), copy the project's SIP URI, e.g. `sip:<id>.sip.livekit.cloud`.
 3. In `.env`:
 
    ```sh
@@ -85,6 +85,8 @@ Instead of running LiveKit, its SIP bridge, Valkey and egress yourself, Linedesk
    LIVEKIT_SIP_ENDPOINT=<id>.sip.livekit.cloud   # the SIP URI without "sip:"
    COMPOSE_FILE=docker-compose.yml:docker-compose.livekit-cloud.yml
    ```
+
+   Or leave out the first four lines and enter the same values under Server admin › Providers › Call audio (stored encrypted). The URL, API key and API secret go in together (a stored URL is never used with the key and secret from `.env`); stored, they win over `.env`, and so does a stored SIP endpoint. The API follows a change within 15 seconds; the agent within a minute, and it restarts only after its running calls end. Change them in a quiet time: calls already running stay on the previous LiveKit until they end, so keep its key valid until the agent restarted, and point your carrier at the new SIP endpoint. `providers:import` leaves LiveKit in `.env`. The test there checks the key, the secret and SIP access, and warns when the proxy's Content-Security-Policy (`LIVEKIT_PUBLIC_URL`) does not allow the project.
 
    On a platform without compose, give the API and the agent the same four `LIVEKIT_*` values, and the proxy `LIVEKIT_PUBLIC_URL="wss://<project>.livekit.cloud wss://*.livekit.cloud https://*.livekit.cloud"` (browsers connect to LiveKit Cloud directly for test calls; the proxy's Content-Security-Policy must allow it).
 4. `docker compose up -d`. `docker-compose.livekit-cloud.yml` keeps LiveKit, SIP, Valkey and egress off and points the API and the agent at LiveKit Cloud. Connect a number in the app: the API makes the inbound SIP trunk (`linedesk-inbound`, with the number) and the dispatch rule that sends each call to the agent, and keeps the trunk's numbers in step from then on. `setup-sip` is not needed (it still works, for `--outbound` and to repair the trunk by hand).
