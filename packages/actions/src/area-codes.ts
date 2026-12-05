@@ -612,7 +612,10 @@ export function areaCodeNear(address: string | null | undefined, country: string
   const stateOf = (part: string): string | null => {
     const first = part.split(/\s+/)[0] ?? ''
     if (/^[A-Z]{2}$/.test(first) && states.has(first)) return first
-    return byName.get(part.replace(/\s*\d[\d -]*$/, '').toLowerCase()) ?? null
+    // "Oregon 97214": the words before the postal code.
+    const named = part.split(/\s+/)
+    while (named.length && /^\d/.test(named[named.length - 1]!)) named.pop()
+    return byName.get(named.join(' ').toLowerCase()) ?? null
   }
   const plain = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '')
   // The state is never the first part (that is the street).

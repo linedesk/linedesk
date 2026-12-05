@@ -229,15 +229,13 @@ export function addressFromLine(line: string | null | undefined): Partial<Regula
   if (cityPart) {
     const lead = cityPart.match(/^(\d{4,6})\s+(.+)$/)
     // A postal code after the city: "London NW1 6XE" (UK), "Toronto M5X 1A9" (Canada), "Tegucigalpa 11101".
-    const trail = cityPart.match(
-      /^(.+?)\s+([A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]\d[A-Z]\s?\d[A-Z]\d|\d{4,6}(?:-\d{4})?)$/,
-    )
+    const trail = postalAfterCity(cityPart)
     if (lead) {
       address.postal_code = lead[1]
       address.city = lead[2]
     } else if (trail) {
-      address.city = trail[1]
-      address.postal_code = trail[2]
+      address.city = trail.city
+      address.postal_code = trail.postal
     } else address.city = cityPart
   }
   for (const part of rest) {
@@ -250,6 +248,22 @@ export function addressFromLine(line: string | null | undefined): Partial<Regula
     if (region && /^[A-Z]{2,3}$/.test(region)) address.region = region
   }
   return address
+}
+
+/** Postal codes written after the city: UK ("NW1 6XE"), Canada ("M5X 1A9"), digits ("11101", "97214-1234"). */
+const TRAILING_POSTAL = [/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/, /^[A-Z]\d[A-Z]\d[A-Z]\d$/, /^\d{4,6}(?:-\d{4})?$/]
+
+/** "London NW1 6XE" → London and NW1 6XE: the last one or two words, when they are a postal code. */
+function postalAfterCity(part: string): { city: string; postal: string } | null {
+  const words = part.split(/\s+/).filter(Boolean)
+  for (const n of [2, 1]) {
+    if (words.length <= n) continue
+    const postal = words.slice(-n).join(' ')
+    if (TRAILING_POSTAL.some(re => re.test(postal.replace(' ', '')))) {
+      return { city: words.slice(0, -n).join(' '), postal }
+    }
+  }
+  return null
 }
 
 /** The saved profile over the suggestion, field by field: what the business typed always wins. */
