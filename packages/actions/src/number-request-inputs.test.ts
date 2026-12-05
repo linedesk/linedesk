@@ -83,4 +83,17 @@ describe('addressFromLine', () => {
       postal_code: '69117',
     })
   })
+  test('a postal code after the city (UK, Canada, Honduras)', () => {
+    expect(addressFromLine('221 Baker Street, London NW1 6XE, UK')).toEqual({
+      street: '221 Baker Street',
+      city: 'London',
+      postal_code: 'NW1 6XE',
+    })
+    expect(addressFromLine('100 King St W, Toronto ON M5X 1A9, Canada')).toMatchObject({ postal_code: 'M5X 1A9' })
+    expect(addressFromLine('Avenida República de Chile 1520, Tegucigalpa 11101, Honduras')).toEqual({
+      street: 'Avenida República de Chile 1520',
+      city: 'Tegucigalpa',
+      postal_code: '11101',
+    })
+  })
 })

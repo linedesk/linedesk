@@ -228,9 +228,16 @@ export function addressFromLine(line: string | null | undefined): Partial<Regula
   const POSTAL = /^\d{4,6}(?:-\d{4})?$/
   if (cityPart) {
     const lead = cityPart.match(/^(\d{4,6})\s+(.+)$/)
+    // A postal code after the city: "London NW1 6XE" (UK), "Toronto M5X 1A9" (Canada), "Tegucigalpa 11101".
+    const trail = cityPart.match(
+      /^(.+?)\s+([A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]\d[A-Z]\s?\d[A-Z]\d|\d{4,6}(?:-\d{4})?)$/,
+    )
     if (lead) {
       address.postal_code = lead[1]
       address.city = lead[2]
+    } else if (trail) {
+      address.city = trail[1]
+      address.postal_code = trail[2]
     } else address.city = cityPart
   }
   for (const part of rest) {
