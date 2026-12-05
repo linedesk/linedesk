@@ -19,9 +19,13 @@ There are no other event types: each hook sends one thing. A webhook with no hoo
 - `Linedesk-Signature: t=<unix seconds>,v1=<hex>`: `v1` is HMAC-SHA256 with the webhook's secret over `<t>.<raw body>`. Compare it in constant time and refuse a `t` older than a few minutes.
 
 ```js
-const [, t, v1] = /t=(\d+),v1=(\w+)/.exec(req.headers['linedesk-signature'])
-const expected = crypto.createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex')
-const ok = crypto.timingSafeEqual(Buffer.from(v1), Buffer.from(expected)) && Date.now() / 1000 - t < 300
+const match = /t=(\d+),v1=(\w+)/.exec(req.headers['linedesk-signature'] || '')
+let ok = false
+if (match && Date.now() / 1000 - Number(match[1]) < 300) {
+  const v1 = Buffer.from(match[2], 'hex')
+  const expected = crypto.createHmac('sha256', secret).update(`${match[1]}.${rawBody}`).digest('hex')
+  ok = v1.length === expected.length && crypto.timingSafeEqual(v1, Buffer.from(expected, 'hex'))
+}
 ```
 
 ## When a call starts
