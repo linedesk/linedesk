@@ -288,18 +288,54 @@ export function addressOf(value: string): string {
   return bare.toLowerCase()
 }
 
-/** Plain text of an HTML body: no tags, scripts or styles; entities that matter decoded; blank runs collapsed. */
+// The named entities decoded below, the ones site-import's decodeEntities also knows
+// (apps/api/src/site-import.ts): a package cannot import from apps/api, so the map is
+// copied, plus the accented letters common in mail.
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  eacute: 'é',
+  egrave: 'è',
+  agrave: 'à',
+  ccedil: 'ç',
+  auml: 'ä',
+  ouml: 'ö',
+  uuml: 'ü',
+}
+
+/** One entity reference: numeric (&#8217;), hex (&#x2019;) and the named ones above.
+ *  An invalid code point or an unknown name stays as it was written. */
+function decodeReference(m: string, code: string): string {
+  if (code[0] === '#') {
+    const n = code[1] === 'x' || code[1] === 'X' ? Number.parseInt(code.slice(2), 16) : Number.parseInt(code.slice(1), 10)
+    return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m
+  }
+  return ENTITIES[code.toLowerCase()] ?? m
+}
+
+/** Plain text of an HTML body: no tags, scripts, styles or comments; entities decoded
+ *  (numeric, hex and the common named ones); blank runs collapsed. */
 export function htmlToText(html: string): string {
   return html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&amp;/g, '&')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z0-9]+);/gi, decodeReference)
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

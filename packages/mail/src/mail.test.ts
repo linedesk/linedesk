@@ -405,3 +405,19 @@ test('addressOf takes the bare address', () => {
   expect(addressOf('Mike Brennan <Mike@Brightwater.example>')).toBe('mike@brightwater.example')
   expect(addressOf('jane@example.com')).toBe('jane@example.com')
 })
+
+test('htmlToText decodes numeric and hex references and drops comments', () => {
+  // &#8217; (a curly quote) and &#x2019; are common in mail; Outlook's conditional
+  // comments used to survive into the plain text (#48).
+  expect(
+    htmlToText(`<p>We&#8217;ll be there &#x2014; OK&#8217;d</p><!--[if mso]> Outlook <![endif]--><p>&eacute;lan</p>`),
+  ).toBe("We’ll be there — OK’d\n élan")
+  // Invalid code points and unknown names stay as they were written.
+  expect(htmlToText('&#0; &#xZZ; &nosuchentity;')).toBe('&#0; &#xZZ; &nosuchentity;')
+  // The named set site-import knows, plus the accented letters.
+  expect(htmlToText('&mdash;&hellip;&rsquo;&ldquo;&copy;&uuml;')).toBe('—…’“©ü')
+  // &amp; still decodes, and a doubled reference does not collapse into one.
+  expect(htmlToText('&amp;amp; &lt;tag&gt;')).toBe('&amp; <tag>')
+  // A comment with no entities around it still goes.
+  expect(htmlToText('<!--[if gte mso 9]><xml></xml><![endif]-->plain text')).toBe('plain text')
+})
