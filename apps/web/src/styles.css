@@ -1598,7 +1598,11 @@ dd.copy:hover { text-decoration: underline; text-underline-offset: 2px; }
 .fc { display: grid; gap: 8px; }
 /* The number card's Change area (ForwardingCheck, rows): the field, the lookup's words and the carrier pickers. */
 .fc-change { display: grid; gap: 8px; }
+/* Its number field: the row above already says "Your number", so the field's label is for screen readers only. */
+.fc-number-in-row > .k-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Check forwarding, then the one thing to do first, with its "?" (the phone checklist). */
+/* The grey "Simulated, nothing was dialed. …" after a check result: a sentence that wraps with the result. */
+.fc-simulated { white-space: normal; }
 .fc-check { flex-wrap: wrap; gap: 8px 12px; }
 .fc-screening { display: inline-flex; align-items: center; gap: 4px; }
 

@@ -25,6 +25,7 @@ import { refreshQuery, useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
 import { Checkbox } from '../ui/controls.tsx'
 import { Card, FormField, Input, Textarea } from '../ui/form.tsx'
+import { FoldOut } from '../ui/FoldOut.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { callAction, readAction } from './settings-api.ts'
 
@@ -461,7 +462,8 @@ export function NumberRequestForm({
             })}
       </p>
       <div className="nr-actions">
-        <Button variant="ghost" onClick={onCancel}>
+        {/* Back at the start with its chevron, as on every onboarding step and in a dialog's footer. */}
+        <Button variant="ghost" icon="left" className="nr-back" onClick={onCancel}>
           {t('settings.phone.request.back')}
         </Button>
         <Button variant="primary" type="submit" busy={sending}>
@@ -525,10 +527,9 @@ function TextField({
 function CarrierNote({ text }: { text: string }) {
   const t = useT()
   return (
-    <details className="nr-note">
-      <summary>{t('settings.phone.request.whatCounts')}</summary>
+    <FoldOut className="nr-note" summary={t('settings.phone.request.whatCounts')}>
       <p className="help">{text}</p>
-    </details>
+    </FoldOut>
   )
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { coverageOf } from './country-coverage.ts'
 import {
+  addressFromLine,
   completeProfile,
   mergeDraft,
   missingRequirements,
@@ -91,4 +92,26 @@ test('countries with documents name the number type to request', () => {
   // Only with requirements the business can't hand in itself: foreign.
   expect(coverageOf('GR').tier).toBe('foreign')
   expect(coverageOf('DE').tier).toBe('held')
+})
+
+describe('addressFromLine', () => {
+  test('street and city; a postal code before the city or with a state code after it', () => {
+    expect(addressFromLine('Colonia Palmira, Tegucigalpa')).toEqual({ street: 'Colonia Palmira', city: 'Tegucigalpa' })
+    expect(addressFromLine('1200 SE Division St, Portland, OR 97202')).toEqual({
+      street: '1200 SE Division St',
+      city: 'Portland',
+      postal_code: '97202',
+      region: 'OR',
+    })
+    expect(addressFromLine('Hauptstraße 1, 69115 Heidelberg, Germany')).toEqual({
+      street: 'Hauptstraße 1',
+      city: 'Heidelberg',
+      postal_code: '69115',
+    })
+  })
+  test('one part is the street only; nothing for an empty line', () => {
+    expect(addressFromLine('Colonia Palmira')).toEqual({ street: 'Colonia Palmira' })
+    expect(addressFromLine('  ')).toEqual({})
+    expect(addressFromLine(undefined)).toEqual({})
+  })
 })

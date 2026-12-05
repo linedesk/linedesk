@@ -7,10 +7,10 @@ import type { SipTrunkSecretData } from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { useState } from 'react'
 import { type GuideId, SetupGuide, sipAddress, takeSipSecret, useSipTrunk } from '../settings/OwnPhoneSystem.tsx'
-import { useWriteAction } from '../settings/settings-api.ts'
+import { callAction, useWriteAction } from '../settings/settings-api.ts'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { FormField } from '../ui/form.tsx'
-import { Note } from '../ui/kit.tsx'
+import { Button, Note } from '../ui/kit.tsx'
 import { PhoneInput } from '../ui/PhoneInput.tsx'
 import { CopyButton } from './Frame.tsx'
 import { e164Of, localPhone } from './NumberWays.tsx'
@@ -27,6 +27,9 @@ export function useImportNumber(businessPhone: string | null, connected: string 
   const [ownTyped, setTyped] = useState<string | null>(null)
   const typed = ownTyped ?? e164Of(businessPhone) ?? ''
   const [busy, setBusy] = useState(false)
+  // "New password": the first click asks once (the old password stops working at once), the second replaces it.
+  const [confirming, setConfirming] = useState(false)
+  const [renewing, setRenewing] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   /** The password of the answer that made it; gone when the step closes. */
   const [password, setPassword] = useState<string | null>(null)
@@ -49,21 +52,44 @@ export function useImportNumber(businessPhone: string | null, connected: string 
     }
   }
 
+  /** The password was set earlier and is never shown again: a new one, shown once like the first (sipTrunk.newPassword). */
+  async function newPassword() {
+    if (renewing) return
+    if (!confirming) return setConfirming(true)
+    setConfirming(false)
+    setProblem(null)
+    setRenewing(true)
+    try {
+      const made = takeSipSecret(await callAction<SipTrunkSecretData>('sipTrunk.newPassword'))
+      if (made) setPassword(made)
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRenewing(false)
+    }
+  }
+
   const shown = localPhone(e164)
-  const rows: { label: string; value: string | null; placeholder?: string }[] = trunk
+  // A password set earlier (this number connected before a reload, or another number of the workspace): hidden, with
+  // "New password" instead of a line that only says when it was set.
+  const passwordSet = !password && !!trunk?.username
+  const passwordLabel = t('settings.sip.values.password')
+  const rows: { label: string; value: string | null; placeholder?: string; sip?: boolean }[] = trunk
     ? [
-        { label: t('onboarding.phone.import.sendTo'), value: E164.test(e164) ? sipAddress(e164, trunk) : null },
+        {
+          label: t('onboarding.phone.import.sendTo'),
+          value: E164.test(e164) ? sipAddress(e164, trunk) : null,
+          sip: true,
+        },
         {
           label: t('settings.sip.values.username'),
           value: trunk.username,
           placeholder: t('onboarding.phone.import.afterConnect', { what: 'username' }),
         },
         {
-          label: t('settings.sip.values.password'),
+          label: passwordLabel,
           value: password,
-          placeholder: t('onboarding.phone.import.afterConnect', {
-            what: connected || trunk.username ? 'passwordSet' : 'password',
-          }),
+          placeholder: t('onboarding.phone.import.afterConnect', { what: 'password' }),
         },
       ]
     : []
@@ -84,13 +110,42 @@ export function useImportNumber(businessPhone: string | null, connected: string 
         {rows.map(r => (
           <div key={r.label} className="ob-sip-row">
             <dt>{r.label}</dt>
-            <dd>{r.value ? <code>{r.value}</code> : <span className="help">{r.placeholder}</span>}</dd>
-            <span className="ob-sip-copy">{r.value && <CopyButton text={r.value} />}</span>
+            <dd>
+              {r.value ? (
+                <code>{r.sip ? <SipUri uri={r.value} /> : r.value}</code>
+              ) : r.label === passwordLabel && passwordSet ? (
+                <span className="help">{t('settings.sip.values.hidden')}</span>
+              ) : (
+                <span className="help">{r.placeholder}</span>
+              )}
+            </dd>
+            <span className="ob-sip-copy">
+              {r.value ? (
+                <CopyButton text={r.value} />
+              ) : (
+                r.label === passwordLabel &&
+                passwordSet && (
+                  <Button
+                    size="sm"
+                    variant={confirming ? 'danger' : 'secondary'}
+                    busy={renewing}
+                    onClick={() => void newPassword()}
+                  >
+                    {confirming ? t('settings.sip.password.confirm') : t('settings.sip.password.new')}
+                  </Button>
+                )
+              )}
+            </span>
           </div>
         ))}
       </dl>
+      {confirming && (
+        <p className="k-field-msg" role="alert">
+          {t('settings.sip.password.warning')}
+        </p>
+      )}
       {password && <Note tone="warning">{t('settings.sip.password.once')}</Note>}
-      {e164Of(businessPhone) && problem && <Note tone="danger">{problem}</Note>}
+      {(e164Of(businessPhone) || connected) && problem && <Note tone="danger">{problem}</Note>}
       <p className="help">{t('onboarding.phone.import.help', { name })}</p>
       {connected && trunk?.username && (
         <SetupGuide guide={guide} onGuide={setGuide} trunk={trunk} username={trunk.username} number={connected} />
@@ -98,6 +153,25 @@ export function useImportNumber(businessPhone: string | null, connected: string 
     </div>
   )
   return { body, connect, busy, canConnect: E164.test(typed) }
+}
+
+/**
+ * A SIP address that wraps only where it reads well: after the user part (before the @) and before its parameters
+ * (`;transport=…`), never inside a word. Copy takes the address as one piece.
+ */
+export function SipUri({ uri }: { uri: string }) {
+  const parts = uri.split(/(?=[@;])/)
+  return (
+    <>
+      {parts.map((part, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string, in order
+        <span key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </span>
+      ))}
+    </>
+  )
 }
 
 function ImportNumberInput({

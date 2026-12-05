@@ -1695,18 +1695,16 @@ a.k-btn {
 .nr-area:focus-visible {
   border-color: currentColor;
 }
-.nr-note > summary {
-  cursor: pointer;
-  color: var(--muted, inherit);
-  font-size: 0.92em;
-}
-.nr-note > p {
-  margin: 6px 0 0;
+.nr-note .help {
+  margin: 0;
 }
 .nr-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+.nr-actions .nr-back {
+  margin-right: auto;
 }
 .nr-foot {
   margin: 0;

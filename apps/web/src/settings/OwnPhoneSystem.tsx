@@ -702,7 +702,18 @@ export const SYSTEMS: readonly System[] = [
 const systemName = (id: GuideId, t: ReturnType<typeof useT>) =>
   SYSTEMS.find(s => s.id === id)?.name || t('settings.sip.guide.name.other')
 
-/** The phone system as a select: phone systems and SIP providers in two groups, "Other" last. */
+/**
+ * The order of the phone system list: "Other phone system" first, on its own, then the phone systems and the SIP
+ * providers in two groups. "Other" is the preselected guide: last, the long list opened scrolled to its end, so the
+ * phone systems the text names (3CX, FreePBX) were out of view and a cut-off group line sat at the top.
+ */
+export const systemOrder = (): readonly System[] => [
+  ...SYSTEMS.filter(s => s.id === 'other'),
+  ...SYSTEMS.filter(s => s.id !== 'other' && s.kind === 'pbx'),
+  ...SYSTEMS.filter(s => s.kind === 'provider'),
+]
+
+/** The phone system as a select: "Other phone system" first, then phone systems and SIP providers in two groups. */
 function SystemSelect({ guide, onGuide }: { guide: GuideId; onGuide: (guide: GuideId) => void }) {
   const t = useT()
   return (
@@ -712,12 +723,12 @@ function SystemSelect({ guide, onGuide }: { guide: GuideId; onGuide: (guide: Gui
           id="sip-guide"
           value={guide}
           label={t('settings.sip.guide.label')}
-          options={SYSTEMS.map(s => ({
+          options={systemOrder().map(s => ({
             value: s.id,
             label: systemName(s.id, t),
             group:
               s.id === 'other'
-                ? t('settings.sip.guide.group.other')
+                ? undefined
                 : s.kind === 'pbx'
                   ? t('settings.sip.guide.group.pbx')
                   : t('settings.sip.guide.group.provider'),

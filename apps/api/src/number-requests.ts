@@ -13,6 +13,7 @@
 // part of it: its numbers are held in the install's own name (number-buy.ts).
 import { createHash } from 'node:crypto'
 import {
+  addressFromLine,
   type AddressScope,
   completeProfile,
   coverageOf,
@@ -400,8 +401,8 @@ async function saveProfile(tx: Tx, workspaceId: string, input: RegulatoryProfile
 
 /**
  * What the workspace already knows about the business, so the form asks only for the rest: its name, the owner as the
- * contact, the business's name, billing address and tax ID from Checkout (Stripe), the website and phone number of
- * its assistant's business profile, and a description of what the number is for. Stripe not answering leaves its
+ * contact, the business's name, billing address and tax ID from Checkout (Stripe), the website, phone number and
+ * address (addressFromLine) of its assistant's business profile, and a description of what the number is for. Stripe not answering leaves its
  * parts out (logged); nothing here is stored until the business saves or orders.
  */
 export async function suggestedProfile(tx: Db, workspaceId: string): Promise<RegulatoryDraft> {
@@ -439,7 +440,11 @@ export async function suggestedProfile(tx: Db, workspaceId: string): Promise<Reg
     ...(website && /^https?:\/\//.test(website) ? { website } : {}),
     // i18n-ignore: handed to the carrier as the business's use case (its language is English), never shown as UI
     use_case: `${description ? `${description.slice(0, 600)} ` : ''}Inbound calls from customers of ${name}, answered by the business's AI phone assistant; the number is used only by ${name}.`,
-    address: business?.address ?? (settings?.country ? { country: settings.country } : {}),
+    // Without a Checkout address: the one line of onboarding's first step, split into the form's fields.
+    address: business?.address ?? {
+      ...addressFromLine(assistant?.profile.address),
+      ...(settings?.country ? { country: settings.country } : {}),
+    },
     contact: {
       ...(first && rest.length ? { first_name: first, last_name: rest.join(' ') } : {}),
       ...(owner?.email ? { email: owner.email } : {}),

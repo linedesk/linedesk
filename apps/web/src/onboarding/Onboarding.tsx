@@ -19,6 +19,7 @@ import { ActivatedStep, ActivateStep } from './ActivateStep.tsx'
 import { AssistantStep } from './AssistantStep.tsx'
 import { BusinessStep } from './BusinessStep.tsx'
 import { ForClient, useClientWord } from './clientWords.tsx'
+import { forwardingUnverified } from './forwarding-check.ts'
 import { Foot, Frame, StepHead } from './Frame.tsx'
 import {
   billedIncludedNumberMaxCents,
@@ -456,7 +457,8 @@ function Done({
   // The inbox, whatever page the address still named (one from before signing up).
   const openCalls = () => open('#calls')
   const write = useWriteAction()
-  const hasCalls = useRows('calls').length > 0
+  const calls = useRows('calls')
+  const hasCalls = calls.length > 0
   const [adding, setAdding] = useState(false)
   const [sampleError, setSampleError] = useState<string | null>(null)
   const state = doneState(
@@ -464,8 +466,9 @@ function Done({
       number,
       // Not set up, or set up but failing (a used-up quota, LIN-111): either way calls are not answered.
       voiceMissing: presence.kind === 'notAnswering' && presence.reason !== 'number',
-      // LIN-85 (#488): read from the go-live checklist's state once it is on main.
-      forwardingVerified: false,
+      // A real check verified the number (`verified_at`), or a real caller reached it: the go-live checklist's rule.
+      // A simulated check sets neither (the phone step says so).
+      forwardingVerified: !!number && !forwardingUnverified(number, calls),
       admin,
       assistant: name,
     },
