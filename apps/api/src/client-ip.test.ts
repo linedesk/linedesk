@@ -26,6 +26,25 @@ test('ranges: a proxy anywhere in the compose network is trusted, an outside cli
   expect(resolveClientIp('172.32.0.1', '1.2.3.4', docker)).toBe('172.32.0.1')
 })
 
+test('IPv6 ranges: a proxy in a private IPv6 network (Railway) is trusted, an outside client is not', () => {
+  const railway = ['10.0.0.0/8', 'fd00::/8']
+  expect(resolveClientIp('fd12:3456::7', '203.0.113.9', railway)).toBe('203.0.113.9')
+  expect(resolveClientIp('fd12:3456::7', '2001:db8::5, fd12::1', railway)).toBe('2001:db8::5')
+  expect(resolveClientIp('fc00::1', '203.0.113.9', railway)).toBe('fc00::1')
+  expect(resolveClientIp('2001:db8::5', 'fd12::1', railway)).toBe('2001:db8::5')
+  expect(resolveClientIp('fd12::7', '1.2.3.4', ['fd12:0:0:1::/64'])).toBe('fd12::7')
+  expect(resolveClientIp('fd12:0:0:1:abcd::7', '1.2.3.4', ['fd12:0:0:1::/64'])).toBe('1.2.3.4')
+  expect(resolveClientIp('fd12::7', '1.2.3.4', ['fd12::7/128'])).toBe('1.2.3.4')
+  expect(resolveClientIp('fd12::8', '1.2.3.4', ['fd12::7/128'])).toBe('fd12::8')
+  expect(resolveClientIp('2001:db8::5', '1.2.3.4', ['::/0'])).toBe('1.2.3.4')
+  // An IPv4 client never matches an IPv6 range, and nonsense sizes match nothing.
+  expect(resolveClientIp('10.1.2.3', '1.2.3.4', ['fd00::/8'])).toBe('10.1.2.3')
+  expect(resolveClientIp('fd12::7', '1.2.3.4', ['fd00::/129', 'fd00::/x', 'fd00::/'])).toBe('fd12::7')
+  // More than one '/' is not a range.
+  expect(resolveClientIp('fd12::7', '1.2.3.4', ['fd00::/8/8'])).toBe('fd12::7')
+  expect(resolveClientIp('10.1.2.3', '1.2.3.4', ['10.0.0.0/8/16'])).toBe('10.1.2.3')
+})
+
 test('addressBucket counts IPv4 per address and IPv6 per /64, however the address is written', () => {
   expect(addressBucket('203.0.113.7')).toBe('203.0.113.7')
   expect(addressBucket('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64')

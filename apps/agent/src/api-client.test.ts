@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { ActionError, apiClientFromEnv, apiUrlProblem, createApiClient } from './api-client.ts'
+import { ActionError, apiClientFromEnv, apiUrlFromEnv, apiUrlProblem, createApiClient } from './api-client.ts'
 
 const client = (response: () => Response) => {
   const fakeFetch = vi.fn<typeof fetch>(async () => response())
@@ -58,6 +58,7 @@ test('apiUrlProblem: https anywhere, plain http only on loopback, private addres
     'http://localhost:3100',
     'http://team.localhost:3100',
     'http://proxy:3100',
+    'http://proxy.railway.internal:3100',
     'http://127.0.0.1:3100',
     'http://10.0.0.5:3100',
     'http://172.20.1.2',
@@ -69,6 +70,8 @@ test('apiUrlProblem: https anywhere, plain http only on loopback, private addres
   for (const bad of [
     'http://linedesk.example.com',
     'http://app.example.herokuapp.com',
+    'http://internal.example.com',
+    'http://proxy.internal.example.com',
     'http://203.0.113.7:3100',
     'http://172.32.0.1',
     'http://[2001:db8::1]:3100',
@@ -85,4 +88,20 @@ test('apiClientFromEnv refuses an http address on the internet before sending th
   expect(() =>
     apiClientFromEnv({ AGENT_API_TOKEN: 'agent-token', LINEDESK_API_URL: 'http://proxy:3100' }),
   ).not.toThrow()
+})
+
+test('apiUrlFromEnv: LINEDESK_API_URL first, else LINEDESK_API_HOST on the internal port, else localhost', () => {
+  expect(apiUrlFromEnv({ LINEDESK_API_URL: 'https://x.example.com', LINEDESK_API_HOST: 'linedesk-abc' })).toBe(
+    'https://x.example.com',
+  )
+  expect(apiUrlFromEnv({ LINEDESK_API_HOST: 'linedesk-abc' })).toBe('http://linedesk-abc:3100')
+  expect(apiUrlFromEnv({ LINEDESK_API_HOST: ' linedesk-abc:4000 ' })).toBe('http://linedesk-abc:4000')
+  expect(apiUrlFromEnv({})).toBe('http://localhost:3100')
+  expect(apiUrlFromEnv({ LINEDESK_API_HOST: 'fd12::7' })).toBe('http://[fd12::7]:3100')
+  expect(apiUrlFromEnv({ LINEDESK_API_HOST: '[fd12::7]' })).toBe('http://[fd12::7]:3100')
+  expect(apiUrlFromEnv({ LINEDESK_API_HOST: '[fd12::7]:4000' })).toBe('http://[fd12::7]:4000')
+  expect(apiUrlProblem(apiUrlFromEnv({ LINEDESK_API_HOST: 'fd12::7' }))).toBeNull()
+  // A Render host name is one label, so plain http passes; a public name does not.
+  expect(apiUrlProblem(apiUrlFromEnv({ LINEDESK_API_HOST: 'linedesk-abc' }))).toBeNull()
+  expect(apiUrlProblem(apiUrlFromEnv({ LINEDESK_API_HOST: 'linedesk.onrender.com' }))).toMatch(/unencrypted/)
 })

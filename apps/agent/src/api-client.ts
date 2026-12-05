@@ -162,8 +162,10 @@ function isPrivateOrLoopback(host: string): boolean {
 
 /**
  * Why the agent must not send its token to this API address, or null. Plain http only to a loopback or private
- * address, `localhost`, or a single-label name (a compose service such as `proxy`): anywhere else the token would
- * cross the internet unencrypted, e.g. with AGENT_PUBLIC_ENTRY=on and an `http://` address by mistake.
+ * address, `localhost`, a single-label name (a compose service such as `proxy`) or a name under `.internal` (the
+ * top-level domain kept for private networks, never on the internet: Railway's `proxy.railway.internal`): anywhere
+ * else the token would cross the internet unencrypted, e.g. with AGENT_PUBLIC_ENTRY=on and an `http://` address by
+ * mistake.
  */
 export function apiUrlProblem(url: string = DEFAULT_API_URL): string | null {
   let parsed: URL
@@ -176,15 +178,32 @@ export function apiUrlProblem(url: string = DEFAULT_API_URL): string | null {
   if (parsed.protocol !== 'http:') return `LINEDESK_API_URL must start with https:// or http://, not ${parsed.protocol}`
   const host = parsed.hostname.replace(/^\[|\]$/g, '')
   const singleLabel = isIP(host) === 0 && !host.includes('.')
-  if (host === 'localhost' || host.endsWith('.localhost') || singleLabel || isPrivateOrLoopback(host)) return null
-  return `LINEDESK_API_URL=${url} sends the agent token unencrypted over the internet. Use https://${parsed.host}, or plain http only to a private address or a service name on the same network (http://proxy:3100).`
+  const privateName = isIP(host) === 0 && host.toLowerCase().replace(/\.$/, '').endsWith('.internal')
+  if (host === 'localhost' || host.endsWith('.localhost') || singleLabel || privateName || isPrivateOrLoopback(host))
+    return null
+  return `LINEDESK_API_URL=${url} sends the agent token unencrypted over the internet. Use https://${parsed.host}, or plain http only to a private address or a service name on the same network (http://proxy:3100, http://proxy.railway.internal:3100).`
+}
+
+/**
+ * The API's address: LINEDESK_API_URL, else LINEDESK_API_HOST (a host, host:port, or an IPv6 address) on the private network as
+ * `http://<host>:3100` (the internal listener's port), for platforms that hand out only a host name (Render's
+ * `fromService ... property: host`), else localhost.
+ */
+export function apiUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.LINEDESK_API_URL) return env.LINEDESK_API_URL
+  const host = env.LINEDESK_API_HOST?.trim()
+  if (!host) return DEFAULT_API_URL
+  // An IPv6 literal goes into brackets: fd12::7 -> [fd12::7]:3100; [fd12::7]:4000 stays as it is.
+  if (isIP(host) === 6) return `http://[${host}]:3100`
+  if (/^\[[^\]]+\]$/.test(host)) return `http://${host}:3100`
+  return /:\d+$/.test(host) ? `http://${host}` : `http://${host}:3100`
 }
 
 /** Reads the API settings from the environment; throws naming the variable that is missing or unsafe. */
 export function apiClientFromEnv(env: NodeJS.ProcessEnv = process.env): ApiClient {
   const token = env.AGENT_API_TOKEN
   if (!token) throw new Error('AGENT_API_TOKEN is not set')
-  const baseUrl = env.LINEDESK_API_URL || DEFAULT_API_URL
+  const baseUrl = apiUrlFromEnv(env)
   const problem = apiUrlProblem(baseUrl)
   if (problem) throw new Error(problem)
   return createApiClient({ baseUrl, token })

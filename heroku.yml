@@ -1,0 +1,7 @@
+# Heroku container build (the "Deploy to Heroku" button, app.json): the web process is the all-in-one image, the
+# worker the voice agent, both from the images published on each release (deploy/heroku/). No run section: each
+# image's own entry point and command run. docs/help/developers/heroku.md.
+build:
+  docker:
+    web: deploy/heroku/app.Dockerfile
+    worker: deploy/heroku/agent.Dockerfile
