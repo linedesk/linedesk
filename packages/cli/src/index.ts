@@ -20,6 +20,8 @@ type ActionInfo = {
   input: JsonSchema
 }
 
+const OWN_COMMANDS = new Set(['login', 'logout', 'whoami', 'workspaces', 'actions', 'get'])
+
 const USAGE = `linedesk: run Linedesk from the terminal with a personal API key (Account settings, Personal API keys).
 
   linedesk login --url https://app.example.com   store the server and a key (asked for, not shown)
@@ -180,6 +182,17 @@ export async function main(argv: readonly string[], io: Io = stdio): Promise<num
   const parsed = parseArgs(argv)
   const [command, ...rest] = parsed.words
   try {
+    // `--help` never runs anything: usage for the CLI's own commands, the fields for an action.
+    if (parsed.options.get('help') === true) {
+      const name = command === 'run' || command === 'help' ? rest[0] : command
+      if (!name || OWN_COMMANDS.has(name)) {
+        io.out(USAGE)
+        return 0
+      }
+      const action = await findAction(await connection(parsed), name)
+      io.out([`${action.name}: ${action.description}`, ...describeFields(action.input)].join('\n'))
+      return 0
+    }
     if (!command || (command === 'help' && !rest[0])) {
       io.out(USAGE)
       return 0
