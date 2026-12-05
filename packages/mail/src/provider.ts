@@ -123,9 +123,25 @@ const MAX_RETRY_WAIT_MS = 60_000
  * The wait before retry `attempt` (0-based): the provider's Retry-After when it sends one, else 15, 30, 60, 60 s
  * (a per-minute quota frees up only when its minute is over).
  */
+
 export function retryWaitMs(attempt: number, retryAfter: string | null): number {
   const seconds = retryAfter === null ? Number.NaN : Number(retryAfter)
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1000, MAX_RETRY_WAIT_MS)
+
+  if (retryAfter !== null && !Number.isFinite(seconds)) {
+    const timestamp = Date.parse(retryAfter)
+
+    if (Number.isFinite(timestamp)) {
+      return Math.min(
+        Math.max(0, timestamp - Date.now()),
+        MAX_RETRY_WAIT_MS
+      )
+    }
+  }
+
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1000, MAX_RETRY_WAIT_MS)
+  }
+
   return Math.min(15_000 * 2 ** attempt, MAX_RETRY_WAIT_MS) + Math.floor(Math.random() * 1000)
 }
 
