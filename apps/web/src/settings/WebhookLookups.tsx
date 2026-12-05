@@ -35,7 +35,8 @@ const FIELD_EXAMPLE = 'order_number'
 const emptyField = (): LookupField => ({ name: '', type: 'text', description: '', required: true })
 const emptyLookup = (): WebhookLookup => ({ name: '', when: '', fields: [emptyField()] })
 
-type Props = { endpoint: WebhookEndpoint; toast: (text: string) => void }
+/** `readOnly`: support access, the lookups as the person sees them, nothing to change or test (Webhooks.tsx). */
+type Props = { endpoint: WebhookEndpoint; toast: (text: string) => void; readOnly?: boolean }
 
 /** The toast after a test lookup: what the webhook answered, or why there is nothing. */
 export function lookupTestText(result: WebhookTestData): string {
@@ -46,7 +47,7 @@ export function lookupTestText(result: WebhookTestData): string {
     : t('settings.lookups.test.noAnswer', { status: result.responseStatus, field: '"answer"' })
 }
 
-export function WebhookLookups({ endpoint, toast }: Props) {
+export function WebhookLookups({ endpoint, toast, readOnly = false }: Props) {
   const t = useT()
   const run = useRun()
   const [editing, setEditing] = useState<{ index: number | null } | null>(null)
@@ -80,7 +81,7 @@ export function WebhookLookups({ endpoint, toast }: Props) {
         <Button
           size="sm"
           icon="plus"
-          disabled={lookups.length >= LOOKUPS_MAX}
+          disabled={readOnly || lookups.length >= LOOKUPS_MAX}
           onClick={() => setEditing({ index: null })}
           title={t('settings.lookups.atMost', { count: LOOKUPS_MAX })}
         >
@@ -100,14 +101,18 @@ export function WebhookLookups({ endpoint, toast }: Props) {
                     busy={testing === lookup.name}
                     size="sm"
                     variant="ghost"
-                    disabled={testing !== null}
+                    disabled={readOnly || testing !== null}
                     onClick={() => void test(lookup)}
-                    title={t('settings.lookups.test.tip')}
+                    title={readOnly ? t('settings.readOnly.supportAccess') : t('settings.lookups.test.tip')}
                   >
                     {testing === lookup.name ? t('settings.lookups.test.testing') : t('settings.lookups.test.button')}
                   </Button>
-                  <EditButton name={lookup.name} onClick={() => setEditing({ index })} />
-                  <DeleteButton name={lookup.name} onDelete={() => save(lookups.filter((_, i) => i !== index))} />
+                  <EditButton name={lookup.name} disabled={readOnly} onClick={() => setEditing({ index })} />
+                  <DeleteButton
+                    name={lookup.name}
+                    disabled={readOnly}
+                    onDelete={() => save(lookups.filter((_, i) => i !== index))}
+                  />
                 </>
               }
             />
@@ -116,7 +121,7 @@ export function WebhookLookups({ endpoint, toast }: Props) {
       ) : (
         <ListEmpty>{t('settings.lookups.empty')}</ListEmpty>
       )}
-      {editing && (
+      {editing && !readOnly && (
         <LookupDialog
           lookup={editing.index === null ? emptyLookup() : lookups[editing.index]!}
           taken={lookups.filter((_, i) => i !== editing.index).map(l => l.name)}

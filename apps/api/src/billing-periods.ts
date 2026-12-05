@@ -35,7 +35,6 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm'
 import { fromDrizzle, type PgBoss } from 'pg-boss'
 import { alertInstanceAdmins } from './admin-alerts.ts'
-import { billingRules } from './billing-rules.ts'
 import { billingProvider, billingState } from './billing-settings.ts'
 import { DEFAULT_TIME_ZONE, timeZoneOf } from './bookings.ts'
 import { afterDebit } from './call-billing.ts'
@@ -54,7 +53,7 @@ import {
 } from './emails/billing-lifecycle.ts'
 import { emailSafeName } from './emails/templates.ts'
 import { queueForSend } from './jobs.ts'
-import { decideRecharge, feeNumbers, lockBalance, periodAt, postEntry } from './ledger.ts'
+import { decideRecharge, lockBalance, type PaidNumber, paidNumbersOf, periodAt, postEntry } from './ledger.ts'
 import { requireLedgerGuards } from './ledger-guards.ts'
 
 /** Hourly: periods, extra numbers, renewal reminders. */
@@ -215,26 +214,11 @@ export async function closeEndedPeriods(tx: Tx, now: string): Promise<number> {
 
 // ---- Extra numbers ----
 
-export type ExtraNumber = { id: string; e164: string; workspaceId: string }
+/** A number that pays its month (paidNumbersOf in ledger.ts), at its own carrier price. */
+export type ExtraNumber = PaidNumber
 
-/**
- * The bill's extra numbers: on Linedesk's carrier account, bought through Linedesk, beyond the first of each workspace
- * (its oldest is the one the workspace includes; `feeNumbers`). The same count as `extraNumbersOnBill` (ledger.ts).
- */
-export async function extraNumbersOf(tx: Tx, billId: string): Promise<ExtraNumber[]> {
-  const rows = await tx
-    .select({ id: phone_numbers.id, e164: phone_numbers.e164, workspaceId: phone_numbers.workspace_id })
-    .from(phone_numbers)
-    .innerJoin(organization, eq(organization.id, phone_numbers.workspace_id))
-    .where(and(eq(organization.billingAccountId, billId), feeNumbers()))
-    .orderBy(asc(phone_numbers.workspace_id), asc(phone_numbers.created_at), asc(phone_numbers.id))
-  const seen = new Set<string>()
-  return rows.filter(r => {
-    if (seen.has(r.workspaceId)) return true
-    seen.add(r.workspaceId)
-    return false
-  })
-}
+/** The bill's numbers that pay a month: the same list as the recharge cap counts (paidNumbersOf, ledger.ts). */
+export const extraNumbersOf = (tx: Tx, billId: string): Promise<ExtraNumber[]> => paidNumbersOf(tx, billId)
 
 const numberSource = (numberId: string, periodId: string) => `${numberId}:${periodId}`
 
@@ -272,7 +256,7 @@ export async function chargeNumberMonth(
       ),
     )
   if (existing) return { kind: 'posted' }
-  const priceMicros = (await billingRules(tx)).extraNumberCents * 10_000
+  const priceMicros = number.monthlyCents * 10_000
   if (balance.balance_micros - balance.reserved_micros >= priceMicros) {
     await postEntry(tx, {
       billing_account_id: billId,
@@ -504,7 +488,8 @@ export async function checkRelease(tx: Tx, numberId: string, now: string): Promi
   if (!state?.unpaid_since || !state.unpaid_period_id || Date.parse(state.unpaid_since) > Date.parse(due)) return 'kept'
   const [bill] = await tx.select().from(billing_accounts).where(eq(billing_accounts.id, billId))
   if (!bill) return 'kept'
-  if (!(await extraNumbersOf(tx, billId)).some(n => n.id === numberId) || bill.status === 'comped') {
+  const paid = (await extraNumbersOf(tx, billId)).find(n => n.id === numberId)
+  if (!paid || bill.status === 'comped') {
     await clearUnpaid(tx, numberId, now)
     return 'cleared'
   }
@@ -517,7 +502,7 @@ export async function checkRelease(tx: Tx, numberId: string, now: string): Promi
   const periods = [state.unpaid_period_id, ...(current && current.id !== state.unpaid_period_id ? [current.id] : [])]
   let outcome: NumberMonth = { kind: 'posted' }
   for (const periodId of periods) {
-    outcome = await chargeNumberMonth(tx, billId, number, periodId, now)
+    outcome = await chargeNumberMonth(tx, billId, paid, periodId, now)
     if (outcome.kind !== 'posted') break
   }
   if (outcome.kind === 'posted') {

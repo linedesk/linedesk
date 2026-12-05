@@ -33,6 +33,7 @@ import { refreshQuery, setQueryData, useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
 import { signInAgain } from '../localData.ts'
 import { useKeepAnswered } from '../shell/BillingBanner.tsx'
+import { useDialogFlag } from '../shell/dialogAddress.ts'
 import { useLegalLinks } from '../shell/WorkspaceMenu.tsx'
 import { useAssistantNameIfAny } from '../store.tsx'
 import { tabWorkspace } from '../tabWorkspace.ts'
@@ -42,6 +43,8 @@ import { Select, Switch } from '../ui/controls.tsx'
 import { DangerConfirmDialog } from '../ui/DangerConfirmDialog.tsx'
 import { Dialog, FormField, Input } from '../ui/form.tsx'
 import { Badge, Button, Note } from '../ui/kit.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
+import { useImpersonating } from '../supportAccess.ts'
 import { Loading, Skeleton } from '../ui/LoadStates.tsx'
 import { List, ListEmpty, ListRow } from '../ui/list.tsx'
 import { PlanCard, usePlanPrice } from '../ui/PlanCard.tsx'
@@ -187,26 +190,32 @@ function OwnerBilling({ toast, viaPartner }: { toast: (text: string) => void; vi
   const overview = useQuery(calls.overview, calls.loadOverview)
   const state = useQuery(calls.state, calls.loadState)
   const data = overview.data
+  // Support access shows the bill as its owner sees it, without Stripe's invoice links; what the workspace
+  // pays stays the owner's decision, also with edits allowed (refuseBillingActor on the server).
+  const impersonating = useImpersonating()
   return (
-    <Loading
-      what={t('settings.billing.loading')}
-      loading={data === undefined}
-      error={overview.error}
-      onRetry={() => void overview.reload()}
-      skeleton={<Skeleton shape="card" />}
-    >
-      {data && !data.bill ? (
-        data.billingOn ? (
-          <NotPaying viaPartner={viaPartner} />
+    <>
+      {impersonating && <Note tone="info">{t('settings.readOnly.supportAccess')}</Note>}
+      <Loading
+        what={t('settings.billing.loading')}
+        loading={data === undefined}
+        error={overview.error}
+        onRetry={() => void overview.reload()}
+        skeleton={<Skeleton shape="card" />}
+      >
+        {data && !data.bill ? (
+          data.billingOn ? (
+            <NotPaying viaPartner={viaPartner} />
+          ) : (
+            <Section id="billing-none" title={t('settings.workspace.nav.billing.label')}>
+              <span className="help">{t('settings.billing.off')}</span>
+            </Section>
+          )
         ) : (
-          <Section id="billing-none" title={t('settings.workspace.nav.billing.label')}>
-            <span className="help">{t('settings.billing.off')}</span>
-          </Section>
-        )
-      ) : (
-        data?.bill && <BillingPage bill={data.bill} state={state.data?.bill ?? null} toast={toast} />
-      )}
-    </Loading>
+          data?.bill && <BillingPage bill={data.bill} state={state.data?.bill ?? null} toast={toast} />
+        )}
+      </Loading>
+    </>
   )
 }
 
@@ -269,7 +278,7 @@ function BillingPage({
   // A comped bill pays nothing: no balance to top up (unless one is left from before) and no auto-recharge.
   const pays = paysCharges(bill)
   const ended = noPlan(bill)
-  const toPay = invoicesToPay(state, bill.invoices)
+  const toPay = invoicesToPay(state, bill.invoices, useImpersonating())
   return (
     <>
       <BillPlan bill={bill} state={state} toPay={toPay} toast={toast} />
@@ -304,9 +313,16 @@ const PAY_LINKS_SHOWN = 2
  * a Stripe page, in the overview's order. None in any other state. After paying on Stripe's page, the owner comes back
  * to this tab, and the window's focus reads the bill again (cachedQuery), so the warning goes once Stripe says paid.
  */
-function invoicesToPay(state: BillingStateData['bill'], invoices: BillingInvoiceRow[]): BillingInvoiceRow[] {
+function invoicesToPay(
+  state: BillingStateData['bill'],
+  invoices: BillingInvoiceRow[],
+  impersonating = false,
+): BillingInvoiceRow[] {
   if (state?.status !== 'past_due' && state?.status !== 'suspended') return []
-  return invoices.filter(inv => inv.status === 'open' && isStripeInvoicePage(inv.url))
+  // During support access the overview has no Stripe links (billing-page.ts): the pay buttons show, disabled (PayLinks).
+  return invoices.filter(
+    inv => inv.status === 'open' && (isStripeInvoicePage(inv.url) || (impersonating && inv.url === null)),
+  )
 }
 
 /**
@@ -327,18 +343,31 @@ function PayLinks({
   const showAll = () => document.getElementById('billing-invoices')?.scrollIntoView({ behavior: 'smooth' })
   return (
     <span className="billing-actions billing-pay">
-      {invoices.slice(0, PAY_LINKS_SHOWN).map((inv, i) => (
-        <a
-          key={inv.id}
-          // One primary button per screen: the first pay link, unless a failed recharge's Retry has it.
-          className={`k-btn k-btn-sm ${primary && i === 0 ? 'k-btn-primary' : 'k-btn-secondary'}`}
-          href={inv.url ?? undefined}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t('settings.billing.state.payInvoice', { amount: format.currency(centsToDollars(inv.totalCents), 'USD') })}
-        </a>
-      ))}
+      {invoices.slice(0, PAY_LINKS_SHOWN).map((inv, i) => {
+        const label = t('settings.billing.state.payInvoice', {
+          amount: format.currency(centsToDollars(inv.totalCents), 'USD'),
+        })
+        // One primary button per screen: the first pay link, unless a failed recharge's Retry has it.
+        const variant = primary && i === 0 ? 'primary' : 'secondary'
+        // Without its Stripe link (support access: it works without a login, billing-page.ts): shown, disabled.
+        if (!inv.url)
+          return (
+            <Button key={inv.id} size="sm" variant={variant} disabled title={t('settings.readOnly.supportAccess')}>
+              {label}
+            </Button>
+          )
+        return (
+          <a
+            key={inv.id}
+            className={`k-btn k-btn-sm k-btn-${variant}`}
+            href={inv.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {label}
+          </a>
+        )
+      })}
       {portal && (
         <Button
           size="sm"
@@ -520,6 +549,7 @@ function BillPlan({
   return (
     <Section
       id="billing-plan"
+      learnMore={bill.kind === 'partner' ? 'partners/partner-bill' : 'plans-and-billing'}
       title={t('settings.billing.plan.title')}
       // Every date below is the bill's day, as its emails say it; when the browser's day can differ, said once.
       description={zone ? t('settings.billing.zoneNote', { zone: zoneCity(zone) }) : undefined}
@@ -1125,7 +1155,10 @@ function BalanceCard({
   const calls = useBillCalls()
   const format = useFormat()
   const portal = usePortal(toast)
-  const [buying, setBuying] = useState(false)
+  // Buy minutes is a page with its own address (`?top-up`, LIN-957): a link opens it, Back closes it; only where the
+  // button is.
+  const [buyOpen, buy, stopBuying] = useDialogFlag('top-up')
+  const canBuy = bill.canBuyMinutes && paysCharges(bill)
   const [retrying, setRetrying] = useState(false)
   const failure = bill.rechargeFailure
   const money = (micros: number) => format.currency(microsToDollars(micros), 'USD')
@@ -1228,7 +1261,7 @@ function BalanceCard({
         </Note>
       )}
       {problem && note && <BalanceProblemNote bill={bill} problem={problem} note={note} floor={floor} toast={toast} />}
-      {bill.canBuyMinutes && paysCharges(bill) && (
+      {canBuy && (
         <div className="billing-actions">
           <Button
             // One primary button per screen: Retry takes it while a recharge failed, a pay link while one is shown, the
@@ -1236,13 +1269,20 @@ function BalanceCard({
             variant={failure || payFirst || fixed ? 'secondary' : 'primary'}
             icon="plus"
             title={t('settings.billing.topUp.buttonTip')}
-            onClick={() => setBuying(true)}
+            onClick={buy}
           >
             {t('settings.billing.topUp.button')}
           </Button>
         </div>
       )}
-      {buying && <TopUpDialog taxed={bill.taxed} onClose={() => setBuying(false)} toast={toast} />}
+      {buyOpen && canBuy && (
+        <TopUpDialog
+          taxed={bill.taxed}
+          back={bill.kind === 'partner' ? t('team.partner.billing.title') : t('settings.workspace.nav.billing.label')}
+          onClose={stopBuying}
+          toast={toast}
+        />
+      )}
     </Section>
   )
 }
@@ -1360,17 +1400,21 @@ function RaiseCapButton({ bill, toast }: { bill: BillingOverviewBill; toast: (te
 }
 
 /**
- * "Buy minutes": $5, $10, $20 or another whole amount up to $500. "Pay" first shows which saved card would be charged
- * (brand and last four); "Charge" then charges it at once, after the owner confirms it is them (passkey or a recent
- * sign-in, as for raising the cap). Without a saved card, over the daily limit, or when the bank wants a confirmation,
- * the server answers a Stripe Checkout instead. "Use another card" goes to Checkout directly.
+ * "Buy minutes" on its sub page (LIN-957): $5, $10, $20 or another whole amount up to $500. "Pay" first shows which
+ * saved card would be charged (brand and last four); "Charge" then charges it at once, after the owner confirms it is
+ * them (passkey or a recent sign-in, as for raising the cap). Without a saved card, over the daily limit, or when the
+ * bank wants a confirmation, the server answers a Stripe Checkout instead. "Use another card" goes to Checkout
+ * directly.
  */
 function TopUpDialog({
   taxed,
+  back,
   onClose,
   toast,
 }: {
   taxed: boolean
+  /** The billing section its page goes back to. */
+  back: string
   onClose: () => void
   toast: (text: string) => void
 }) {
@@ -1442,7 +1486,8 @@ function TopUpDialog({
   }
 
   return (
-    <Dialog
+    <SubPage
+      back={back}
       title={t('settings.billing.topUp.title')}
       description={t('settings.billing.topUp.description')}
       size="sm"
@@ -1521,7 +1566,7 @@ function TopUpDialog({
       )}
       {card && <Note>{t('settings.billing.topUp.cardNote', { card: cardName })}</Note>}
       {taxed && <p className="help">{t('settings.billing.topUp.taxNote')}</p>}
-    </Dialog>
+    </SubPage>
   )
 }
 
@@ -1872,6 +1917,7 @@ function usePortal(toast: (text: string) => void) {
 
 function InvoicesCard({ bill, toast }: { bill: BillingOverviewBill; toast: (text: string) => void }) {
   const t = useT()
+  const impersonating = useImpersonating()
   const format = useFormat()
   const date = useBillDate(bill.timeZone)
   const portal = usePortal(toast)
@@ -1932,10 +1978,19 @@ function InvoicesCard({ bill, toast }: { bill: BillingOverviewBill; toast: (text
                   )
                 }
                 actions={
-                  inv.url && (
+                  inv.url ? (
                     <ExternalLink href={inv.url}>
                       {inv.status === 'open' ? t('settings.billing.invoices.pay') : t('settings.billing.invoices.view')}
                     </ExternalLink>
+                  ) : (
+                    // Support access: the overview has no Stripe links (they work without a login), shown disabled.
+                    impersonating && (
+                      <Button size="sm" variant="ghost" disabled title={t('settings.readOnly.supportAccess')}>
+                        {inv.status === 'open'
+                          ? t('settings.billing.invoices.pay')
+                          : t('settings.billing.invoices.view')}
+                      </Button>
+                    )
                   )
                 }
               />

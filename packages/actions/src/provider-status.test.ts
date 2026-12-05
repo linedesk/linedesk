@@ -59,6 +59,7 @@ describe('groups', () => {
       'business',
       'domains',
       'mobile',
+      'messaging',
       'billing',
     ])
     // The install's own order (installParts): the walkthrough, the agent page and setup_status show them so too.
@@ -156,6 +157,7 @@ describe('statusGroups', () => {
       ['business', 'off'],
       ['domains', 'off'],
       ['mobile', 'off'],
+      ['messaging', 'off'],
       ['billing', 'off'],
     ])
     expect(ready).toBe(false)
@@ -221,6 +223,17 @@ describe('statusGroups', () => {
     expect(audio({ configured: true, server: bad, sip: bad })).toBe('failing')
     expect(audio({ configured: true, server: ok, sip: bad })).toBe('partly')
     expect(audio({ configured: true, server: ok, sip: ok })).toBe('works')
+  })
+
+  test('call audio on LiveKit Cloud: named so, and an open trunk still works but says so', () => {
+    const ok = { ok: true, message: 'ok' }
+    const audio = (extra: Partial<NonNullable<StatusInput['callAudio']>>) =>
+      group(input([], { callAudio: { configured: true, server: ok, sip: ok, ...extra } }), 'call-audio')
+    expect(audio({}).providerLabel).toBe('LiveKit and SIP')
+    expect(audio({ cloud: true, allowlist: ok }).providerLabel).toBe('LiveKit Cloud')
+    const open = audio({ cloud: true, allowlist: { ok: false, message: 'support must enable it' } })
+    expect(open).toMatchObject({ state: 'works', providerLabel: 'LiveKit Cloud · open to any caller' })
+    expect(open.message).toContain('support must enable it')
   })
 
   test('ready once every needed group works; an optional group failing shows but does not block calls', () => {

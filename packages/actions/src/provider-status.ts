@@ -27,6 +27,7 @@ export const providerGroupIds = [
   'business',
   'domains',
   'mobile',
+  'messaging',
   'billing',
 ] as const
 export type ProviderGroupId = (typeof providerGroupIds)[number]
@@ -133,6 +134,13 @@ export const providerGroups: readonly ProviderGroupSpec[] = [
     whyKey: msg('admin.provider.group.mobile.why'),
   },
   {
+    id: 'messaging',
+    labelKey: msg('admin.provider.group.messaging.label'),
+    needed: false,
+    categories: ['messaging'],
+    whyKey: msg('admin.provider.group.messaging.why'),
+  },
+  {
     id: 'billing',
     labelKey: msg('admin.provider.group.billing.label'),
     needed: false,
@@ -172,6 +180,14 @@ export const callAudioGuide = {
   ],
   costKey: msg('admin.provider.callAudio.cost'),
 } as const
+/** The same on LiveKit Cloud: no LiveKit to start and no port to open; LiveKit bills the minutes. */
+export const callAudioCloudGuide = {
+  url: 'https://github.com/linedesk/linedesk/blob/HEAD/docs/self-hosting.md#livekit-cloud',
+  stepKeys: [msg('admin.provider.callAudio.cloudStep.env'), msg('admin.provider.callAudio.step.sip')],
+  costKey: msg('admin.provider.callAudio.cloudCost'),
+} as const
+/** Where LiveKit says how to have a Cloud project's inbound address list enabled (by LiveKit support). */
+export const LIVEKIT_CLOUD_ALLOWLIST_URL = 'https://docs.livekit.io/sip/trunk-inbound/'
 /** The commands and files the call audio steps name: code, never translated (`{compose}`, `{setup}` …). */
 export const callAudioValues = {
   compose: 'docker compose up',
@@ -180,6 +196,8 @@ export const callAudioValues = {
   port: '5060',
   command: 'docker compose run --rm agent node src/setup-sip.ts <number>', // as in the README; the agent's working folder is apps/agent
   pnpmCommand: 'pnpm --filter @linedesk/agent setup-sip <number>',
+  cloudEnv: 'LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_SIP_ENDPOINT',
+  cloudCompose: 'docker-compose.livekit-cloud.yml',
 } as const
 /** One step of the call audio guide in the reader's words. */
 export const callAudioStep = (key: MessageKey, words: Words = english) => words.t(key, callAudioValues)
@@ -242,8 +260,17 @@ export type ProviderFact = {
 }
 export type FailureFact = Pick<ProviderFailure, 'provider' | 'reason' | 'message' | 'last_at'>
 export type ServiceCheck = { ok: boolean; message: string }
-/** LiveKit as the server sees it: whether it is set in .env, the server and its SIP bridge. */
-export type CallAudioFact = { configured: boolean; server: ServiceCheck; sip: ServiceCheck }
+/**
+ * LiveKit as the server sees it: whether it is set in .env, the server and its SIP bridge; `cloud`: LiveKit Cloud;
+ * `allowlist`: whether the inbound trunk takes calls only from the carriers' addresses (null: nothing to say).
+ */
+export type CallAudioFact = {
+  configured: boolean
+  server: ServiceCheck
+  sip: ServiceCheck
+  cloud?: boolean
+  allowlist?: ServiceCheck | null
+}
 
 export type StatusInput = {
   providers: readonly ProviderFact[]
@@ -464,9 +491,13 @@ function callAudio(fact: CallAudioFact | null | undefined, words: Words): GroupB
   if (!fact.server.ok)
     return { ...empty('failing', fact.server.message), detail: words.t('admin.provider.callAudio.notReachable') }
   if (!fact.sip.ok) return { ...empty('partly', fact.sip.message), detail: words.t('admin.provider.callAudio.noSip') }
+  const label = words.t(fact.cloud ? 'admin.provider.callAudio.cloudLabel' : 'admin.provider.callAudio.label')
+  // Calls work without the address list, so the group works; its label says it is open, the call audio page says why.
+  const open = fact.allowlist && !fact.allowlist.ok
+  const both = words.t('admin.provider.callAudio.both', { server: fact.server.message, sip: fact.sip.message })
   return {
-    ...empty('works', words.t('admin.provider.callAudio.both', { server: fact.server.message, sip: fact.sip.message })),
-    providerLabel: words.t('admin.provider.callAudio.label'),
+    ...empty('works', open ? `${both}; ${fact.allowlist!.message}` : both),
+    providerLabel: open ? words.t('admin.provider.callAudio.open', { label }) : label,
   }
 }
 
@@ -545,6 +576,8 @@ export function statusGroups(input: StatusInput, words: Words = english): Status
       }
       case 'mobile':
         return several(configured(providersIn('mobile')))
+      case 'messaging':
+        return several(configured(providersIn('messaging')))
       case 'billing': {
         const used = inUse('billing')
         return used ? fromLine(used) : empty('off')

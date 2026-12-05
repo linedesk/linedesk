@@ -97,6 +97,8 @@ export type LegalTerms = { termsUrl: string; termsVersion: string; privacyUrl: s
 
 export type Me = {
   actorId: string
+  /** How the install syncs reads: Electric, or polling without it (READ_SYNC=poll); absent from an older server. */
+  readSync?: 'electric' | 'poll'
   role: string
   permissions: string[]
   /** The member's own profile picture; null or absent (an older version remembered it): the initials show. */
@@ -107,7 +109,7 @@ export type Me = {
   /**
    * `billingState`: on a bill, `pending_payment` until Checkout, then `active` or `suspended`; null or absent off
    * billing. `trialDays` and `plan`: while `pending_payment`, the install's free trial length and the plan's price at
-   * the chosen interval. `extraNumberCents`: on a bill, what each extra number costs a month (null: free or no bill).
+   * the chosen interval. `includedNumberMaxCents`: on a bill, up to which carrier price a month the first number is included (every other number costs its carrier price; null: free or no bill).
    */
   workspace: {
     id: string
@@ -131,7 +133,7 @@ export type Me = {
     viaPartner?: boolean
     trialDays?: number | null
     plan?: { interval: 'month' | 'year'; cents: number } | null
-    extraNumberCents?: number | null
+    includedNumberMaxCents?: number | null
     /** In the free trial: when it ends, the day of the first charge; null otherwise (absent from an older server). */
     trialEndsAt?: string | null
     /**
@@ -283,10 +285,16 @@ export async function createWorkspace(name: string, country: string | null) {
 
 /** Where the API sends the browser back to: errors arrive as `?error=CODE` on the sign-in screen. */
 // A successful sign-in returns to the page it started from (`#account` after "Sign in again").
-const back = () => ({
-  callbackURL: window.location.origin + window.location.pathname + window.location.hash,
-  errorCallbackURL: window.location.origin + window.location.pathname + window.location.hash,
-})
+/**
+ * Where a provider sign-in comes back to: this page with its query, so the sign-up page keeps its plan and interval
+ * (`/signup?plan=partner` came back as a business sign-up without it, LIN-931); a past redirect error is left out.
+ */
+export const providerReturn = (here: string = window.location.href) => {
+  const url = new URL(here)
+  url.searchParams.delete('error')
+  url.searchParams.delete('error_description')
+  return { callbackURL: url.href, errorCallbackURL: url.href }
+}
 
 /**
  * A code request's fetch options that keep the wait Better Auth's own limit per IP sends only as `X-Retry-After`: it is
@@ -355,7 +363,7 @@ export async function startSso(
   method: SsoMethod,
 ): Promise<{ error: { code?: string; message?: string } | null; cancelled?: true }> {
   if (!isNativeApp() && !isDesktopApp()) {
-    const res = await auth.signIn.social({ provider: method.id, ...back() })
+    const res = await auth.signIn.social({ provider: method.id, ...providerReturn() })
     return { error: res.error }
   }
   const { nativeProviderSignIn } = await import('./native/sign-in/appSignIn.ts')

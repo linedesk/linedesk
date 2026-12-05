@@ -1,0 +1,128 @@
+# Keeps the country coverage of Linedesk Cloud (packages/actions/src/country-coverage.data.ts: where the carrier has
+# numbers, their tier, type and list price) current, so it ships with every release. Every Monday, and by hand
+# (Actions → Country coverage → Run workflow): reads Telnyx's coverage, requirements and prices
+# (`pnpm country-coverage:update`), and when the file changed, opens a PR into main titled
+# "Country coverage <date>" from the branch data/country-coverage (or updates the open one). The script fails, and
+# nothing is pushed, when the carrier's answers fail or the result shrinks much against the current file.
+#
+# Key: the repository secret TELNYX_API_KEY_READONLY (a read-only Telnyx key). Without it the run skips with a notice.
+# Token: GITHUB_TOKEN, no personal token needed. It may open PRs once the organisation and repository allow it
+# (Settings › Actions › General, "Allow GitHub Actions to create and approve pull requests"). GitHub starts no workflow
+# for a push or PR made with GITHUB_TOKEN, so after opening or updating the PR the job starts ci.yml on the branch
+# (workflow_dispatch is allowed with GITHUB_TOKEN); its checks are on the PR's head commit and show on the PR. While the
+# setting is off, the job pushes the branch and fails with the link to open the PR by hand.
+# Optional: the repository secret COUNTRY_COVERAGE_PR_TOKEN (a token with Contents and Pull requests read and write) is
+# used instead when set; its PRs start CI by themselves.
+name: Country coverage
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: country-coverage
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # gh workflow run ci.yml
+    env:
+      BRANCH: data/country-coverage
+      DATA: packages/actions/src/country-coverage.data.ts
+      HAS_KEY: ${{ secrets.TELNYX_API_KEY_READONLY != '' }}
+    steps:
+      - name: Skip without a Telnyx key
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice title=Country coverage::No TELNYX_API_KEY_READONLY secret, nothing to do."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.HAS_KEY == 'true'
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: env.HAS_KEY == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: env.HAS_KEY == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Read the carrier's coverage and make the data file
+        if: env.HAS_KEY == 'true'
+        env:
+          TELNYX_API_KEY: ${{ secrets.TELNYX_API_KEY_READONLY }}
+          COUNTRY_COVERAGE_SUMMARY: ${{ runner.temp }}/summary.md
+        run: pnpm country-coverage:update
+      - name: Did the data change?
+        id: diff
+        if: env.HAS_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- "$DATA"; then
+            echo "The data file already has the carrier's current coverage."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          elif git fetch -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH" 2>/dev/null &&
+            git diff --quiet FETCH_HEAD -- "$DATA"; then
+            echo "$BRANCH already has exactly this data."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: The new file typechecks and is formatted
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          pnpm --filter @linedesk/actions typecheck
+          pnpm exec biome check "$DATA"
+      - name: Push data/country-coverage and open or update the PR
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.COUNTRY_COVERAGE_PR_TOKEN || github.token }}
+          OWN_TOKEN: ${{ secrets.COUNTRY_COVERAGE_PR_TOKEN != '' }}
+        run: |
+          date=$(sed -n "s/^export const COVERAGE_READ_AT = '\(.*\)'$/\1/p" "$DATA")
+          title="Country coverage $date"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git add -- "$DATA"
+          git commit -s -q -m "$title" -m "Made by .github/workflows/country-coverage.yml (pnpm country-coverage:update)."
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          {
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+            echo "Made by the weekly workflow \`.github/workflows/country-coverage.yml\` from Telnyx's coverage, requirements and prices."
+            echo "Merge it before the next release."
+            if [ "$OWN_TOKEN" != true ]; then
+              echo
+              echo "Opened with GITHUB_TOKEN: the workflow started CI on \`$BRANCH\` itself (Actions → CI)."
+            fi
+          } > "$RUNNER_TEMP/body.md"
+          pr=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            echo "Updated PR #$pr: $title" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "Opened the PR: $title" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+            echo "::error title=Country coverage::$BRANCH is pushed but the PR could not be opened (allow GitHub Actions to create pull requests, see the top of this workflow). Open it by hand: $link"
+            exit 1
+          fi
+          # A push or PR by GITHUB_TOKEN starts no workflow: start CI on the branch, on the PR's head commit.
+          if [ "$OWN_TOKEN" != true ]; then
+            gh workflow run ci.yml --ref "$BRANCH"
+            echo "Started CI on $BRANCH." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

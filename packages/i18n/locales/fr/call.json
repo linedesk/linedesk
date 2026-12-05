@@ -68,8 +68,6 @@
   "contact.name": "Nom",
   "contact.nameFromCaller": "Nom donné par l'appelant · <confirm>Confirmer</confirm>",
   "contact.notLinked": "Ce numéro n'est lié à aucun contact.",
-  "contact.notVerified": "Numéro non vérifié",
-  "contact.notVerifiedTitle": "L'opérateur de l'appelant n'a pas vérifié ce numéro : il peut être falsifié. L'assistant a traité l'appelant comme inconnu, sauf si cette vérification est désactivée dans Réglages › Assistant.",
   "contact.note": "Note",
   "contact.noteHelp": "À propos de la note",
   "contact.phone": "Téléphone",

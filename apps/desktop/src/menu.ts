@@ -13,7 +13,7 @@ export type MenuActions = {
   quit: () => void
 }
 
-const DOCS_URL = 'https://linedesk.ai/docs'
+const DOCS_URL = 'https://linedesk.ai/help'
 const isMac = process.platform === 'darwin'
 
 export function appMenu(labels: Labels | null, actions: MenuActions): Menu {

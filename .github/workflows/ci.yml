@@ -3,11 +3,11 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, master-dev, master-prod]
+    branches: [main, production]
   # By hand (Actions → CI → Run workflow).
   workflow_dispatch:
 
-# A newer push to a pull request cancels its older run. A started run on a trunk (master-dev, master-prod) is not
+# A newer push to a pull request cancels its older run. A started run on a trunk (main, production) is not
 # cancelled by a newer push: the staging deploy of that commit waits for it and deploys nothing when it was cancelled
 # (LIN-685). A run still waiting for its turn gives way to a newer one, as GitHub keeps one waiting run per group.
 concurrency:
@@ -18,8 +18,9 @@ permissions:
   contents: read
 
 # Runners: GitHub-hosted `ubuntu-24.04`, unless the repository variable `CI_RUNNER` names other runners (a repository
-# with its own runners sets it). A pull request from a fork always runs GitHub-hosted. Never set CI_RUNNER for the
-# whole organization.
+# with its own runners sets it). A pull request from a fork always runs GitHub-hosted (the condition below compares the
+# pull request's head repository with this one), so a fork's code never runs on our runners. Never set CI_RUNNER for
+# the whole organization.
 jobs:
   check:
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -55,6 +56,7 @@ jobs:
         working-directory: integrations/zapier
 
   # Self-hosting must work at every commit: the images build. (The agent image is not built here; it is large.)
+  # `app` (all-in-one, docs/self-hosting.md) reuses the api and web stages built just before, so it adds seconds.
   images:
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
@@ -65,6 +67,7 @@ jobs:
       - run: docker build --target api -t linedesk-api .
       - run: docker build --target web -t linedesk-web .
       - run: docker build --target proxy -t linedesk-proxy .
+      - run: docker build --target app -t linedesk-app .
       # Platforms that build the Dockerfile without a target must get the API (docs/self-hosting.md, "Deploy methods").
       - name: Default target is the API
         run: |

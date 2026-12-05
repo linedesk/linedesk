@@ -5,6 +5,7 @@
 // else this agent's RECORDING_STORE and S3_* variables. S3 keys travel in each egress request, so
 // egress itself needs no storage settings.
 import { callSetRecording, recordingKey, recordingObjectKey, type RecordingStoreName } from '@linedesk/actions'
+import { isLivekitCloud } from '@linedesk/telephony'
 import { EgressClient, EgressStatus, EncodedFileOutput, EncodedFileType, S3Upload } from 'livekit-server-sdk'
 import { z } from 'zod'
 import type { ApiClient } from './api-client.ts'
@@ -50,8 +51,11 @@ export type S3Settings = {
   prefix?: string
   forcePathStyle: boolean
 }
-/** Where this agent records calls. `off`: no store named anywhere (or an unknown one). */
-export type RecordingConfig = { store: 'off' } | { store: 'file' } | { store: 's3'; s3: S3Settings }
+/**
+ * Where this agent records calls. `off`: no store named anywhere (or an unknown one); `cloudDisk`: the store is the
+ * local disk while LiveKit is LiveKit Cloud, whose egress cannot write to this server.
+ */
+export type RecordingConfig = { store: 'off'; cloudDisk?: true } | { store: 'file' } | { store: 's3'; s3: S3Settings }
 
 const orUndefined = (value: string | null | undefined) => value || undefined
 
@@ -70,7 +74,7 @@ export function resolveRecording(settings: RecordingSettings, env: Env = process
     prefix: env.S3_PREFIX,
     force_path_style: env.S3_FORCE_PATH_STYLE,
   }
-  if (s.provider === 'file') return { store: 'file' }
+  if (s.provider === 'file') return isLivekitCloud(env.LIVEKIT_URL) ? { store: 'off', cloudDisk: true } : { store: 'file' }
   if (s.provider !== 's3') return { store: 'off' }
   return {
     store: 's3',
@@ -88,6 +92,8 @@ export function resolveRecording(settings: RecordingSettings, env: Env = process
 
 /** One line for the worker's start-up log. Names the bucket, never a key. */
 export function describeRecording(recording: RecordingConfig): string {
+  if (recording.store === 'off' && recording.cloudDisk)
+    return 'call recording is off: the local disk was picked, but LiveKit Cloud cannot write to this server (pick S3-compatible storage under Providers > Recording storage)'
   if (recording.store === 'off')
     return 'call recording is off (pick a store in Linedesk under Providers > Recording storage, or set RECORDING_STORE=file and run `pnpm recording:up`)'
   return `call recording is on: LiveKit egress writes to ${recording.store === 'file' ? 'the shared recordings directory' : `the S3 bucket ${recording.s3.bucket ?? '(not set)'}`}`

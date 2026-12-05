@@ -18,7 +18,9 @@ import { Section } from '../settings/fields.tsx'
 import { callAction, readAction } from '../settings/settings-api.ts'
 import { ZapierGuide } from '../settings/ZapierGuide.tsx'
 import { Select, type SelectOption } from '../ui/controls.tsx'
-import { Dialog, Input, FormField } from '../ui/form.tsx'
+import { useDialogFlag } from '../shell/dialogAddress.ts'
+import { Input, FormField } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { Badge, Button } from '../ui/kit.tsx'
 import { Loading, SkeletonList } from '../ui/LoadStates.tsx'
 import { List, ListEmpty, ListRow } from '../ui/list.tsx'
@@ -85,11 +87,16 @@ const day = (iso: string) => fmt().dateTime(new Date(iso), { month: 'short', day
 
 type Props = { canEdit: boolean; toast: (text: string) => void }
 
+/** The address's flag for Create key (`#integrations/api-keys?newKey`). */
+const NEW_KEY_FLAG = 'newKey'
+
 export function ApiKeys({ canEdit, toast }: Props) {
   const t = useT()
   const keys = useQuery(canEdit ? API_KEYS : null, loadKeys, { persist: true })
   useEffect(() => (canEdit ? pollWhileVisible(API_KEYS, KEYS_POLL_MS) : undefined), [canEdit])
-  const [creating, setCreating] = useState(false)
+  // Create key is a sub page with its own address (`#integrations/api-keys?newKey`, LIN-957): a link opens it, Back
+  // and Esc close it. The key it made shows on the same page, once.
+  const [creating, showCreating, hideCreating] = useDialogFlag(NEW_KEY_FLAG)
   if (!canEdit)
     return (
       <Section id="st-api-keys" title={t('settings.integrations.keys.title')}>
@@ -100,6 +107,7 @@ export function ApiKeys({ canEdit, toast }: Props) {
   return (
     <Section
       id="st-api-keys"
+      learnMore="developers/api"
       title={t('settings.integrations.keys.title')}
       help={t('settings.developers.help', {
         header: 'Authorization: Bearer',
@@ -107,7 +115,7 @@ export function ApiKeys({ canEdit, toast }: Props) {
         mcp: '/mcp',
       })}
       actions={
-        <Button size="sm" icon="plus" onClick={() => setCreating(true)}>
+        <Button size="sm" icon="plus" onClick={showCreating}>
           {t('settings.developers.create')}
         </Button>
       }
@@ -129,7 +137,7 @@ export function ApiKeys({ canEdit, toast }: Props) {
           </List>
         )}
       </Loading>
-      {creating && <CreateKey onClose={() => setCreating(false)} toast={toast} />}
+      {creating && <CreateKey onClose={hideCreating} toast={toast} />}
     </Section>
   )
 }
@@ -161,6 +169,7 @@ export function ZapierSubscriptions({ canEdit, toast }: Props) {
   return (
     <Section
       id="st-integrations"
+      learnMore="zapier-make-n8n"
       title={t('settings.integrations.app.title')}
       help={t('settings.developers.integrations.help')}
     >
@@ -355,8 +364,9 @@ function CreateKey({ onClose, toast }: { onClose: () => void; toast: Props['toas
 
   if (created)
     return (
-      <Dialog
-        key="created" // a new dialog, so focus moves into it (Esc, Tab)
+      <SubPage
+        key="created" // a new page, so focus moves to its heading (Esc, Tab)
+        back={t('settings.integrations.card.api-keys.name')}
         title={t('settings.developers.created.title')}
         description={t('settings.developers.created.description')}
         onClose={onClose}
@@ -384,11 +394,12 @@ function CreateKey({ onClose, toast }: { onClose: () => void; toast: Props['toas
             {t('common.copy.copy')}
           </Button>
         </div>
-      </Dialog>
+      </SubPage>
     )
 
   return (
-    <Dialog
+    <SubPage
+      back={t('settings.integrations.card.api-keys.name')}
       title={t('settings.developers.dialog.title')}
       onClose={onClose}
       onSubmit={submit}
@@ -424,6 +435,6 @@ function CreateKey({ onClose, toast }: { onClose: () => void; toast: Props['toas
           />
         </div>
       </FormField>
-    </Dialog>
+    </SubPage>
   )
 }

@@ -5,7 +5,7 @@
 // Reads every workspace's numbers, so this file has a database of its own (INSTANCE_WIDE_FILES).
 
 import { phone_numbers } from '@linedesk/db'
-import { devProvider } from '@linedesk/telephony'
+import { devProvider, inboundAllowlistFromEnv } from '@linedesk/telephony'
 import {
   ListSIPInboundTrunkResponse,
   ListUpdate,
@@ -31,10 +31,26 @@ const env = {
 }
 
 type Trunk = { sipTrunkId: string; name: string; numbers?: string[]; allowedAddresses?: string[] }
+type Rule = { sip_dispatch_rule_id: string; name: string; trunk_ids: string[] }
 
-/** LiveKit's SIP API with these inbound trunks; records every request. */
-function fakeLivekit(trunks: Trunk[], { failWith }: { failWith?: number } = {}) {
+/**
+ * LiveKit's SIP API with these inbound trunks and dispatch rules (by default the install's, bound to its trunk);
+ * records every request. `refuseAddresses`: a trunk with an address list is refused (LiveKit Cloud before support
+ * enabled it). `refuseUpdate`: a change of a trunk's numbers is refused.
+ */
+function fakeLivekit(
+  trunks: Trunk[],
+  {
+    failWith,
+    rules = trunks
+      .filter(t => t.name === INBOUND_TRUNK_NAME)
+      .map(t => ({ sip_dispatch_rule_id: `SDR_${t.sipTrunkId}`, name: INBOUND_TRUNK_NAME, trunk_ids: [t.sipTrunkId] })),
+    refuseAddresses = false,
+    refuseUpdate = false,
+  }: { failWith?: number; rules?: Rule[]; refuseAddresses?: boolean; refuseUpdate?: boolean } = {},
+) {
   const requests: { method: string; body: Record<string, unknown> }[] = []
+  let next = 1
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = String(input).split('/').pop()!
     const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
@@ -47,7 +63,36 @@ function fakeLivekit(trunks: Trunk[], { failWith }: { failWith?: number } = {}) 
           emitDefaultValues: true,
         }),
       )
+    if (method === 'ListSIPDispatchRule') return Response.json({ items: rules })
+    if (method === 'CreateSIPInboundTrunk') {
+      // As LiveKit: every field read strictly.
+      const trunk = SIPInboundTrunkInfo.fromJson((body as { trunk: never }).trunk)
+      if (refuseAddresses && trunk.allowedAddresses.length)
+        return Response.json(
+          { code: 'permission_denied', msg: 'allowed addresses are not enabled for this project' },
+          { status: 403 },
+        )
+      trunk.sipTrunkId = `ST_made${next++}`
+      trunks.push({
+        sipTrunkId: trunk.sipTrunkId,
+        name: trunk.name,
+        numbers: trunk.numbers,
+        allowedAddresses: trunk.allowedAddresses,
+      })
+      return Response.json(trunk.toJson({ useProtoFieldName: true, emitDefaultValues: true }))
+    }
+    if (method === 'CreateSIPDispatchRule') {
+      const made = {
+        sip_dispatch_rule_id: `SDR_made${next++}`,
+        name: String(body.name),
+        trunk_ids: body.trunkIds as string[],
+      }
+      rules.push(made)
+      return Response.json(made)
+    }
     if (method === 'UpdateSIPInboundTrunk') {
+      if (refuseUpdate)
+        return Response.json({ code: 'invalid_argument', msg: 'number on another trunk' }, { status: 400 })
       // As LiveKit: an unknown field is refused, a request without the trunk id too.
       const request = UpdateSIPInboundTrunkRequest.fromJson(body as never)
       if (!request.sipTrunkId)
@@ -60,8 +105,8 @@ function fakeLivekit(trunks: Trunk[], { failWith }: { failWith?: number } = {}) 
     }
     return Response.json({ code: 'bad_route', msg: 'no fake' }, { status: 404 })
   }) as unknown as typeof globalThis.fetch
-  const writes = () => requests.filter(r => r.method !== 'ListSIPInboundTrunk')
-  return { fetch, requests, writes }
+  const writes = () => requests.filter(r => !r.method.startsWith('List'))
+  return { fetch, requests, writes, trunks, rules }
 }
 
 const connected = async () =>
@@ -127,10 +172,81 @@ test('writes exactly the connected numbers, only the numbers, and only the trunk
   expect(again.writes()).toEqual([])
 })
 
-test('no trunk yet (setup-sip makes it): nothing is created', async () => {
+test('no trunk yet: made as setup-sip makes it, with the dispatch rule that sends its calls to the agent', async () => {
+  const numbers = await connected()
   const livekit = fakeLivekit([{ sipTrunkId: 'ST_x', name: 'something-else', numbers: ['+15035550100'] }])
-  expect(await syncInboundTrunk({ env, fetch: livekit.fetch })).toEqual({ status: 'missing' })
-  expect(livekit.writes()).toEqual([])
+  expect(await syncInboundTrunk({ env, fetch: livekit.fetch })).toEqual({ status: 'created', numbers })
+  const [create, rule] = livekit.writes()
+  expect(create).toEqual({
+    method: 'CreateSIPInboundTrunk',
+    body: {
+      trunk: {
+        name: INBOUND_TRUNK_NAME,
+        numbers,
+        allowedAddresses: inboundAllowlistFromEnv({}).addresses,
+        includeHeaders: 'SIP_ALL_HEADERS',
+        maxCallDuration: '7200s',
+        media: { encryption: 'SIP_MEDIA_ENCRYPT_DISABLE' },
+      },
+    },
+  })
+  expect(rule).toMatchObject({
+    method: 'CreateSIPDispatchRule',
+    body: {
+      name: INBOUND_TRUNK_NAME,
+      trunkIds: ['ST_made1'],
+      rule: { dispatchRuleIndividual: { roomPrefix: 'call-' } },
+      roomConfig: { agents: [{ agentName: 'linedesk' }] },
+    },
+  })
+  expect(livekit.writes()).toHaveLength(2)
+
+  // Made once: the next sync only checks.
+  expect(await syncInboundTrunk({ env, fetch: livekit.fetch })).toEqual({ status: 'unchanged' })
+  expect(livekit.writes()).toHaveLength(2)
+})
+
+test('the trunk follows LIVEKIT_SIP_ALLOWED_ADDRESSES and LIVEKIT_SIP_TLS', async () => {
+  const livekit = fakeLivekit([])
+  await syncInboundTrunk({
+    env: { ...env, LIVEKIT_SIP_ALLOWED_ADDRESSES: '192.0.2.0/24', LIVEKIT_SIP_TLS: 'require' },
+    fetch: livekit.fetch,
+  })
+  expect(livekit.trunks[0]).toMatchObject({ name: INBOUND_TRUNK_NAME, allowedAddresses: ['192.0.2.0/24'] })
+  expect(livekit.writes()[0]!.body).toMatchObject({ trunk: { media: { encryption: 'SIP_MEDIA_ENCRYPT_REQUIRE' } } })
+})
+
+test('LiveKit Cloud refusing the address list: no trunk at all, never one open to every address', async () => {
+  const cloud = { ...env, LIVEKIT_URL: 'wss://brightwater-x1y2.livekit.cloud' }
+  const alert = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const livekit = fakeLivekit([], { refuseAddresses: true })
+  await expect(syncInboundTrunk({ env: cloud, fetch: livekit.fetch })).rejects.toThrow('CreateSIPInboundTrunk')
+  expect(alert.mock.calls.flat().join(' ')).toMatch(
+    /ALERT .*LiveKit Cloud refused the carrier address list.*LIVEKIT_SIP_ALLOWED_ADDRESSES=any/,
+  )
+  expect(livekit.trunks).toEqual([])
+  expect(livekit.writes().filter(w => w.method === 'CreateSIPInboundTrunk')).toHaveLength(1)
+
+  // Anywhere else the refusal is LiveKit's own error.
+  const own = fakeLivekit([], { refuseAddresses: true })
+  await expect(syncInboundTrunk({ env, fetch: own.fetch })).rejects.toThrow('CreateSIPInboundTrunk')
+  expect(own.trunks).toEqual([])
+
+  // An open trunk only when the operator asks for it.
+  const open = fakeLivekit([], { refuseAddresses: true })
+  expect(
+    await syncInboundTrunk({ env: { ...cloud, LIVEKIT_SIP_ALLOWED_ADDRESSES: 'any' }, fetch: open.fetch }),
+  ).toMatchObject({ status: 'created' })
+  expect(open.trunks).toMatchObject([{ name: INBOUND_TRUNK_NAME, allowedAddresses: [] }])
+})
+
+test('the install trunk failing still writes the dispatch rule with the trunks known, then throws', async () => {
+  const livekit = fakeLivekit([{ sipTrunkId: 'ST_in', name: INBOUND_TRUNK_NAME, numbers: ['+15035550100'] }], {
+    rules: [],
+    refuseUpdate: true,
+  })
+  await expect(syncInboundTrunk({ env, fetch: livekit.fetch })).rejects.toThrow('UpdateSIPInboundTrunk')
+  expect(livekit.rules).toMatchObject([{ name: INBOUND_TRUNK_NAME, trunk_ids: ['ST_in'] }])
 })
 
 test('a number set up takes calls when the command answers, and a released one no longer', async () => {

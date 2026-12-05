@@ -21,6 +21,7 @@ import {
   renameBusiness,
   savedProposal,
   savedTemplate,
+  shownProblems,
   shownTimeZone,
   sourcesLine,
   switchKind,
@@ -381,4 +382,11 @@ describe('the time zone in step 1 (LIN-433)', () => {
       timeZone: 'America/New_York',
     })
   })
+})
+
+test('a field’s problem shows once that field was changed or Continue was tried, never as the page opens', () => {
+  const problems = { kind: 'Choose the kind of business.', phone: 'Finish the number.' }
+  expect(shownProblems(problems, new Set(), false)).toEqual({})
+  expect(shownProblems(problems, new Set(['phone']), false)).toEqual({ phone: 'Finish the number.' })
+  expect(shownProblems(problems, new Set(), true)).toEqual(problems)
 })

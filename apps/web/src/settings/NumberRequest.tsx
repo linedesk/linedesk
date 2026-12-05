@@ -1,0 +1,684 @@
+// A local number where the carrier checks the business first (country-coverage.ts tier `documents`; the
+// numberRequest.* actions, apps/api/src/number-requests.ts). One form, built from the carrier's requirements: only the
+// parts the country asks for, prefilled from what the workspace already knows (numberRequest.getProfile `suggested`).
+// Sent once; the carrier's review usually takes 1 to 3 business days, the number then appears by itself. The list of
+// requests and their state is NumberRequests (Settings › Phone numbers).
+import {
+  type CoverageNumberType,
+  type LetterOfIntentData,
+  missingRequirements,
+  type NumberAreasData,
+  type NumberRequestListData,
+  type NumberRequestSummary,
+  type NumberRequirementsData,
+  nameInSentence,
+  REGULATORY_DOCUMENT_MAX_BYTES,
+  type RegulatoryDraft,
+  type RegulatoryProfileData,
+  type RequirementField,
+  regulatoryDocumentTypes,
+} from '@linedesk/actions'
+import { dollars } from '../onboarding/numberChoiceText.ts'
+import { useT } from '@linedesk/i18n/react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
+import { refreshQuery, useQuery } from '../cachedQuery.ts'
+import { i18n } from '../i18n/index.tsx'
+import { Checkbox } from '../ui/controls.tsx'
+import { Card, FormField, Input, Textarea } from '../ui/form.tsx'
+import { Button, Note } from '../ui/kit.tsx'
+import { callAction, readAction } from './settings-api.ts'
+
+type Loaded = { form: NumberRequirementsData; profile: RegulatoryProfileData; list: NumberRequestListData }
+
+const OPEN: readonly string[] = ['requested', 'submitted', 'pending_review', 'approved']
+
+/** The carrier's file types as the file picker's `accept`. */
+const ACCEPT = regulatoryDocumentTypes.join(',')
+
+async function base64Of(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(text)
+}
+
+/**
+ * The form for a local number in `country`. `onDone` once it is sent (the request then shows in NumberRequests);
+ * `onCancel` goes back (to the number of another country, in Add number).
+ */
+export function NumberRequestForm({
+  country,
+  numberType,
+  onDone,
+  onCancel,
+}: {
+  country: string
+  /** The number type to order (the phone step's number choice); default: the country's own type. */
+  numberType?: CoverageNumberType
+  onDone: () => void
+  onCancel: () => void
+}) {
+  const t = useT()
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [loadProblem, setLoadProblem] = useState<string | null>(null)
+  const [draft, setDraft] = useState<RegulatoryDraft>({})
+  const [locality, setLocality] = useState('')
+  const [signer, setSigner] = useState({ name: '', title: '', confirmed: false })
+  const [letter, setLetter] = useState<LetterOfIntentData | null>(null)
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [tried, setTried] = useState(false)
+  const [sent, setSent] = useState<'review' | 'ordered' | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const [form, profile, list] = await Promise.all([
+        readAction<NumberRequirementsData>('numberRequest.requirements', {
+          country,
+          ...(numberType ? { numberType } : {}),
+        }),
+        readAction<RegulatoryProfileData>('numberRequest.getProfile'),
+        readAction<NumberRequestListData>('numberRequest.list'),
+      ])
+      setLoaded({ form, profile, list })
+      setDraft(current => (Object.keys(current).length ? current : profile.suggested))
+      setSigner(s =>
+        s.name
+          ? s
+          : {
+              ...s,
+              name: [profile.suggested.contact?.first_name, profile.suggested.contact?.last_name]
+                .filter(Boolean)
+                .join(' '),
+            },
+      )
+    } catch (e) {
+      setLoadProblem((e as Error).message)
+    }
+  }, [country, numberType])
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const form = loaded?.form
+  const approved = !!loaded?.list.groups.some(
+    g =>
+      g.country === country &&
+      g.numberType === form?.numberType &&
+      g.status === 'approved' &&
+      (!form?.byArea || g.locality === null || g.locality === locality),
+  )
+  const fields = form?.fields ?? []
+  const loi = fields.some(f => 'loi' in f.source)
+  const missing = useMemo(
+    () => (form ? missingRequirements(form.fields, draft, loaded?.profile.documents ?? []) : []),
+    [form, draft, loaded],
+  )
+  const countryName = nameInSentence(country, i18n())
+
+  if (loadProblem)
+    return (
+      <Note tone="danger" action={<Button onClick={onCancel}>{t('settings.phone.request.back')}</Button>}>
+        {loadProblem}
+      </Note>
+    )
+  if (!loaded || !form) return <p className="help">{t('settings.phone.request.loading')}</p>
+
+  if (sent)
+    return (
+      <div className="nr-sent">
+        <Note tone="success" title={t('settings.phone.request.sentTitle', { country: countryName })}>
+          {sent === 'ordered' ? t('settings.phone.request.sentOrdered') : t('settings.phone.request.sentReview')}
+        </Note>
+        <div className="nr-actions">
+          <Button variant="primary" onClick={onDone}>
+            {t('settings.phone.request.done')}
+          </Button>
+        </div>
+      </div>
+    )
+
+  if (!form.available)
+    return (
+      <Note tone="neutral" action={<Button onClick={onCancel}>{t('settings.phone.request.back')}</Button>}>
+        {t('settings.phone.request.unavailable', { country: countryName, why: form.unavailable ?? 'country' })}
+      </Note>
+    )
+
+  const setContact = (key: 'first_name' | 'last_name' | 'email' | 'phone', value: string) =>
+    setDraft(d => ({ ...d, contact: { ...d.contact, [key]: value } }))
+  const setAddress = (key: 'street' | 'extended' | 'city' | 'postal_code' | 'region', value: string) =>
+    setDraft(d => ({ ...d, address: { ...d.address, [key]: value, country: d.address?.country ?? country } }))
+  const set = (key: 'legal_name' | 'registration_number' | 'tax_id' | 'website' | 'use_case', value: string) =>
+    setDraft(d => ({ ...d, [key]: value }))
+  const setValue = (id: string, value: string) => setDraft(d => ({ ...d, values: { ...d.values, [id]: value } }))
+  const isMissing = (id: string) => tried && missing.includes(id)
+  const needs = (field: string) => form.profile.includes(field as never)
+  const contactField = fields.find(f => 'contact' in f.source)
+  const addressField = fields.find(f => 'address' in f.source)
+  const own = fields.filter(f => 'text' in f.source || 'document' in f.source)
+
+  async function upload(field: RequirementField, file: File) {
+    if (!(regulatoryDocumentTypes as readonly string[]).includes(file.type))
+      return setProblem(t('settings.phone.request.fileType'))
+    if (file.size > REGULATORY_DOCUMENT_MAX_BYTES) return setProblem(t('settings.phone.request.fileSize'))
+    setProblem(null)
+    try {
+      await callAction('numberRequest.uploadDocument', {
+        requirementId: field.id,
+        filename: file.name,
+        contentType: file.type,
+        content: await base64Of(file),
+      })
+      const profile = await readAction<RegulatoryProfileData>('numberRequest.getProfile')
+      setLoaded(l => (l ? { ...l, profile } : l))
+    } catch (e) {
+      setProblem((e as Error).message)
+    }
+  }
+
+  async function showLetter() {
+    setProblem(null)
+    try {
+      setLetter(
+        await readAction<LetterOfIntentData>('numberRequest.letterOfIntent', {
+          country,
+          numberType: form?.numberType,
+          ...(locality ? { locality } : {}),
+        }),
+      )
+    } catch (e) {
+      setProblem((e as Error).message)
+    }
+  }
+
+  async function send() {
+    setTried(true)
+    if (!approved && missing.length) return setProblem(t('settings.phone.request.missing'))
+    if (form?.byArea && !locality) return setProblem(t('settings.phone.request.pickArea'))
+    if (loi && (!letter || !signer.name.trim() || !signer.confirmed))
+      return setProblem(t('settings.phone.request.signLetter'))
+    setProblem(null)
+    setSending(true)
+    try {
+      if (!approved) {
+        const { values, ...rest } = draft
+        await callAction('numberRequest.saveProfile', {
+          ...rest,
+          website: rest.website ?? '',
+          address: { ...rest.address, country: rest.address?.country ?? country },
+          values: values ?? {},
+        })
+      }
+      await callAction('numberRequest.create', {
+        country,
+        numberType: form?.numberType,
+        ...(locality ? { locality } : {}),
+        ...(loi && letter
+          ? {
+              e164: letter.e164,
+              letter: {
+                signerName: signer.name.trim(),
+                ...(signer.title.trim() ? { signerTitle: signer.title.trim() } : {}),
+                confirmed: true,
+              },
+            }
+          : {}),
+      })
+      setSent(approved ? 'ordered' : 'review')
+      // The card under the numbers shows the new request at once (core rule 3).
+      void refreshQuery(REQUESTS)
+    } catch (e) {
+      setProblem((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <form
+      className="nr-form"
+      onSubmit={e => {
+        e.preventDefault()
+        void send()
+      }}
+    >
+      <div className="st-pn-t">
+        <b>{t('settings.phone.request.titleType', { country: countryName, type: form.numberType })}</b>
+        <span className="help">
+          {approved
+            ? t('settings.phone.request.introApproved', { country: countryName })
+            : t('settings.phone.request.intro', { country: countryName })}
+        </span>
+      </div>
+      {!form.inStock && <Note tone="info">{t('settings.phone.request.noStock', { country: countryName })}</Note>}
+
+      {form.byArea && (
+        <AreaPicker country={country} numberType={form.numberType} value={locality} onPick={setLocality} />
+      )}
+
+      {!approved && (
+        <>
+          <Section title={t('settings.phone.request.business')}>
+            <TextField
+              id="nr-legal"
+              label={t('settings.phone.request.legalName')}
+              value={draft.legal_name}
+              onChange={v => set('legal_name', v)}
+              invalid={tried && !draft.legal_name?.trim()}
+            />
+            {needs('registration_number') && (
+              <TextField
+                id="nr-reg"
+                label={t('settings.phone.request.registration')}
+                value={draft.registration_number}
+                onChange={v => set('registration_number', v)}
+                invalid={fields.some(
+                  f => 'profile' in f.source && f.source.profile === 'registration_number' && isMissing(f.id),
+                )}
+              />
+            )}
+            {needs('tax_id') && (
+              <TextField
+                id="nr-tax"
+                label={t('settings.phone.request.taxId')}
+                value={draft.tax_id}
+                onChange={v => set('tax_id', v)}
+                invalid={fields.some(f => 'profile' in f.source && f.source.profile === 'tax_id' && isMissing(f.id))}
+              />
+            )}
+            {needs('website') && (
+              <TextField
+                id="nr-web"
+                label={t('settings.phone.request.website')}
+                value={draft.website}
+                onChange={v => set('website', v)}
+              />
+            )}
+            {needs('use_case') && (
+              <FormField id="nr-use" label={t('settings.phone.request.useCase')}>
+                <Textarea
+                  id="nr-use"
+                  rows={2}
+                  value={draft.use_case ?? ''}
+                  placeholder={t('settings.phone.request.useCasePlaceholder')}
+                  onChange={e => set('use_case', e.target.value)}
+                />
+              </FormField>
+            )}
+          </Section>
+
+          <Section title={t('settings.phone.request.address')} note={addressNote(form.addressScope, countryName)}>
+            <TextField
+              id="nr-street"
+              label={t('settings.phone.request.street')}
+              value={draft.address?.street}
+              onChange={v => setAddress('street', v)}
+              invalid={!!addressField && isMissing(addressField.id) && !draft.address?.street?.trim()}
+            />
+            <TextField
+              id="nr-extended"
+              label={t('settings.phone.request.extended')}
+              value={draft.address?.extended}
+              onChange={v => setAddress('extended', v)}
+            />
+            <div className="nr-row">
+              <TextField
+                id="nr-postal"
+                label={t('settings.phone.request.postalCode')}
+                value={draft.address?.postal_code}
+                onChange={v => setAddress('postal_code', v)}
+                invalid={!!addressField && isMissing(addressField.id) && !draft.address?.postal_code?.trim()}
+              />
+              <TextField
+                id="nr-city"
+                label={t('settings.phone.request.city')}
+                value={draft.address?.city}
+                onChange={v => setAddress('city', v)}
+                invalid={!!addressField && isMissing(addressField.id) && !draft.address?.city?.trim()}
+              />
+            </div>
+          </Section>
+
+          <Section title={t('settings.phone.request.contact')}>
+            <div className="nr-row">
+              <TextField
+                id="nr-first"
+                label={t('settings.phone.request.firstName')}
+                value={draft.contact?.first_name}
+                onChange={v => setContact('first_name', v)}
+                invalid={tried && !draft.contact?.first_name?.trim()}
+              />
+              <TextField
+                id="nr-last"
+                label={t('settings.phone.request.lastName')}
+                value={draft.contact?.last_name}
+                onChange={v => setContact('last_name', v)}
+                invalid={tried && !draft.contact?.last_name?.trim()}
+              />
+            </div>
+            <div className="nr-row">
+              <TextField
+                id="nr-email"
+                label={t('settings.phone.request.email')}
+                type="email"
+                value={draft.contact?.email}
+                onChange={v => setContact('email', v)}
+                invalid={!!contactField && tried && !draft.contact?.email?.trim()}
+              />
+              <TextField
+                id="nr-phone"
+                label={t('settings.phone.request.phone')}
+                type="tel"
+                value={draft.contact?.phone}
+                onChange={v => setContact('phone', v.replace(/[^\d+]/g, ''))}
+                placeholder="+"
+                invalid={!!contactField && tried && !draft.contact?.phone?.trim()}
+              />
+            </div>
+          </Section>
+
+          {own.length > 0 && (
+            <Section title={t('settings.phone.request.carrierAsks', { country: countryName })}>
+              {own.map(field =>
+                'document' in field.source ? (
+                  <DocumentField
+                    key={field.id}
+                    field={field}
+                    file={loaded.profile.documents.find(d => d.requirementId === field.id)?.filename ?? null}
+                    invalid={isMissing(field.id)}
+                    onFile={file => void upload(field, file)}
+                  />
+                ) : (
+                  <TextField
+                    key={field.id}
+                    id={`nr-v-${field.id}`}
+                    label={field.name}
+                    description={field.description && field.description.length <= 140 ? field.description : undefined}
+                    placeholder={field.example}
+                    value={draft.values?.[field.id]}
+                    onChange={v => setValue(field.id, v)}
+                    invalid={isMissing(field.id)}
+                  />
+                ),
+              )}
+            </Section>
+          )}
+        </>
+      )}
+
+      {loi && (
+        <Section title={t('settings.phone.request.letter')} note={t('settings.phone.request.letterNote')}>
+          {letter ? (
+            <>
+              <p className="help">
+                {t('settings.phone.request.letterFor', { number: letter.e164 })}{' '}
+                <a href={`data:application/pdf;base64,${letter.pdf}`} download="letter-of-intent.pdf">
+                  {t('settings.phone.request.letterOpen')}
+                </a>
+              </p>
+              <div className="nr-row">
+                <TextField
+                  id="nr-signer"
+                  label={t('settings.phone.request.signer')}
+                  value={signer.name}
+                  onChange={v => setSigner(s => ({ ...s, name: v }))}
+                />
+                <TextField
+                  id="nr-signer-title"
+                  label={t('settings.phone.request.signerTitle')}
+                  value={signer.title}
+                  onChange={v => setSigner(s => ({ ...s, title: v }))}
+                />
+              </div>
+              <Checkbox
+                checked={signer.confirmed}
+                onChange={on => setSigner(s => ({ ...s, confirmed: on }))}
+                label={t('settings.phone.request.signConfirm', { name: draft.legal_name || '' })}
+              />
+            </>
+          ) : (
+            <div>
+              <Button size="sm" onClick={() => void showLetter()} disabled={form.byArea && !locality}>
+                {t('settings.phone.request.letterShow')}
+              </Button>
+            </div>
+          )}
+        </Section>
+      )}
+
+      {problem && (
+        <p className="k-field-msg" role="alert">
+          {problem}
+        </p>
+      )}
+      <p className="help nr-foot">
+        {t('settings.phone.request.privacy')}
+        {form.monthlyCents !== null &&
+          ' ' +
+            t('settings.phone.request.price', {
+              amount: dollars(form.monthlyCents),
+            })}
+      </p>
+      <div className="nr-actions">
+        <Button variant="ghost" onClick={onCancel}>
+          {t('settings.phone.request.back')}
+        </Button>
+        <Button variant="primary" type="submit" busy={sending}>
+          {approved ? t('settings.phone.request.order') : t('settings.phone.request.send')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function addressNote(scope: NumberRequirementsData['addressScope'], country: string): string | undefined {
+  if (scope === 'national') return i18n().t('settings.phone.request.addressNational', { country })
+  if (scope === 'area') return i18n().t('settings.phone.request.addressArea')
+  return undefined
+}
+
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <fieldset className="nr-section">
+      <legend>{title}</legend>
+      {note && <p className="help">{note}</p>}
+      {children}
+    </fieldset>
+  )
+}
+
+function TextField({
+  id,
+  label,
+  description,
+  value,
+  onChange,
+  invalid,
+  placeholder,
+  type = 'text',
+}: {
+  id: string
+  label: string
+  description?: string
+  value: string | undefined
+  onChange: (value: string) => void
+  invalid?: boolean
+  placeholder?: string
+  type?: string
+}) {
+  return (
+    <FormField id={id} label={label} description={description} className="nr-field">
+      <Input
+        id={id}
+        type={type}
+        value={value ?? ''}
+        placeholder={placeholder}
+        invalid={invalid}
+        onChange={e => onChange(e.target.value)}
+      />
+    </FormField>
+  )
+}
+
+/** The carrier's own explanation of a requirement (English, often long): folded, one click away. */
+function CarrierNote({ text }: { text: string }) {
+  const t = useT()
+  return (
+    <details className="nr-note">
+      <summary>{t('settings.phone.request.whatCounts')}</summary>
+      <p className="help">{text}</p>
+    </details>
+  )
+}
+
+function DocumentField({
+  field,
+  file,
+  invalid,
+  onFile,
+}: {
+  field: RequirementField
+  file: string | null
+  invalid: boolean
+  onFile: (file: File) => void
+}) {
+  const t = useT()
+  const id = `nr-doc-${field.id}`
+  return (
+    <FormField id={id} label={field.name} className="nr-field">
+      {field.description && <CarrierNote text={field.description} />}
+      <div className={invalid ? 'nr-doc is-invalid' : 'nr-doc'}>
+        <span className={file ? 'nr-doc-name' : 'nr-doc-name help'}>{file ?? t('settings.phone.request.noFile')}</span>
+        <label className="k-btn k-btn-secondary k-btn-sm" htmlFor={id}>
+          <span>{file ? t('settings.phone.request.replaceFile') : t('settings.phone.request.chooseFile')}</span>
+        </label>
+        <input
+          id={id}
+          type="file"
+          accept={ACCEPT}
+          hidden
+          onChange={e => {
+            const picked = e.target.files?.[0]
+            if (picked) onFile(picked)
+            e.target.value = ''
+          }}
+        />
+      </div>
+    </FormField>
+  )
+}
+
+/** A place as the carrier writes it (often in capitals: LONDON), as people write it (London). */
+const areaName = (area: string) =>
+  area === area.toUpperCase() ? area.toLowerCase().replace(/(^|[\s-])\p{L}/gu, m => m.toUpperCase()) : area
+
+function AreaPicker({
+  country,
+  numberType,
+  value,
+  onPick,
+}: {
+  country: string
+  numberType: string
+  value: string
+  onPick: (area: string) => void
+}) {
+  const t = useT()
+  const [query, setQuery] = useState(value)
+  const [areas, setAreas] = useState<string[]>([])
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      readAction<NumberAreasData>('numberRequest.areas', { country, numberType, query, limit: 12 })
+        .then(data => setAreas(data.areas))
+        .catch(() => setAreas([]))
+    }, 200)
+    return () => clearTimeout(timer)
+  }, [country, numberType, query])
+  return (
+    <FormField id="nr-area" label={t('settings.phone.request.area')} className="nr-field">
+      <Input
+        id="nr-area"
+        value={query}
+        placeholder={t('settings.phone.request.areaPlaceholder')}
+        onChange={e => {
+          setQuery(e.target.value)
+          onPick('')
+        }}
+      />
+      {!value && areas.length > 0 && (
+        <div className="nr-areas" role="listbox">
+          {areas.map(area => (
+            <button
+              key={area}
+              type="button"
+              role="option"
+              aria-selected={false}
+              className="nr-area"
+              onClick={() => {
+                onPick(area)
+                setQuery(areaName(area))
+              }}
+            >
+              {areaName(area)}
+            </button>
+          ))}
+        </div>
+      )}
+    </FormField>
+  )
+}
+
+/** The workspace's checks and requests (numberRequest.list), one cached query for the card and the form. */
+const REQUESTS = 'numberRequest.list'
+const loadRequests = () => readAction<NumberRequestListData>('numberRequest.list')
+
+/** Where the workspace's local-number requests stand (Settings › Phone numbers); nothing while it has none. */
+export function NumberRequests({ canEdit }: { canEdit: boolean }) {
+  const t = useT()
+  const list = useQuery(canEdit ? REQUESTS : null, loadRequests).data ?? null
+  const [busy, setBusy] = useState<string | null>(null)
+  const shown = (list?.requests ?? []).filter(r => r.status !== 'active' && r.status !== 'cancelled')
+  if (!canEdit || shown.length === 0) return null
+  async function cancel(r: NumberRequestSummary) {
+    setBusy(r.id)
+    try {
+      await callAction('numberRequest.cancel', { requestId: r.id })
+      await refreshQuery(REQUESTS)
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <Card id="st-phone-requests" learnMore="phone-numbers" title={t('settings.phone.requests.title')}>
+      <ul className="nr-list">
+        {shown.map(r => {
+          const group = list?.groups.find(g => g.id === r.groupId)
+          return (
+            <li key={r.id} className="nr-item">
+              <div>
+                <b>
+                  {r.locality
+                    ? t('settings.phone.requests.itemArea', {
+                        country: nameInSentence(r.country, i18n()),
+                        locality: areaName(r.locality),
+                      })
+                    : t('settings.phone.requests.item', { country: nameInSentence(r.country, i18n()) })}
+                </b>
+                <span className="help">
+                  {t('settings.phone.requests.status', { status: r.status })}
+                  {(r.reason ?? group?.reason) && ` ${r.reason ?? group?.reason}`}
+                </span>
+              </div>
+              {OPEN.includes(r.status) && (
+                <Button size="sm" variant="ghost" busy={busy === r.id} onClick={() => void cancel(r)}>
+                  {t('settings.phone.requests.cancel')}
+                </Button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}

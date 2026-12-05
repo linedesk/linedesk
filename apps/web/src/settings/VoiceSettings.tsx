@@ -837,12 +837,12 @@ export function VoiceSettings({
 
   if (options && !provider)
     return (
-      <Section id="as-voice" title={t('settings.voice.title')}>
+      <Section learnMore="voice" id="as-voice" title={t('settings.voice.title')}>
         <MissingProviderNote kind="voice" />
       </Section>
     )
   return (
-    <Section id="as-voice" title={t('settings.voice.title')} help={t('settings.voice.help')}>
+    <Section learnMore="voice" id="as-voice" title={t('settings.voice.title')} help={t('settings.voice.help')}>
       <div className="vp-group-label" id="vp-suggested">
         {t('settings.voice.suggested')}
       </div>
@@ -973,7 +973,7 @@ export function VoiceLoading({ children }: { children: ReactNode }) {
   const { data, error, reload } = useVoiceOptions()
   if (data) return children
   return (
-    <Section id="as-voice" title={t('settings.voice.title')}>
+    <Section learnMore="voice" id="as-voice" title={t('settings.voice.title')}>
       <Loading
         what={t('settings.voice.loadWhat')}
         loading
@@ -1057,7 +1057,12 @@ export function RealtimeVoiceSettings({
   )
   const failure = preview.failed
   return (
-    <Section id="as-voice" title={t('settings.assistant.realtimeVoice.title')} help={t('settings.voice.realtime.help')}>
+    <Section
+      learnMore="voice"
+      id="as-voice"
+      title={t('settings.assistant.realtimeVoice.title')}
+      help={t('settings.voice.realtime.help')}
+    >
       <div className="vp-group-label" id="vp-suggested">
         {t('settings.voice.suggested')}
       </div>

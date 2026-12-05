@@ -51,21 +51,15 @@ export function countryOptions(resolvedCountry: string, source: WorkspaceCountry
 }
 
 /**
- * Only the countries a workspace may be in (`served`), in that order, plus the one it has (`value`) when that is
- * another (a workspace that came to a Cloud bill from elsewhere still shows its country). "Automatic" stays first. No
- * group headings: the list is short.
+ * Only the countries a workspace may be in (`served`: on Linedesk Cloud nearly every country, global rollout
+ * 2026-12-04), in the phone field's order with its headings (common countries first), plus the one it has (`value`)
+ * when that is another (a workspace that came to a Cloud bill from elsewhere still shows its country). "Automatic"
+ * stays first.
  */
 export function servedOptions(all: readonly SearchOption[], served: readonly string[], value: string): SearchOption[] {
-  const byCode = new Map(all.map(o => [o.value, o]))
-  const codes = [...served, ...(value && value !== AUTOMATIC && !served.includes(value) ? [value] : [])]
-  const automatic = all.filter(o => o.value === AUTOMATIC)
-  const countries = codes.flatMap(code => {
-    const option = byCode.get(code)
-    if (!option) return []
-    const { group: _group, ...rest } = option
-    return [rest]
-  })
-  return [...automatic, ...countries]
+  const offered = new Set(served)
+  if (value && value !== AUTOMATIC) offered.add(value)
+  return all.filter(o => o.value === AUTOMATIC || offered.has(o.value))
 }
 
 /** The country search of the phone field (name, ISO code), with "Automatic" kept when it matches. */

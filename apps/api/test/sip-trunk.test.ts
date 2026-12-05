@@ -28,6 +28,7 @@ type Trunk = {
   numbers: string[]
   auth_username?: string
   auth_password?: string
+  allowed_addresses?: string[]
   metadata?: string
   max_call_duration?: string
   include_headers?: string
@@ -54,6 +55,7 @@ function fakeLivekit() {
     numbers: t.numbers ?? [],
     auth_username: t.authUsername,
     auth_password: t.authPassword,
+    allowed_addresses: t.allowedAddresses,
     metadata: t.metadata,
     max_call_duration: t.maxCallDuration,
     include_headers: t.includeHeaders,
@@ -264,6 +266,8 @@ describe('sipTrunk.connectNumber', () => {
       username: data.username,
       active: true,
       outbound: null,
+      trusted: null,
+      providerAddresses: { twilio: expect.any(Array), telnyx: expect.any(Array) },
     })
   })
 
@@ -337,6 +341,51 @@ describe('sipTrunk.newPassword', () => {
       .from(commands)
       .where(and(eq(commands.workspace_id, a.id), eq(commands.action, 'sipTrunk.newPassword')))
     expect(JSON.stringify(logged)).not.toContain(res.body.data.password)
+  })
+})
+
+describe('trusted addresses (sipTrunk.setTrusted)', () => {
+  test('the trunk takes calls from the addresses without the password; null brings the password back', async () => {
+    const e164 = number()
+    const made = (await act(e.owner, 'sipTrunk.connectNumber', { e164 })).body.data
+    const id = livekit.own(e.id)!.sip_trunk_id
+    const twilio = ['54.172.60.0/30', '35.156.191.128/30']
+    const res = await act(e.owner, 'sipTrunk.setTrusted', { addresses: twilio })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ trusted: twilio, username: made.username })
+    expect(livekit.own(e.id)).toMatchObject({
+      sip_trunk_id: id,
+      numbers: [e164],
+      auth_username: '',
+      auth_password: '',
+      allowed_addresses: twilio,
+    })
+    const back = await act(e.owner, 'sipTrunk.setTrusted', { addresses: null })
+    expect(back.body.data.trusted).toBeNull()
+    expect(livekit.own(e.id)).toMatchObject({ auth_username: made.username, auth_password: made.password })
+    expect(livekit.own(e.id)!.allowed_addresses).toBeUndefined()
+  })
+
+  test('on LiveKit Cloud before support enabled address lists: refused (the trunk would take anyone)', async () => {
+    vi.stubEnv('LIVEKIT_URL', 'wss://brightwater-x1y2.livekit.cloud')
+    const refused = await act(e.owner, 'sipTrunk.setTrusted', { addresses: ['185.45.152.1'] })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error).toMatch(/cannot limit calls to trusted addresses/)
+    // Back to the password is always allowed.
+    expect((await act(e.owner, 'sipTrunk.setTrusted', { addresses: null })).status).toBe(200)
+    vi.stubEnv('LIVEKIT_CLOUD_ALLOWLIST', 'enabled')
+    expect((await act(e.owner, 'sipTrunk.setTrusted', { addresses: ['185.45.152.1'] })).status).toBe(200)
+    expect((await act(e.owner, 'sipTrunk.setTrusted', { addresses: null })).status).toBe(200)
+  })
+
+  test('refuses what is not an address, a range wider than /16, and members', async () => {
+    for (const addresses of [['0.0.0.0/0'], ['10.0.0.0/8'], ['sip.twilio.com'], ['300.1.1.1'], []])
+      expect((await act(e.owner, 'sipTrunk.setTrusted', { addresses })).status).toBe(422)
+    expect(
+      (await act(e.owner, 'sipTrunk.setTrusted', { addresses: ['2600:1f18::/32', '185.45.152.0/24'] })).status,
+    ).toBe(200)
+    expect((await act(inWs(member, a), 'sipTrunk.setTrusted', { addresses: ['185.45.152.1'] })).status).toBe(403)
+    expect(mayRunWhileImpersonating(actions.get('sipTrunk.setTrusted')!, { edits: true })).toBe(false)
   })
 })
 
@@ -583,10 +632,12 @@ describe('an install without a carrier', () => {
     expect(livekit.rules).toHaveLength(1)
     expect(livekit.rules[0]).toMatchObject({
       name: INBOUND_TRUNK_NAME,
-      trunk_ids: [own.sip_trunk_id],
       rule: { dispatchRuleIndividual: { roomPrefix: 'call-' } },
       roomConfig: { agents: [{ agentName: 'linedesk' }] },
     })
+    // Other workspaces here have carrier numbers: the install's trunk is made for them too, and bound to the rule.
+    const install = livekit.trunks.filter(t => t.name === INBOUND_TRUNK_NAME).map(t => t.sip_trunk_id)
+    expect(livekit.rules[0]!.trunk_ids.sort()).toEqual([...install, own.sip_trunk_id].sort())
     // Made once: the next sync leaves it.
     await syncInboundTrunk({ env, fetch: livekit.fetch })
     expect(livekit.rules).toHaveLength(1)

@@ -1,8 +1,9 @@
 // The voice agent's token: only from inside the install (never through the public site), guessing it
 // is throttled, it must be long, and the S3 secret never goes to the agent: the API starts S3 recordings.
-import { agentTokenProblem, DEV_AGENT_TOKEN } from '@linedesk/actions'
+import { agentPublicEntryProblem, agentTokenProblem, DEV_AGENT_TOKEN } from '@linedesk/actions'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { agentEntryAllowed, agentTokenBucket, INVALID_AGENT_TOKENS_PER_IP } from '../src/context.ts'
+import { issueCallToken } from '../src/agent-token.ts'
 import { s3EgressRequest } from '../src/recording-egress.ts'
 import { assistants, calls } from '@linedesk/db'
 import { eq } from 'drizzle-orm'
@@ -31,23 +32,91 @@ describe('where the agent token works', () => {
   })
 
   test('only the internal listener counts; without the entry header only outside production', () => {
-    expect(agentEntryAllowed('internal', true)).toBe(true)
-    expect(agentEntryAllowed('public', false)).toBe(false)
-    expect(agentEntryAllowed('anything', false)).toBe(false)
+    const off = { publicEntry: false }
+    expect(agentEntryAllowed('internal', { ...off, production: true })).toBe(true)
+    expect(agentEntryAllowed('public', { ...off, production: false })).toBe(false)
+    expect(agentEntryAllowed('public', { ...off, production: true, proto: 'https' })).toBe(false)
+    expect(agentEntryAllowed('anything', { ...off, production: false })).toBe(false)
     // Straight to api:3100 on the install's network, around the proxy.
-    expect(agentEntryAllowed(null, true)).toBe(false)
-    expect(agentEntryAllowed(null, false)).toBe(true)
+    expect(agentEntryAllowed(null, { ...off, production: true })).toBe(false)
+    expect(agentEntryAllowed(null, { ...off, production: false })).toBe(true)
   })
 
-  test('an address that guesses wrong tokens is refused for a while, also with the right one; others are not', async () => {
+  test('AGENT_PUBLIC_ENTRY=on: also the public site, over HTTPS only', () => {
+    const on = { publicEntry: true, production: true }
+    expect(agentEntryAllowed('public', { ...on, proto: 'https' })).toBe(true)
+    expect(agentEntryAllowed('public', { ...on, proto: 'http' })).toBe(false)
+    expect(agentEntryAllowed('public', { ...on, proto: null })).toBe(false)
+    expect(agentEntryAllowed('public', { ...on, proto: 'https,http' })).toBe(false)
+    expect(agentEntryAllowed('anything', { ...on, proto: 'https' })).toBe(false)
+    expect(agentEntryAllowed(null, { ...on, proto: 'https' })).toBe(false)
+    expect(agentEntryAllowed('internal', { ...on, proto: 'http' })).toBe(true)
+  })
+
+  test('AGENT_PUBLIC_ENTRY=on through the API: the agent token works on the public site over HTTPS, never over HTTP', async () => {
+    vi.stubEnv('AGENT_PUBLIC_ENTRY', 'on')
+    try {
+      const https = { 'x-linedesk-entry': 'public', 'x-forwarded-proto': 'https' }
+      const http = { 'x-linedesk-entry': 'public', 'x-forwarded-proto': 'http' }
+      expect((await request(agent(), 'GET', '/v1/agent/provider-config', undefined, https)).status).toBe(200)
+      expect((await request(agent(), 'GET', '/v1/agent/provider-config', undefined, http)).status).toBe(401)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    const https = { 'x-linedesk-entry': 'public', 'x-forwarded-proto': 'https' }
+    expect((await request(agent(), 'GET', '/v1/agent/provider-config', undefined, https)).status).toBe(401)
+  })
+
+  test('AGENT_PUBLIC_ENTRY=on: wrong tokens on the public site lock the address out, a valid one (also a call token) still works', async () => {
+    vi.stubEnv('AGENT_PUBLIC_ENTRY', 'on')
+    try {
+      const ip = randomIp()
+      const from = (token?: string) => ({
+        headers: {
+          ...agent(undefined, token).headers,
+          [FROM]: ip,
+          'x-linedesk-entry': 'public',
+          'x-forwarded-proto': 'https',
+        },
+      })
+      for (let i = 1; i < INVALID_AGENT_TOKENS_PER_IP; i++)
+        expect((await request(from(`guess-${i}`), 'GET', '/v1/agent/provider-config')).status).toBe(401)
+      expect((await request(from('guess-again'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
+      expect((await request(from('ldcall_forged.sig'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
+      expect((await request(from(), 'GET', '/v1/agent/provider-config')).status).toBe(200)
+      const callToken = issueCallToken(ws.id, ws.call.id)
+      expect(
+        (await act({ headers: { ...from(callToken).headers } }, 'call.flagUrgent', { callId: ws.call.id })).status,
+      ).toBe(200)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('AGENT_PUBLIC_ENTRY: on or off only, and on needs a long random agent token', () => {
+    const strong = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'.repeat(2)
+    expect(agentPublicEntryProblem({})).toBeNull()
+    expect(agentPublicEntryProblem({ AGENT_PUBLIC_ENTRY: 'off', AGENT_API_TOKEN: 'short' })).toBeNull()
+    expect(agentPublicEntryProblem({ AGENT_PUBLIC_ENTRY: 'on', AGENT_API_TOKEN: strong })).toBeNull()
+    expect(agentPublicEntryProblem({ AGENT_PUBLIC_ENTRY: 'true', AGENT_API_TOKEN: strong })).toMatch(/on or off/)
+    expect(agentPublicEntryProblem({ AGENT_PUBLIC_ENTRY: 'on' })).toMatch(/at least 64/)
+    expect(agentPublicEntryProblem({ AGENT_PUBLIC_ENTRY: 'on', AGENT_API_TOKEN: strong.slice(0, 48) })).toMatch(
+      /at least 64/,
+    )
+    expect(agentPublicEntryProblem({ AGENT_PUBLIC_ENTRY: 'on', AGENT_API_TOKEN: 'ab'.repeat(40) })).toMatch(/random/)
+  })
+
+  test('an address that guesses wrong tokens is refused for a while; the right token still works there', async () => {
     const ip = randomIp()
     const from = (token?: string) => ({ headers: { ...agent(undefined, token).headers, [FROM]: ip } })
     for (let i = 1; i < INVALID_AGENT_TOKENS_PER_IP; i++) {
       expect((await request(from(`guess-${i}`), 'GET', '/v1/agent/provider-config')).status).toBe(401)
     }
-    // The last allowed guess is answered with 429 at once, and so is everything after it.
+    // The last allowed guess is answered with 429 at once, and so is every wrong token after it.
     expect((await request(from('guess-again'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
-    expect((await request(from(), 'GET', '/v1/agent/provider-config')).status).toBe(429)
+    expect((await request(from('guess-more'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
+    // Someone sharing the agent's address cannot lock the agent out: a valid token always works.
+    expect((await request(from(), 'GET', '/v1/agent/provider-config')).status).toBe(200)
     expect((await request(agent(), 'GET', '/v1/agent/provider-config')).status).toBe(200)
   })
 
@@ -66,8 +135,8 @@ describe('where the agent token works', () => {
       expect((await request(from('10.8.0.2', `stale-${i}`), 'GET', '/v1/agent/provider-config')).status).toBe(401)
     }
     expect((await request(from('10.8.0.2', 'stale-again'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
-    expect((await request(from('10.8.0.2'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
-    // Another voice server and the main server's own agent, from the same address, keep working.
+    // Another voice server's wrong tokens still count on their own (401, not 429).
+    expect((await request(from('10.8.0.3', 'stale-1'), 'GET', '/v1/agent/provider-config')).status).toBe(401)
     expect((await request(from('10.8.0.3'), 'GET', '/v1/agent/provider-config')).status).toBe(200)
     expect((await request(from(null), 'GET', '/v1/agent/provider-config')).status).toBe(200)
   })
@@ -82,7 +151,7 @@ describe('where the agent token works', () => {
       expect((await request(from(i, `guess-${i}`), 'GET', '/v1/agent/provider-config')).status).toBe(401)
     }
     expect((await request(from(100, 'guess-again'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
-    expect((await request(from(101), 'GET', '/v1/agent/provider-config')).status).toBe(429)
+    expect((await request(from(101, 'guess-more'), 'GET', '/v1/agent/provider-config')).status).toBe(429)
   })
 
   test('the count: per address, per voice server only on the internal listener and only for an IPv4 address', () => {

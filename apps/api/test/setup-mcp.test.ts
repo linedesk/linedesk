@@ -1807,15 +1807,19 @@ describe("the phone step's how-to by the workspace's country (LIN-300)", () => {
     }
   })
 
-  test('elsewhere: buying is refused; a number the business has is attached in the app, or with its own account', () => {
-    const how = numberSetupHow(w, 'AT', 'https://app.test')
+  test('elsewhere: buying is refused when no number of another country can be bought either; a number the business has is attached in the app, or with its own account', () => {
+    // Where no local number exists the business takes a US number (foreignNumberOffered); an install that cannot buy
+    // US numbers refuses instead.
+    const noUs = BASE_BUY_OFFERS.filter(o => o.country !== 'US')
+    const how = numberSetupHow(w, 'KP', 'https://app.test', noUs)
     expect(how).not.toContain('purchase: true')
-    expect(how).toContain('Numbers can be bought only for workspaces in US, CA, PR; this one is in AT')
+    expect(how).toContain('Numbers can be bought only for workspaces in CA, PR; this one is in KP')
     noAttach(how)
-    const own = numberSetupHow(w, 'AT', 'https://app.test', BASE_BUY_OFFERS, 'workspace')
+    const own = numberSetupHow(w, 'KP', 'https://app.test', noUs, 'workspace')
     expect(own).not.toContain('purchase: true')
     expect(own).toContain(`phoneNumber_setup { ${w}, e164, purchase: false, mode }`)
     expect(own).toContain(`phoneNumber_listCarrierNumbers { ${w} }`)
+    expect(numberSetupHow(w, 'KP', 'https://app.test')).toContain('purchase: true')
   })
 
   test('Germany once German numbers are on: buy in an offered area code, like the US (LIN-619)', () => {
@@ -1859,7 +1863,7 @@ describe("the phone step's price follows the bill, as the app's note does (LIN-6
   const base = {
     who: 'owner',
     partnerManaged: false,
-    extraNumberCents: null,
+    includedNumberMaxCents: null,
     account: 'install' as const,
     provider: 'telnyx',
     bought: 0,
@@ -1868,15 +1872,15 @@ describe("the phone step's price follows the bill, as the app's note does (LIN-6
   }
 
   test("on a bill: the first number is included in the plan, each further one at the billing rules' price", () => {
-    expect(numberPriceHow({ ...base, extraNumberCents: 300 })).toContain(
+    expect(numberPriceHow({ ...base, includedNumberMaxCents: 300 })).toContain(
       "the first number is included in the owner's plan, nothing extra",
     )
-    const extra = numberPriceHow({ ...base, extraNumberCents: 300, bought: 1 })
-    expect(extra).toContain('each extra number is $3 a month')
-    expect(numberPriceHow({ ...base, extraNumberCents: 250, bought: 2 })).toContain('$2.50 a month')
+    const extra = numberPriceHow({ ...base, includedNumberMaxCents: 300, bought: 1 })
+    expect(extra).toContain('$3 a month')
+    expect(numberPriceHow({ ...base, includedNumberMaxCents: 250, bought: 2 })).toContain('$3 a month')
     expect(extra).not.toMatch(/Telnyx|Puerto Rico/)
     // On the workspace's own carrier account the bill pays nothing: its carrier's price.
-    expect(numberPriceHow({ ...base, extraNumberCents: 300, account: 'workspace' })).toContain('billed by Telnyx')
+    expect(numberPriceHow({ ...base, includedNumberMaxCents: 300, account: 'workspace' })).toContain('billed by Telnyx')
   })
 
   test("no bill: the carrier's list price where the number is bought, every buying country's while none is known", () => {
@@ -1892,7 +1896,7 @@ describe("the phone step's price follows the bill, as the app's note does (LIN-6
   })
 
   test("a white-label client's: no price, its partner pays", () => {
-    const how = numberPriceHow({ ...base, partnerManaged: true, extraNumberCents: 300 })
+    const how = numberPriceHow({ ...base, partnerManaged: true, includedNumberMaxCents: 300 })
     expect(how).toContain('name no price')
     expect(how).not.toContain('$')
   })

@@ -14,6 +14,10 @@
 # container is no longer retried. A stopped container leaves the look-up within a second, and a
 # refused connection is retried meanwhile.
 {
+	# Caddy's admin endpoint, which `caddy reload` (scripts/deploy.sh) uses: Caddy's own default. The all-in-one image
+	# (docker/app-entrypoint.sh) turns it off, since the API shares that container's loopback and must never be able
+	# to reach it (a webhook to 127.0.0.1:2019 could change the routes).
+	admin {$LINEDESK_CADDY_ADMIN:localhost:2019}
 	servers {
 		# Behind your own reverse proxy: its address or range (LINEDESK_TRUSTED_PROXY_RANGES, e.g. the
 		# Docker gateway 172.16.0.0/12), so the X-Forwarded-For it sends is kept and rate limits see each
@@ -86,7 +90,7 @@
 			header_up X-Forwarded-For {client_ip}
 			dynamic a {
 				name {$API_HOST:api}
-				port 3100
+				port {$LINEDESK_API_UPSTREAM_PORT:3100}
 				refresh 1s
 			}
 			lb_try_duration 30s
@@ -105,8 +109,26 @@
 # Inside the compose network only (not published): the voice agent reaches the API here
 # (LINEDESK_API_URL=http://proxy:3100), so its calls to the API also ride over an API update. Voice servers reach it
 # through the voice link (docker-compose.voice-link.yml), which adds X-Linedesk-Voice-Node.
-:3100 {
+# The all-in-one image (Dockerfile target `app`) binds it to the container's loopback only (LINEDESK_INTERNAL_BIND).
+(internal-bind-all) {
+}
+(internal-bind-loopback) {
+	bind 127.0.0.1
+}
+:{$LINEDESK_INTERNAL_PORT:3100} {
+	import internal-bind-{$LINEDESK_INTERNAL_BIND:all}
 	import api internal
+}
+
+# The voice agent's own routes are for the internal listener only, unless AGENT_PUBLIC_ENTRY=on (hosts where the agent
+# can reach only the public address, docs/self-hosting.md); the API then still takes its tokens over HTTPS only.
+(agent-routes-off) {
+	@agentOnly path /v1/agent /v1/agent/*
+	handle @agentOnly {
+		respond 404
+	}
+}
+(agent-routes-on) {
 }
 
 # What the site serves, on the install's own address and on partners' addresses alike (the site blocks below).
@@ -143,11 +165,8 @@
 	# Which voice server a request came from is set by the voice link (docker-compose.voice-link.yml) and counts on the
 	# internal listener only (apps/api/src/context.ts, VOICE_NODE_HEADER): from the public site, nobody picks it.
 	request_header -X-Linedesk-Voice-Node
-	# The voice agent's own routes are for the internal listener above only.
-	@agentOnly path /v1/agent /v1/agent/*
-	handle @agentOnly {
-		respond 404
-	}
+	# The voice agent's own routes: see agent-routes-* above.
+	import agent-routes-{$AGENT_PUBLIC_ENTRY:off}
 
 	# /oauth/* and the /.well-known OAuth documents: MCP clients sign in with OAuth (apps/api/src/oauth.ts); the mobile
 	# app's link files (apps/api/src/app-links.ts). /shopify/app:
@@ -169,7 +188,7 @@
 		reverse_proxy {
 			dynamic a {
 				name {$WEB_HOST:web}
-				port 80
+				port {$LINEDESK_WEB_UPSTREAM_PORT:80}
 				refresh 1s
 			}
 			lb_try_duration 30s

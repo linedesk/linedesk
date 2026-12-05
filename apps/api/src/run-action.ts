@@ -28,7 +28,7 @@ import type { Actor } from './context.ts'
 import { db } from './db.ts'
 import { type Reader, rejectionText, wordsOf } from './handler-context.ts'
 import { Forbidden, NotFound, preparers, Reject, runHandler, type Undo } from './handlers.ts'
-import { impersonatorOf, mayRunWhileImpersonating } from './impersonation-guard.ts'
+import { impersonatorOf, mayRunWhileImpersonating, mayRunWithSupportKey } from './impersonation-guard.ts'
 import {
   leaveNeedsFreshSignIn,
   leaveSignInRefusal,
@@ -131,6 +131,8 @@ export const NEEDS_CONFIRMED_EMAIL: ReadonlySet<string> = new Set([
   'sipTrunk.newPassword',
   // Where the assistant's transfers are dialled, with a password of the business's phone system.
   'sipTrunk.setOutbound',
+  // Which addresses may send calls without the password.
+  'sipTrunk.setTrusted',
   // A real call on the business's lines.
   'sipTrunk.testCall',
   // Where calls go: forwarding a number, bookings with callers' details into a calendar.
@@ -259,8 +261,13 @@ export function agentRefusal(def: ActionDef, input: unknown, actor: Actor): stri
  * Reads that still get a command row when an instance admin is behind them (impersonatorOf: signed in as the user, or
  * an API key made during support access), so `impersonated_by` puts them in the audit log: every call of a range.
  */
-// knowledge.try: with a connected store its answer can hold the store's orders (LIN-824).
-export const READS_LOGGED_WHEN_IMPERSONATED: ReadonlySet<string> = new Set(['call.export', 'knowledge.try'])
+// knowledge.try: with a connected store its answer can hold the store's orders (LIN-824). impersonation.account: the
+// person's devices, sessions and key names.
+export const READS_LOGGED_WHEN_IMPERSONATED: ReadonlySet<string> = new Set([
+  'call.export',
+  'knowledge.try',
+  'impersonation.account',
+])
 
 async function runReadOnly(def: ActionDef, input: unknown, actor: Actor): Promise<RunResult> {
   const result = await runRead(def, input, actor)
@@ -310,6 +317,7 @@ export function runnableBy(def: ActionDef, actor: Actor): boolean {
   if (actor.setupWorkspaceId && workspaceKeyOutOfScope(def, actor)) return false
   if (actor.setupPartnerId && partnerKeyRefuses(def, actor)) return false
   if (actor.impersonation && !mayRunWhileImpersonating(def, actor.impersonation)) return false
+  if (actor.apiKeyImpersonator && !mayRunWithSupportKey(def)) return false
   if (actor.apiKeyId && !def.public) return false
   if (actor.personalKeyId && personalKeyRefusal(def.name)) return false
   if (actor.oauthKey && oauthKeyRefusal(def)) return false
@@ -359,6 +367,9 @@ export async function runAction(
   if (actor.setupPartnerId && (await partnerKeyOutOfScope(def, actor, rawInput))) return forbidden(PARTNER_KEY_SCOPE())
   // An instance admin signed in as this user: reads and a short allow-list only (impersonation-guard.ts).
   if (actor.impersonation && !mayRunWhileImpersonating(def, actor.impersonation))
+    return forbidden(wordsOf(actor).t('server.api.notWhileImpersonating'))
+  // A key made during support access never does what support access may not (impersonation-guard.ts).
+  if (actor.apiKeyImpersonator && !mayRunWithSupportKey(def))
     return forbidden(wordsOf(actor).t('server.api.notWhileImpersonating'))
   // A leaked key must not reach settings: carrier, numbers, transfer number, webhooks, calendars.
   if (actor.apiKeyId && !def.public) return forbidden(API_KEY_PUBLIC_ONLY)

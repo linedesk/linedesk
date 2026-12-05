@@ -37,12 +37,16 @@ import {
   CLAUDE_CONNECTORS_URL,
   CARRIER_LABELS,
   callAudioGuideIn,
+  billedNumberCents,
+  carrierListPriceCents,
   categoryNames,
   countryNamed,
   type DialCode,
   english,
   type ForwardingGuide,
   type ForwardingMode,
+  FOREIGN_NUMBER_DEFAULT_COUNTRY,
+  foreignNumberOffered,
   forwardingCountries,
   forwardingInstructions,
   systemExtras,
@@ -54,8 +58,9 @@ import {
   installPlace,
   isMultiCategory,
   LOCAL_INSTALL_NOTE,
+  localNumberHow,
   moneyCategories,
-  NUMBER_LIST_PRICES,
+  numberMonthlyCents,
   OTHER_COUNTRY,
   onboardingSteps,
   oneKey,
@@ -1290,6 +1295,16 @@ export function numberSetupHow(
     return `phoneNumber_setup { ${w}, areaCode, purchase: true, mode } buys one, with an area code this server offers in the workspace's country (${country}: ${offer.areaCodes.join(', ')}, digits without the leading 0; numbers can be bought in ${countries}); say the cost and ask first. ${attach}`
   if (offer)
     return `phoneNumber_setup { ${w}, areaCode, purchase: true, mode } buys one, with an area code in the workspace's country (${country}; numbers can be bought in ${countries}); say the cost and ask first. ${attach}`
+  // No local numbers here (or only after the carrier's business check): a number of another country, forwarded to.
+  if (country && foreignNumberOffered(country, offers)) {
+    const foreign = english.t('server.setupAgent.foreignNumber', {
+      country,
+      foreignCountry: FOREIGN_NUMBER_DEFAULT_COUNTRY,
+      w,
+      documents: localNumberHow(country, offers) === 'documents' ? 'yes' : 'no',
+    })
+    return `${foreign} ${attach}`
+  }
   return `Numbers can be bought only for workspaces in ${countries}; this one is in ${country}, so buying is refused. ${attach} If the country is wrong, fix it first (workspace_updateSettings { ${w}, country }).`
 }
 
@@ -1310,21 +1325,20 @@ async function buyOffersOf(
   }
 }
 
-/** A carrier's list price in dollars ("$1", "$1.15"). */
-const listPrice = (amount: number) => `$${amount.toFixed(amount % 1 ? 2 : 0)}`
-
 /**
  * What a new number costs, for the phone step, by the rule of the app's note under the area code (PhoneStep and
- * Settings, Phone numbers: billedNumberNote, priceNote): a white-label client names no price (its partner pays); on a
- * bill (`extraNumberCents`, from the billing rules) and the install's carrier account the first number is included in
- * the plan and each further one costs `extraNumberCents` a month; otherwise the carrier's list price in `country`, or in
- * each country numbers can be bought in while none is known. `bought`: the workspace's numbers bought on the install's
- * carrier account.
+ * Settings, Phone numbers: billedNumberNote, priceNote). Numbers are passed on at the carrier's list price, 1:1
+ * (country-coverage.ts). A white-label client names no price (its partner pays); on a bill (`includedNumberMaxCents`,
+ * the billing rule) and the install's carrier account the first number is included in the plan when it costs at most
+ * that, and every other one costs its carrier price a month; otherwise the carrier's list price in `country`, or in
+ * each country numbers can be bought in while none is known. A business that takes a number of another country
+ * (foreignNumberOffered) pays that country's price. `bought`: the workspace's numbers bought on the install's carrier
+ * account.
  */
 export function numberPriceHow(o: {
   who: string
   partnerManaged: boolean
-  extraNumberCents: number | null
+  includedNumberMaxCents: number | null
   account: CarrierAccount
   provider: string | null
   bought: number
@@ -1333,26 +1347,35 @@ export function numberPriceHow(o: {
 }): string {
   if (o.partnerManaged) return english.t('server.setupAgent.numberPrice.partner')
   if (o.provider === 'dev') return english.t('server.setupAgent.numberPrice.dev')
-  if (o.extraNumberCents !== null && o.account === 'install')
-    return o.bought < 1
+  const country =
+    o.country && !buyOfferIn(o.offers, o.country) && foreignNumberOffered(o.country, o.offers)
+      ? FOREIGN_NUMBER_DEFAULT_COUNTRY
+      : o.country
+  if (o.includedNumberMaxCents !== null && o.account === 'install') {
+    const price = numberMonthlyCents(country ?? FOREIGN_NUMBER_DEFAULT_COUNTRY)
+    if (price === null) return english.t('server.setupAgent.numberPrice.unknown')
+    return o.bought < 1 && price <= o.includedNumberMaxCents
       ? english.t('server.setupAgent.numberPrice.included', { who: o.who })
-      : english.t('server.setupAgent.numberPrice.extra', { price: dollars(o.extraNumberCents) })
+      : english.t('server.setupAgent.numberPrice.paid', { price: dollars(billedNumberCents(price)), first: o.bought < 1 ? 'yes' : 'no' })
+  }
   const carrier = o.provider ? CARRIER_LABELS[o.provider] : undefined
   if (!o.provider || !carrier) return english.t('server.setupAgent.numberPrice.unknown')
-  const prices = NUMBER_LIST_PRICES[o.provider] ?? {}
-  const countries = o.country ? [o.country] : o.offers.filter(offer => offer.ready).map(offer => offer.country)
+  const countries = country ? [country] : o.offers.filter(offer => offer.ready).map(offer => offer.country)
   // The same price once, with the countries it is for ("$1 in US, CA, DE, $3 in PR"); one country: the price alone.
   const byPrice = new Map<number, string[]>()
-  for (const country of countries) {
-    const amount = prices[country]
-    if (amount === undefined) return english.t('server.setupAgent.numberPrice.carrierUnknown', { carrier })
-    byPrice.set(amount, [...(byPrice.get(amount) ?? []), country])
+  for (const c of countries) {
+    const cents = carrierListPriceCents(o.provider, c)
+    if (cents === null) return english.t('server.setupAgent.numberPrice.carrierUnknown', { carrier })
+    byPrice.set(cents, [...(byPrice.get(cents) ?? []), c])
   }
   if (!byPrice.size) return english.t('server.setupAgent.numberPrice.carrierUnknown', { carrier })
-  if (o.country)
-    return english.t('server.setupAgent.numberPrice.carrier', { price: listPrice(prices[o.country]!), carrier })
+  if (country)
+    return english.t('server.setupAgent.numberPrice.carrier', {
+      price: dollars(carrierListPriceCents(o.provider, country)!),
+      carrier,
+    })
   return english.t('server.setupAgent.numberPrice.carrierByCountry', {
-    prices: [...byPrice].map(([amount, list]) => `${listPrice(amount)} in ${list.join(', ')}`).join(', '),
+    prices: [...byPrice].map(([cents, list]) => `${dollars(cents)} in ${list.join(', ')}`).join(', '),
     carrier,
   })
 }
@@ -1459,7 +1482,7 @@ async function workspaceSteps(actor: Actor, advance: boolean): Promise<StepBase[
     const named = countryNamed(locale.countrySource)
     const country = buyingCountryOf({ country: locale.resolvedCountry, source: locale.countrySource }, offers)
     const ready = offers.filter(o => o.ready)
-    const buying = !country || Boolean(buyOfferIn(ready, country))
+    const buying = !country || Boolean(buyOfferIn(ready, country)) || foreignNumberOffered(country, offers)
     return [
       numberSetupHow(w, country, webAddress(), offers, account),
       ...(country && !named
@@ -1470,7 +1493,7 @@ async function workspaceSteps(actor: Actor, advance: boolean): Promise<StepBase[
             numberPriceHow({
               who,
               partnerManaged: bill.partnerManaged,
-              extraNumberCents: bill.extraNumberCents,
+              includedNumberMaxCents: bill.includedNumberMaxCents,
               account,
               provider,
               bought: numbers.filter(n => n.purchased && n.carrier_account === 'install').length,
@@ -1494,7 +1517,6 @@ async function workspaceSteps(actor: Actor, advance: boolean): Promise<StepBase[
         ...(countryUnserved
           ? [
               english.t('server.setupAgent.countryNotServed', {
-                served: served!.join(', '),
                 country: locale.resolvedCountry,
                 how: locale.country ? 'set' : `only worked out, from ${locale.countrySource}`,
                 who,

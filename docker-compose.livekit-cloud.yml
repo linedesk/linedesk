@@ -1,0 +1,51 @@
+# LiveKit Cloud for call audio and SIP instead of LiveKit on this server (docs/self-hosting.md, "LiveKit Cloud").
+# Add it to COMPOSE_FILE (COMPOSE_FILE=docker-compose.yml:docker-compose.livekit-cloud.yml) and set in .env:
+# LIVEKIT_URL=wss://<project>.livekit.cloud, LIVEKIT_API_KEY, LIVEKIT_API_SECRET (the project's API key) and
+# LIVEKIT_SIP_ENDPOINT=<id>.sip.livekit.cloud (the project's SIP URI without "sip:").
+#
+# What it changes:
+# 1. LiveKit, its SIP bridge, Redis and egress do not run here: they get a profile that is never turned on (no compose
+#    command turns it on; scripts/deploy.sh only touches the services `docker compose config --services` lists). So
+#    this server opens no SIP or call-audio port: it runs on platforms without public UDP.
+# 2. The API and the agent talk to LiveKit Cloud at LIVEKIT_URL instead of ws://livekit:7880. The API makes the
+#    inbound trunk and the dispatch rule once a number is connected (apps/api/src/inbound-trunk.ts).
+# 3. Browsers (the test call) connect to LiveKit Cloud directly, not through Caddy's /rtc: the API hands them
+#    LIVEKIT_URL, and the proxy's Content-Security-Policy allows LiveKit Cloud's hosts (it picks a region's host itself).
+#    Caddy's /rtc route stays and simply has nothing behind it.
+# Recordings: LiveKit Cloud's egress cannot write to this server's disk, so only S3-compatible storage (Providers ›
+# Recording storage); Local disk is refused.
+
+services:
+  api:
+    environment:
+      LIVEKIT_URL: ${LIVEKIT_URL:?set LIVEKIT_URL in .env to your LiveKit Cloud project (wss://<project>.livekit.cloud)}
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_URL}
+
+  agent:
+    environment:
+      LIVEKIT_URL: ${LIVEKIT_URL:?set LIVEKIT_URL in .env to your LiveKit Cloud project (wss://<project>.livekit.cloud)}
+    depends_on: !override
+      api: { condition: service_healthy }
+      proxy: { condition: service_started }
+
+  proxy:
+    environment:
+      # The CSP's connect-src for browser test calls. Not narrower on purpose: the LiveKit client first asks
+      # https://<project>.livekit.cloud/settings/regions, then connects to the region it is given,
+      # wss://<project>.<region>.production.livekit.cloud (checked 2026-12-05). A CSP host cannot hold a wildcard in
+      # the middle (<project>.*.production...), and compose cannot turn LIVEKIT_URL into the https host, so the
+      # project alone would need a second setting; *.production.livekit.cloud alone would still be any project.
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_URL} wss://*.livekit.cloud https://*.livekit.cloud
+
+  livekit:
+    profiles: [livekit-on-this-server]
+  livekit-sip:
+    profiles: [livekit-on-this-server]
+    depends_on: !reset []
+  livekit-egress:
+    profiles: [livekit-on-this-server]
+    depends_on: !reset []
+  recordings-init:
+    profiles: [livekit-on-this-server]
+  redis:
+    profiles: [livekit-on-this-server]

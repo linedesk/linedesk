@@ -39,6 +39,22 @@
   line-height: 18px;
   color: var(--ink-muted);
 }
+/* "Learn more" after a card's one-line description (LearnMore, help.ts): never broken inside. */
+.k-learn-more {
+  white-space: nowrap;
+}
+/* In a card's header: top right, small and muted, left of the card's own buttons. */
+.k-card-help {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.k-card-help a {
+  color: inherit;
+}
+/* Nothing to show (a partner's brand): no empty slot in the header. */
+.k-card-help:empty {
+  display: none;
+}
 .k-card-actions {
   display: flex;
   align-items: center;

@@ -1,7 +1,6 @@
 import { keySourcesInput } from './key-sources.ts'
 import { z } from 'zod'
 import { defineAction, type PatchSpec } from './define.ts'
-import { behaviourOn } from './assistant-prompt.ts'
 import type { Call } from '@linedesk/db/types'
 import { type Language, languageCodes } from './languages.ts'
 import { retryDelays } from './outbound-retry.ts'
@@ -172,25 +171,6 @@ export const ASSISTANT_CALL_DEFAULT_MINUTES = 20
 /** The longest any call lasts, one put through to a person included: the inbound trunk hangs up then. */
 export const CALL_MAX_MINUTES = 120
 
-/** How a caller's carrier vouched for the caller ID (calls.caller_attestation). */
-export const CALLER_ATTESTATIONS = ['A', 'B', 'C', 'failed', 'none'] as const
-export type CallerAttestation = (typeof CALLER_ATTESTATIONS)[number]
-
-/**
- * Whether a call's caller ID is trusted to name the caller (their contact's name, notes, history and bookings, the
- * business's caller lookup). Calls without a phone line (test, simulated) always. A phone call when the carrier
- * vouched for the number (attestation A) or the assistant's owner turned "Recognize callers only when their carrier
- * verified the number" off. No attestation at all (a trunk that passes no SIP headers) counts as not verified: anyone
- * who reaches such a trunk can set any caller ID, so with the switch on such a caller is handled like an unknown number.
- */
-export function callerRecognized(
-  source: 'phone' | 'test' | 'sample' | 'simulated',
-  attestation: CallerAttestation | null | undefined,
-  behaviours: Readonly<Record<string, boolean>> | null | undefined,
-): boolean {
-  if (source !== 'phone') return true
-  return attestation === 'A' || !behaviourOn(behaviours, 'verified_caller_only')
-}
 
 export const callStart = defineAction({
   name: 'call.start',
@@ -201,8 +181,6 @@ export const callStart = defineAction({
     room: z.string().optional(),
     /** `simulated`: a scripted call from the call simulator; filed like a phone call, never counted as a real one. */
     source: z.enum(['phone', 'simulated']).optional(),
-    /** STIR/SHAKEN attestation the carrier sent with the call (callerAttestation in apps/agent); missing: not read (older agent). */
-    attestation: z.enum(CALLER_ATTESTATIONS).optional(),
     /** The carrier's spam screening flagged the call. */
     spamLikely: z.boolean().optional(),
   }),

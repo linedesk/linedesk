@@ -76,7 +76,6 @@ import { useToast, type Source } from './shell/useToast.ts'
 import { PAGE_VIEW_CALLS, type PageView, registerPageTools } from './agentTools.ts'
 import { mayChangeWithAgent } from './settings/agentChange.ts'
 import { settingsAccess } from './settings/readOnly.ts'
-import { unknownPageText } from './supportAccess.ts'
 import { preloadWorkspaceSettings, runActionDirect, useWorkspaceSettings } from './settings/settings-api.ts'
 import { outboundAccess } from './outbound/model.ts'
 import { memberLabel, useAssignableMembers } from './team/members.ts'
@@ -166,7 +165,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
   useEffect(preloadLiveKit, [])
   const toaster = useToast()
   // Invitations to other workspaces: a dot on the menu, a toast once per invitation, Join in the workspace menu.
-  const invites = useMyInvitations(!!me.impersonation)
+  const invites = useMyInvitations()
   useEffect(() => {
     const fresh = unannounced(invites.invitations)
     if (fresh.length) toaster.show(invitationNotice(fresh), false, 8000)
@@ -182,6 +181,8 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
   const { canEdit: canEditSettings, canManageKeys } = settingsAccess(me)
   // Outbound calls: owners and admins, once a server admin turned them on for this workspace (LIN-873).
   const outbound = outboundAccess(me, useWorkspaceSettings())
+  // On a white-label partner's team (also while an admin is signed in as them): Partner settings, below Settings.
+  const partner = me.partners?.[0] ?? null
   // Until the first real call, the inbox says what happens when one comes in (goLive.ts).
   const hadRealCall = useHadRealCall(useGoLiveChecklist(canEditSettings, me.workspace!.id))
   const showGoLive = useShowGoLive(canEditSettings, me.workspace!.id)
@@ -416,7 +417,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
   // The last teammate left: the assignee views are gone, back to Needs you.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when assigning comes or goes, or the view changes
   useEffect(() => {
-    if (!canAssign && members.length > 0 && assigneeTabs.includes(view.tab)) view.setTabState('you')
+    if (!canAssign && members.length > 0 && assigneeTabs.includes(view.tab)) view.setTabState('all')
   }, [canAssign, view.tab])
   const memberName = view.member ? memberLabel(members.find(m => m.user_id === view.member)) : undefined
   const toggleDone = (call: Call) =>
@@ -482,7 +483,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
       selectAll: selection.all,
       clearSelection: selection.clear,
       goChord: key => {
-        const to = chordTarget(key, { instanceAdmin, review: canReview, assign: canAssign })
+        const to = chordTarget(key, { instanceAdmin, review: canReview, assign: canAssign, partner: !!partner })
         if (!to) return false
         if (to.kind === 'page') goPage(to.route, to.section)
         else view.setTab(to.tab)
@@ -493,10 +494,8 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
   )
 
   // A hash that leads nowhere shows the inbox, says so once and is cleaned up.
-  // During support access the agent setup links say why they did not open (supportAccess.ts).
-  const lost = !nav.known
-    ? unknownPageText(window.location.hash, !!me.impersonation)
-    : nav.route === 'outbound' && outbound === 'off'
+  const lost =
+    !nav.known || (nav.route === 'outbound' && outbound === 'off') || (nav.route === 'partner' && !partner)
       ? t('shell.lost.page')
       : view.missingCall
         ? t('shell.lost.call')
@@ -538,6 +537,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
 
   // The browser tab says where you are: the open call's issue, the view or the page.
   const viewTitles: Record<InboxTab, string> = {
+    all: t('inbox.view.all'),
     you: t('inbox.view.you'),
     ai: t('inbox.view.ai', { assistant: assistantName }),
     spam: t('inbox.view.spam'),
@@ -613,6 +613,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
     assistantName,
     goPage,
     isInstanceAdmin: instanceAdmin,
+    partner: !!partner,
     isOwner: me.role === 'owner',
     appointmentsInUse,
     openSearch,
@@ -623,7 +624,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
     openNav: () => (navDocked ? toggleNavCollapsed() : setNavOpen(true)),
     showGoLive: showGoLive
       ? () => {
-          if (nav.route !== 'calls' || openCall) view.setTab('you')
+          if (nav.route !== 'calls' || openCall) view.setTab('all')
           showGoLive()
         }
       : undefined,
@@ -692,6 +693,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
         invitations={invites.invitations}
         onInvitationsChanged={invites.reload}
         isInstanceAdmin={instanceAdmin}
+        partner={partner}
         onNewWorkspace={startNewWorkspace}
         newWorkspaceLabel={newWorkspaceLabel}
         onInbox={view.setTab}
@@ -748,7 +750,8 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
                     isInstanceAdmin: instanceAdmin,
                     billing: billingView,
                     viaPartner: !!me.workspace?.viaPartner,
-                    extraNumberCents: me.workspace?.extraNumberCents ?? null,
+                    partner,
+                    includedNumberMaxCents: me.workspace?.includedNumberMaxCents ?? null,
                     userId: me.actorId,
                     menu,
                     openCall: open,
@@ -865,9 +868,9 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
             onInbox={nav.route === 'calls' && (splits as readonly InboxTab[]).includes(tab)}
             unreadCount={view.unreadNeedsYou}
             onInboxTab={() => {
-              if (nav.route === 'calls' && tab === 'you')
+              if (nav.route === 'calls' && tab === 'all')
                 document.querySelector('.ib-list')?.scrollTo({ top: 0, behavior: 'smooth' })
-              else view.setTab('you')
+              else view.setTab('all')
             }}
             menuOpen={navOpen}
             onMenu={() => setNavOpen(true)}

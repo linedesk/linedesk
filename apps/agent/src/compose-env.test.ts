@@ -132,3 +132,30 @@ test('a media server (docker-compose.no-agent.yml) never starts the agent: its p
   expect(noAgent).toContain('  agent:\n    profiles: !override [on-agent-server]\n    depends_on: !reset []\n')
   expect([...noAgent.matchAll(/^ {2}([a-z-]+):$/gm)].map(m => m[1])).toEqual(['agent'])
 })
+
+// LiveKit Cloud (docker-compose.livekit-cloud.yml): no LiveKit, SIP, Redis or egress here; the API and the agent
+// reach LiveKit Cloud at LIVEKIT_URL from .env.
+const cloudCompose = readFileSync(new URL('../../../docker-compose.livekit-cloud.yml', import.meta.url), 'utf8')
+const serviceBlock = (file: string, name: string) => {
+  const start = file.indexOf(`\n  ${name}:\n`)
+  const next = file.slice(start + 1).search(/\n {2}[a-z-]+:\n/)
+  return file.slice(start, next < 0 ? undefined : start + 1 + next)
+}
+
+test('LiveKit Cloud: the call services of this server never start', () => {
+  for (const name of ['livekit', 'livekit-sip', 'livekit-egress', 'recordings-init', 'redis'])
+    expect(serviceBlock(cloudCompose, name), name).toMatch(/profiles: \[livekit-on-this-server\]/)
+  // Nothing in the main file turns that profile on.
+  expect(compose).not.toContain('livekit-on-this-server')
+})
+
+test('LiveKit Cloud: the API and the agent use LIVEKIT_URL from .env, and the agent waits for no LiveKit here', () => {
+  for (const name of ['api', 'agent'])
+    expect(serviceBlock(cloudCompose, name), name).toMatch(/LIVEKIT_URL: \$\{LIVEKIT_URL:\?[^}]*\}\n/)
+  const agent = serviceBlock(cloudCompose, 'agent')
+  expect(agent).toMatch(/depends_on: !override/)
+  expect(agent).not.toMatch(/livekit:|redis:/)
+  // Browsers get LiveKit Cloud's address, and the proxy's CSP lets them reach it (and its regional hosts).
+  expect(serviceBlock(cloudCompose, 'api')).toMatch(/LIVEKIT_PUBLIC_URL: \$\{LIVEKIT_URL\}\n/)
+  expect(serviceBlock(cloudCompose, 'proxy')).toMatch(/LIVEKIT_PUBLIC_URL: \$\{LIVEKIT_URL\} wss:\/\/\*\.livekit\.cloud/)
+})

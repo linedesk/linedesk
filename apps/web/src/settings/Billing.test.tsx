@@ -5,7 +5,7 @@
 import type { BillingOverviewBill, BillingOverviewData, BillingStateBill } from '@linedesk/actions'
 import { createFormatters, inTimeZone } from '@linedesk/i18n'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, onTestFinished, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 const queries = vi.hoisted(() => ({
   overview: undefined as unknown,
@@ -38,6 +38,11 @@ vi.mock('./settings-api.ts', () => ({
 }))
 
 const { Billing, CancelDialog, IntervalDialog } = await import('./Billing.tsx')
+// Buy minutes reads its address (`?top-up`, shell/dialogAddress.ts) when it renders: a page without it. Before each
+// test (some unstub every global), after the import (the auth client reads the real window's address).
+beforeEach(() => {
+  vi.stubGlobal('window', { location: { hash: '#workspace/billing' }, addEventListener() {}, removeEventListener() {} })
+})
 
 const DAY = 86_400_000
 const bill = (over: Partial<BillingOverviewBill> = {}): BillingOverviewBill => ({
@@ -69,7 +74,7 @@ const bill = (over: Partial<BillingOverviewBill> = {}): BillingOverviewBill => (
   rechargeFailure: null,
   rechargePending: null,
   heldForReview: false,
-  extraNumberCents: 300,
+  includedNumberMaxCents: 300,
   prices: {
     includedNumbers: 1,
     includedMinutes: 50,
@@ -77,7 +82,7 @@ const bill = (over: Partial<BillingOverviewBill> = {}): BillingOverviewBill => (
     standardMicrosPerMinute: 50_000,
     premiumMicrosPerMinute: 100_000,
     ultraMicrosPerMinute: 200_000,
-    extraNumberCents: 300,
+    includedNumberMaxCents: 300,
   },
   canBuyMinutes: true,
   hasPortal: true,
@@ -561,21 +566,21 @@ test('a bill held for review: "Under review", what it means and whom to write, n
 test('a comped bill: free of charge, no price, no balance to top up and no auto-recharge', () => {
   const html = render({
     billingOn: true,
-    bill: bill({ status: 'comped', balanceMicros: 0, availableMicros: 0, extraNumberCents: 0, invoices: [] }),
+    bill: bill({ status: 'comped', balanceMicros: 0, availableMicros: 0, includedNumberMaxCents: null, invoices: [] }),
   })
   expect(html).toContain('Free of charge · 1 workspace')
   expect(html).not.toContain('$11')
   expect(html).not.toContain('Recharge automatically')
   expect(html).not.toContain('Buy minutes')
-  expect(html).not.toContain('Extra phone numbers')
+  expect(html).not.toContain('Phone numbers')
   expect(html).toContain('Usage this period')
 })
 
-test('the price of an extra number once, in "See all details", and a recharge on its way', () => {
+test('the price of numbers once, in "See all details", and a recharge on its way', () => {
   const html = render({ billingOn: true, bill: bill({ rechargePending: { amountCents: 2000 } }) })
-  // The included number is the card's row; what more cost is in "See all details", not again under the card.
-  expect(html.match(/\$3 a month/g)).toHaveLength(1)
-  expect(html).toContain('Extra phone numbers')
+  // The included number is the card's row; what numbers cost is in "See all details", not again under the card.
+  expect(html.match(/First number included in most countries/g)).toHaveLength(1)
+  expect(html).toContain('Phone numbers')
   expect(html).not.toContain('includes one phone number')
   expect(html).toContain('A recharge of $20.00 is being charged to your card.')
 })

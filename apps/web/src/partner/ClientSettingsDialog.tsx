@@ -2,7 +2,8 @@
 // partner team; raising or removing it is the partner's owner's. The limit is in dollars on the partner bill's ledger.
 // The owner also switches the client to the partner's own AI keys (Partner › AI keys), shown once a key is connected.
 // Whether the client's own owner and admins may change call quality: off by default (only the team changes it, and the
-// client does not see it); the partner's owner turns it on, anyone on the team turns it off.
+// client does not see it); the partner's owner turns it on, anyone on the team turns it off. A sub page of Partner ›
+// Clients (`#partner/clients?client=<workspace id>`, LIN-957).
 import {
   CLIENT_USAGE_LIMIT_MAX_USD,
   CLIENT_USAGE_LIMIT_MIN_USD,
@@ -14,9 +15,10 @@ import { useState } from 'react'
 import { useQuery } from '../cachedQuery.ts'
 import { callAction } from '../settings/settings-api.ts'
 import { Switch } from '../ui/controls.tsx'
-import { Dialog, FormField, Input } from '../ui/form.tsx'
+import { FormField, Input } from '../ui/form.tsx'
 import { Button, cx, Note } from '../ui/kit.tsx'
 import { SettingRow } from '../ui/SettingRow.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { barWidth, usageTone } from './clientModel.ts'
 import { keysErrorText, PARTNER_KEYS_QUERY } from './PartnerKeys.tsx'
 
@@ -77,7 +79,8 @@ export function ClientSettingsDialog({ partnerId, client, owner, onClose, onSave
   }
 
   return (
-    <Dialog
+    <SubPage
+      back={t('team.partner.clients.title')}
       title={t('team.partner.clients.settingsTitle', { name: client.name })}
       size="sm"
       onClose={busy ? () => {} : onClose}
@@ -144,7 +147,7 @@ export function ClientSettingsDialog({ partnerId, client, owner, onClose, onSave
           {problem}
         </Note>
       )}
-    </Dialog>
+    </SubPage>
   )
 }
 

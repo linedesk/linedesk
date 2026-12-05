@@ -69,7 +69,7 @@ export type FillerSession = {
  */
 export function toolFiller(
   session: FillerSession,
-  say: (line: string) => Promise<unknown>,
+  say: (line: string, wanted: () => boolean) => Promise<unknown>,
   options: FillerOptions = {},
 ) {
   const { afterMs = FILLER_AFTER_MS, stillAfterMs = STILL_AFTER_MS, stillLine } = options
@@ -85,8 +85,11 @@ export function toolFiller(
   })
   // Its words still play, or the caller talks: nothing on top of them.
   const quiet = () => session.agentState !== 'speaking' && session.userState !== 'speaking'
-  const sayLine = (text: string) =>
-    say(text).catch(e => console.warn(`could not say the filler: ${e instanceof Error ? e.message : String(e)}`))
+  // `running` is asked again right before the line plays: one done by then is not said.
+  const sayLine = (text: string, running: () => boolean) =>
+    say(text, running).catch(e =>
+      console.warn(`could not say the filler: ${e instanceof Error ? e.message : String(e)}`),
+    )
   const started: ToolStarted = (reply, running, lines) => {
     runningTools.add(running)
     // Several slow tools in one reply: one filler.
@@ -99,14 +102,14 @@ export function toolFiller(
       setTimeout(() => {
         if (!running() || saidSinceCaller || saidWords(reply) || !quiet()) return
         saidSinceCaller = true
-        sayLine(waiting)
+        sayLine(waiting, running)
       }, afterMs).unref?.()
     if (slow) {
       const stillAt = (ms: number) =>
         setTimeout(() => {
           if (!running()) return
           if (!quiet()) return stillAt(STILL_RETRY_MS)
-          sayLine(slow)
+          sayLine(slow, running)
         }, ms).unref?.()
       stillAt(stillAfterMs)
     }

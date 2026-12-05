@@ -48,7 +48,7 @@ const FIELDS = {
   extraCallCents: count(1, 100_000),
   billedTransferCapSeconds: count(60, 7200),
   callLimitGraceSeconds: count(0, 3600),
-  extraNumberCents: count(0, 100_000),
+  includedNumberMaxCents: count(0, 100_000),
   rechargeCapPerWorkspaceCents: count(0, 1_000_000),
   automaticTax: z.boolean(),
 } satisfies Partial<Record<keyof BillingRules, z.ZodType>>

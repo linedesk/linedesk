@@ -9,7 +9,7 @@
 import type { SipOutboundData, SipTestCallData, SipTrunkData } from '@linedesk/actions'
 import { CALL_MAX_MINUTES } from '@linedesk/actions'
 import { phone_numbers, provider_settings, type Tx } from '@linedesk/db'
-import { sipTlsFromEnv, srtpRequiredFromEnv } from '@linedesk/telephony'
+import { CARRIER_SIGNALING_ADDRESSES, sipTlsFromEnv, srtpRequiredFromEnv } from '@linedesk/telephony'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { createHash, randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
@@ -30,8 +30,12 @@ export const SIP_PROVIDER = 'sip'
 export const SIP_TRUNK_PREFIX = 'linedesk-sip-'
 export const sipTrunkName = (workspaceId: string) => `${SIP_TRUNK_PREFIX}${workspaceId}`
 
-export type SipCredentials = { username: string; password: string }
-type SipField = 'username' | 'password' | 'out_host' | 'out_transport' | 'out_username' | 'out_password'
+/**
+ * `trusted`: the addresses the provider sends calls from (sipTrunk.setTrusted); the trunk then takes calls from those
+ * addresses without the password (providers that cannot sign in). Empty: by the user name and password.
+ */
+export type SipCredentials = { username: string; password: string; trusted?: readonly string[] }
+type SipField = 'username' | 'password' | 'trusted' | 'out_host' | 'out_transport' | 'out_username' | 'out_password'
 
 /** A workspace connects at most this many numbers of its own phone system, and this many in an hour. */
 export const SIP_NUMBERS_MAX = 10
@@ -47,7 +51,11 @@ const newUsername = () => `ld${randomBytes(8).toString('hex')}`
 const TRUNK_SETTINGS = 2
 /** What the trunk's metadata says of the credentials it was written with, so a sync sees a password it has not got yet. */
 export const credentialsMark = (c: SipCredentials) =>
-  `linedesk:${TRUNK_SETTINGS}:${createHash('sha256').update(`${c.username}:${c.password}`).digest('hex').slice(0, 24)}`
+  `linedesk:${TRUNK_SETTINGS}:${createHash('sha256')
+    // The trusted addresses only when there are some: the trunks written before they existed keep their mark.
+    .update(`${c.username}:${c.password}${c.trusted?.length ? `:${c.trusted.join(',')}` : ''}`)
+    .digest('hex')
+    .slice(0, 24)}`
 
 /** Whether this server can take calls from a phone system: a SIP address and a key to store the password with. */
 export const sipTrunkAvailable = (env: Env = process.env) => !!env.LIVEKIT_SIP_ENDPOINT?.trim() && hasSecretsKey()
@@ -66,7 +74,12 @@ export async function sipCredentialsOf(tx: Tx, workspaceIds: string[]): Promise<
         const row = rows.find(r => r.workspace_id === workspaceId && r.field === field)
         return row ? decryptSecret(row.value_encrypted, carrierSlot(workspaceId, SIP_PROVIDER, field)) : ''
       }
-      const credentials = { username: value('username'), password: value('password') }
+      const trusted = value('trusted')
+      const credentials: SipCredentials = {
+        username: value('username'),
+        password: value('password'),
+        ...(trusted ? { trusted: JSON.parse(trusted) as string[] } : {}),
+      }
       if (credentials.username && credentials.password) found.set(workspaceId, credentials)
     } catch {
       // Another SECRETS_KEY: the trunk stays as it is until the owner makes a new password.
@@ -121,6 +134,35 @@ export async function replaceSipPassword(
   return credentials
 }
 
+/**
+ * The addresses the provider sends calls from (null: the user name and password again). Kept with the credentials,
+ * encrypted like them; the trunk is written again on the next sync. The user name and password stay, for the way back.
+ */
+export async function setSipTrusted(
+  tx: Tx,
+  workspaceId: string,
+  addresses: string[] | null,
+  actorId: string,
+  now: string,
+) {
+  refuseUnavailable()
+  await ensureSipCredentials(tx, workspaceId, actorId, now)
+  if (addresses?.length) {
+    await store(tx, workspaceId, 'trusted', JSON.stringify([...new Set(addresses)]), actorId, now)
+    return
+  }
+  await tx
+    .delete(provider_settings)
+    .where(
+      and(
+        eq(provider_settings.workspace_id, workspaceId),
+        eq(provider_settings.provider, SIP_PROVIDER),
+        eq(provider_settings.field, 'trusted'),
+      ),
+    )
+}
+export const allowSipTrustedChange = createRateLimiter({ max: 10, windowMs: 10 * 60_000 })
+
 /** What the settings page shows: the address to send calls to and the user name. Never the password. */
 export async function sipTrunkStatus(
   tx: Tx,
@@ -145,6 +187,11 @@ export async function sipTrunkStatus(
         ? await sipTrunkActive(tx, workspaceId, credentials, env, doFetch)
         : null,
     outbound: outbound && { host: outbound.host, transport: outbound.transport, username: outbound.username },
+    trusted: credentials?.trusted?.length ? [...credentials.trusted] : null,
+    providerAddresses: {
+      twilio: [...CARRIER_SIGNALING_ADDRESSES.twilio.addresses],
+      telnyx: [...CARRIER_SIGNALING_ADDRESSES.telnyx.addresses],
+    },
   }
 }
 
@@ -185,14 +232,16 @@ export function sipTrunkBody(
     name: sipTrunkName(workspaceId),
     metadata: credentialsMark(credentials),
     numbers,
-    authUsername: credentials.username,
-    authPassword: credentials.password,
+    // Trusted addresses: calls from them come in without the password (a provider cannot sign in); from no other.
+    // Else the user name and password, from any address.
+    ...(credentials.trusted?.length
+      ? { authUsername: '', authPassword: '', allowedAddresses: [...credentials.trusted] }
+      : { authUsername: credentials.username, authPassword: credentials.password }),
     // Only the INVITE's X- headers reach the call room, not every header as on the install's trunk: the phone
-    // system's sign-in (Proxy-Authorization: user name, nonce, digest) would be among them. A phone system's
-    // caller ID carries no carrier attestation anyway, so its callers count as not verified.
+    // system's sign-in (Proxy-Authorization: user name, nonce, digest) would be among them.
     includeHeaders: 'SIP_X_HEADERS',
     // One harmless header always arrives, so the agent sees that headers are passed and does not warn that the
-    // trunk lacks them (apps/agent/src/caller-attestation.ts warnIfNoSipHeaders).
+    // trunk lacks them (apps/agent/src/spam-screening.ts warnIfNoSipHeaders).
     headersToAttributes: { 'User-Agent': 'sip.h.user-agent' },
     // As the install's trunk (apps/agent/src/sip-trunks.ts): calls end after CALL_MAX_MINUTES.
     maxCallDuration: `${CALL_MAX_MINUTES * 60}s`,

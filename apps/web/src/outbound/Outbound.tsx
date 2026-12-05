@@ -12,9 +12,11 @@ import { setPageKeys } from '../shell/keys.ts'
 import { useRows } from '../store.tsx'
 import { parseTs, timeLabel, untilLabel } from '../time.ts'
 import { Button, cx } from '../ui/kit.tsx'
+import { SubPageArea } from '../ui/SubPage.tsx'
 import { PageTitle, ShortcutHints, ZeroState } from '../ui/listPage.tsx'
 import { NewOutboundCall } from './NewOutboundCall.tsx'
 import { OutboundStatus, useCalleeName } from './OutboundStatus.tsx'
+import { useImpersonating } from '../supportAccess.ts'
 import { OutboundDetail } from './OutboundDetail.tsx'
 import { goalOfChain, isLive, outboundCallIdOf, outboundCalls, outboundHash } from './model.ts'
 import './outbound.css'
@@ -77,7 +79,8 @@ export function Outbound({ menu, toast, workspaceName }: Props) {
   const segments = useSegmentsByCall()
   const openId = useOpenCallId()
   const opened = openId ? calls.find(c => c.id === openId) : undefined
-  // New call has its own address (`#outbound/new`): a link opens it, Back closes it.
+  // New call has its own address (`#outbound/new`): a link opens it, Back closes it. It is a sub page in place of the
+  // list and the open call (LIN-957).
   const [dialing, showDialing, hideDialing] = useDialogPlace('outbound/new')
   const setDialing = (on: boolean) => (on ? showDialing() : hideDialing())
   const answered = (call: Call) => (segments.get(call.id) ?? []).some(s => s.speaker === 'caller')
@@ -93,10 +96,12 @@ export function Outbound({ menu, toast, workspaceName }: Props) {
     }
   }, [calls])
 
+  // A real call to someone outside: never by an admin signed in as this person, also with edits (impersonation-guard.ts).
+  const impersonating = useImpersonating()
   const keys = useRef<(key: string) => boolean>(() => false)
   keys.current = key => {
     const i = opened ? calls.indexOf(opened) : -1
-    if (key === 'n') setDialing(true)
+    if (key === 'n' && !impersonating) setDialing(true)
     else if (key === 'j' || key === 'ArrowDown') open(calls[Math.min(calls.length - 1, i + 1)]?.id ?? null)
     else if (key === 'k' || key === 'ArrowUp') open(calls[Math.max(0, i - 1)]?.id ?? null)
     else if (key === 'i' && opened && isLive(opened)) document.getElementById('oc-guide')?.focus()
@@ -122,56 +127,67 @@ export function Outbound({ menu, toast, workspaceName }: Props) {
             icon="plus"
             shortcut={['N']}
             aria-label={newCall}
-            title={t('common.withKey', { label: newCall, key: 'N' })}
+            title={
+              impersonating ? t('settings.testCall.supportAccess') : t('common.withKey', { label: newCall, key: 'N' })
+            }
+            disabled={impersonating}
             onClick={() => setDialing(true)}
           >
             <span className="oc-new-label">{newCall}</span>
           </Button>
         </div>
       </div>
-      <div className="oc-main">
-        <div className="oc-list-pane">
-          <div className="oc-list" role="list" aria-label={t('call.outbound.title')}>
-            {calls.map(call => (
-              <div role="listitem" key={call.id}>
-                <Row call={call} answered={answered(call)} open={call.id === opened?.id} onOpen={() => open(call.id)} />
-              </div>
-            ))}
-            {calls.length === 0 && (
-              <ZeroState mark="phone" title={t('call.outbound.empty.title')} line={t('call.outbound.empty.line')} />
-            )}
+      {/* Where New call opens as a sub page: in place of the list and the open call, under the header. */}
+      <SubPageArea className="oc-area">
+        <div className="oc-main">
+          <div className="oc-list-pane">
+            <div className="oc-list" role="list" aria-label={t('call.outbound.title')}>
+              {calls.map(call => (
+                <div role="listitem" key={call.id}>
+                  <Row
+                    call={call}
+                    answered={answered(call)}
+                    open={call.id === opened?.id}
+                    onOpen={() => open(call.id)}
+                  />
+                </div>
+              ))}
+              {calls.length === 0 && (
+                <ZeroState mark="phone" title={t('call.outbound.empty.title')} line={t('call.outbound.empty.line')} />
+              )}
+            </div>
+            <ShortcutHints
+              hints={[
+                [['N'], t('call.outbound.new.title')],
+                [['I'], t('call.outbound.guide.hint')],
+                [['esc'], t('common.shortcut.close')],
+              ]}
+            />
           </div>
-          <ShortcutHints
-            hints={[
-              [['N'], t('call.outbound.new.title')],
-              [['I'], t('call.outbound.guide.hint')],
-              [['esc'], t('common.shortcut.close')],
-            ]}
-          />
+          {opened ? (
+            <OutboundDetail
+              key={opened.id}
+              call={opened}
+              segments={segments.get(opened.id) ?? []}
+              answered={answered(opened)}
+              onBack={() => open(null)}
+            />
+          ) : (
+            <div className="oc-none">{calls.length > 0 && <span>{t('call.outbound.pick')}</span>}</div>
+          )}
         </div>
-        {opened ? (
-          <OutboundDetail
-            key={opened.id}
-            call={opened}
-            segments={segments.get(opened.id) ?? []}
-            answered={answered(opened)}
-            onBack={() => open(null)}
+        {dialing && !impersonating && (
+          <NewOutboundCall
+            workspaceName={workspaceName}
+            onClose={() => setDialing(false)}
+            onDialled={(room, to) => {
+              setDialing(false)
+              waitingFor.current = room
+              toast(t('call.outbound.new.dialling', { number: formatPhone(to) }))
+            }}
           />
-        ) : (
-          <div className="oc-none">{calls.length > 0 && <span>{t('call.outbound.pick')}</span>}</div>
         )}
-      </div>
-      {dialing && (
-        <NewOutboundCall
-          workspaceName={workspaceName}
-          onClose={() => setDialing(false)}
-          onDialled={(room, to) => {
-            setDialing(false)
-            waitingFor.current = room
-            toast(t('call.outbound.new.dialling', { number: formatPhone(to) }))
-          }}
-        />
-      )}
+      </SubPageArea>
     </div>
   )
 }

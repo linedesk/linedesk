@@ -37,7 +37,9 @@ import { Loading, SkeletonList, useLoadState } from '../ui/LoadStates.tsx'
 import { List, ListEmpty, ListRow } from '../ui/list.tsx'
 import { SettingRow } from '../ui/SettingRow.tsx'
 import { appConnectErrorKey, appConnectResult, appPushErrorKey, appSettingsWith, nameKey } from './catalog.ts'
+import { NotOnServer, useIntegrationsAvailable } from './available.tsx'
 import { loadShopifySetup, SHOPIFY_SETUP, ShopifyNotConnected, shopToConnect, withoutConnect } from './ShopifySetup.tsx'
+import { useConnectBlocked } from '../supportAccess.ts'
 
 type Props = {
   app: ConnectableApp
@@ -109,7 +111,12 @@ export function ConnectedApp({ app, canEdit, toast }: Props) {
   const openShop = useOpenShop(app)
   return (
     <>
-      <Section id="ig-app" title={t('settings.integrations.app.title')} help={t(APP_TEXT[app].help, { name })}>
+      <Section
+        id="ig-app"
+        learnMore={app === 'shopify' || app === 'slack' ? 'shopify-and-slack' : 'crm-apps'}
+        title={t('settings.integrations.app.title')}
+        help={t(APP_TEXT[app].help, { name })}
+      >
         <Loading
           what={t('settings.integrations.app.title')}
           loading={!ready}
@@ -170,8 +177,11 @@ const codeOf = (e: unknown) => (e as { code?: unknown }).code
 function useConnect(app: ConnectableApp, toast: Props['toast']) {
   const t = useT()
   const [opening, setOpening] = useState(false)
+  // Support access: Connect shows, disabled (the server refuses it then: app-connections.ts).
+  const blocked = useConnectBlocked()
   // A Shopify store that needs its own app first: the page shows the request (shopify.setupStatus read again).
   async function connect(shop?: string) {
+    if (blocked) return
     setOpening(true)
     try {
       const { url } = await callAction<AppConnectStartData>('app.connectStart', shop ? { app, shop } : { app })
@@ -185,17 +195,27 @@ function useConnect(app: ConnectableApp, toast: Props['toast']) {
       setOpening(false)
     }
   }
-  return { opening, connect }
+  return { opening, connect, blocked }
 }
 
 function NotConnected({ app, canEdit, toast, openShop }: Props & { openShop: string | null }) {
   const t = useT()
   const name = t(nameKey(app))
-  const { opening, connect } = useConnect(app, toast)
+  const { opening, connect, blocked } = useConnect(app, toast)
+  const available = useIntegrationsAvailable()
   if (app === 'shopify')
     return (
-      <ShopifyNotConnected canEdit={canEdit} toast={toast} connect={connect} opening={opening} openShop={openShop} />
+      <ShopifyNotConnected
+        canEdit={canEdit}
+        toast={toast}
+        connect={connect}
+        opening={opening}
+        openShop={openShop}
+        blocked={blocked}
+      />
     )
+  // No app for it on this server (Server admin › Providers): a Connect could only fail (LIN-946).
+  if (available && !available.apps.includes(app)) return <NotOnServer name={name} />
   if (!canEdit) return <p className="help">{t('settings.integrations.app.onlyAdmins', { name })}</p>
   const trust = APP_TEXT[app].trust
   return (
@@ -207,9 +227,9 @@ function NotConnected({ app, canEdit, toast, openShop }: Props & { openShop: str
       </p>
       <Button
         variant="primary"
-        disabled={opening}
+        disabled={opening || blocked !== null}
         onClick={() => void connect()}
-        title={t('settings.integrations.app.connectTip', { name })}
+        title={blocked ?? t('settings.integrations.app.connectTip', { name })}
       >
         {opening ? t('settings.integrations.app.opening', { name }) : t('settings.integrations.app.connect', { name })}
       </Button>
@@ -222,7 +242,7 @@ function Connection({ app, connection, canEdit, toast }: Props & { connection: A
   const format = useFormat()
   const name = t(nameKey(app))
   const write = useWriteAction()
-  const { opening, connect } = useConnect(app, toast)
+  const { opening, connect, blocked } = useConnect(app, toast)
   const [busy, setBusy] = useState(false)
   /** Disconnect asks once in place (click again), like revoking a key: no browser dialog. */
   const [confirming, setConfirming] = useState(false)
@@ -290,9 +310,9 @@ function Connection({ app, connection, canEdit, toast }: Props & { connection: A
               {(attention || newPermission) && (
                 <Button
                   size="sm"
-                  disabled={opening || busy}
+                  disabled={opening || busy || blocked !== null}
                   onClick={() => void connect(app === 'shopify' ? connection.account_id : undefined)}
-                  title={t('settings.integrations.app.reconnectTip', { name })}
+                  title={blocked ?? t('settings.integrations.app.reconnectTip', { name })}
                 >
                   {t('settings.integrations.app.reconnect')}
                 </Button>
@@ -300,13 +320,14 @@ function Connection({ app, connection, canEdit, toast }: Props & { connection: A
               <Button
                 size="sm"
                 variant={confirming ? 'danger' : 'ghost'}
-                disabled={busy || opening}
+                disabled={busy || opening || blocked !== null}
                 onClick={() => void disconnect()}
                 onBlur={() => setConfirming(false)}
                 title={
-                  confirming
+                  blocked ??
+                  (confirming
                     ? t(APP_TEXT[app].disconnectConfirmTip, { name })
-                    : t('settings.integrations.app.disconnectTip', { name })
+                    : t('settings.integrations.app.disconnectTip', { name }))
                 }
               >
                 {confirming

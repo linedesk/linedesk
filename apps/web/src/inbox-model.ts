@@ -8,15 +8,15 @@ import { i18n } from './i18n/index.tsx'
  * `mine`: calls assigned to the signed-in member that are still open; `member`: the same for another
  * member (the route names them); `unassigned`: Needs you calls nobody has taken. Filters, not places of their own.
  */
-export type InboxTab = 'you' | 'ai' | 'spam' | 'reminders' | 'done' | 'mine' | 'member' | 'unassigned'
+export type InboxTab = 'all' | 'you' | 'ai' | 'spam' | 'reminders' | 'done' | 'mine' | 'member' | 'unassigned'
 /** The views that list calls by who they are assigned to. */
 export const assigneeTabs: readonly InboxTab[] = ['mine', 'member', 'unassigned']
-/** The three views Tab cycles through. Reminders, Done and Assigned to me are modes outside the cycle. */
-export const splits = ['you', 'ai', 'spam'] as const satisfies readonly InboxTab[]
+/** The views Tab cycles through. Reminders, Done and Assigned to me are modes outside the cycle. */
+export const splits = ['all', 'you', 'ai', 'spam'] as const satisfies readonly InboxTab[]
 /** The views shown as tabs and cycled with Tab: Spam only while there is a spam call, or while it is open. */
 export const visibleSplits = (counts: Record<InboxTab, number>, tab: InboxTab): (typeof splits)[number][] =>
   splits.filter(s => s !== 'spam' || counts.spam > 0 || tab === 'spam')
-export const viewByKey: Record<string, InboxTab> = { 1: 'you', 2: 'ai', 3: 'spam', 4: 'reminders', 5: 'done' }
+export const viewByKey: Record<string, InboxTab> = { 1: 'all', 2: 'you', 3: 'ai', 4: 'spam', 5: 'reminders', 6: 'done' }
 
 const needsPerson = new Set<Call['outcome']>(['callback', 'message', 'hangup'])
 
@@ -52,6 +52,12 @@ const isOpenFor = (call: Call, userId: string | null, now: Date) => {
   return tab !== 'done' && tab !== 'spam'
 }
 
+/** In the All view: Needs you and Handled together. */
+const inAll = (call: Call, now: Date) => {
+  const tab = tabOf(call, now)
+  return tab === 'you' || tab === 'ai'
+}
+
 /** In Needs you and nobody has taken it. */
 const isUnassigned = (call: Call, now: Date) => !call.assignee_id && tabOf(call, now) === 'you'
 
@@ -66,7 +72,8 @@ export function listFor(
   if (tab === 'mine') return sortForList(visible.filter(c => isOpenFor(c, me, now)))
   if (tab === 'member') return sortForList(visible.filter(c => isOpenFor(c, member, now)))
   if (tab === 'unassigned') return sortForList(visible.filter(c => isUnassigned(c, now)))
-  const inTab = visible.filter(c => tabOf(c, now) === tab)
+  // All: every call still open (Needs you and Handled); Spam, Reminders and Done have their own views.
+  const inTab = visible.filter(c => (tab === 'all' ? inAll(c, now) : tabOf(c, now) === tab))
   // Reminders read as a schedule: the one that comes back first is on top.
   if (tab === 'reminders')
     return inTab.sort((a, b) => parseTs(a.reminder_at!).getTime() - parseTs(b.reminder_at!).getTime())
@@ -81,6 +88,7 @@ export function countsFor(
   member: string | null = null,
 ): Record<InboxTab, number> {
   const counts: Record<InboxTab, number> = {
+    all: 0,
     you: 0,
     ai: 0,
     spam: 0,
@@ -91,6 +99,7 @@ export function countsFor(
     unassigned: 0,
   }
   const inView: Record<InboxTab, Call[]> = {
+    all: [],
     you: [],
     ai: [],
     spam: [],
@@ -103,6 +112,7 @@ export function countsFor(
   for (const c of calls) {
     if (c.deleted_at) continue
     inView[tabOf(c, now)].push(c)
+    if (inAll(c, now)) inView.all.push(c)
     if (isOpenFor(c, me, now)) inView.mine.push(c)
     if (isOpenFor(c, member, now)) inView.member.push(c)
     if (isUnassigned(c, now)) inView.unassigned.push(c)

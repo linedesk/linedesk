@@ -52,6 +52,7 @@ function Tabs({ tab, setTab, counts }: Pick<InboxHeadProps, 'tab' | 'setTab' | '
   const name = useAssistantNameOrNull()
   const assistant = name ?? ''
   const info: Record<(typeof splits)[number], [label: string, description: string, short?: string]> = {
+    all: [t('inbox.view.all'), t('inbox.tab.allDescription')],
     you: [t('inbox.view.you'), t('inbox.tab.youDescription')],
     ai: [t('inbox.view.ai', { assistant }), t('inbox.tab.aiDescription', { assistant }), t('inbox.tab.aiShort')],
     spam: [t('inbox.view.spam'), t('inbox.tab.spamDescription')],
@@ -98,9 +99,9 @@ function Mode({ title, count, setTab, onSwitch }: ModeProps) {
         variant="ghost"
         icon="left"
         title={t('common.withKey', { label: t('inbox.mode.back'), key: 'esc' })}
-        onClick={() => setTab('you')}
+        onClick={() => setTab('all')}
       >
-        {t('inbox.view.you')}
+        {t('inbox.view.all')}
       </Button>
       <span className="ib-mode-sep" aria-hidden="true">
         /

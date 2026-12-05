@@ -306,6 +306,19 @@ describe('connecting HubSpot', () => {
     expect(body).toMatchObject({ ok: false, code: 'not_set_up' })
     expect(body.error).toMatch(/Server admin › Providers/)
   })
+
+  test('integration.available lists only the apps set up on this server, for every member (LIN-946)', async () => {
+    const { status, body } = await act(member, 'integration.available', {})
+    expect(status).toBe(200)
+    // No app keys here: only Shopify, which offers the store's own app on request.
+    expect(body.data.apps).toEqual(['shopify'])
+    expect(Array.isArray(body.data.mail)).toBe(true)
+    await inRollback(async tx => {
+      const { services } = fakeHubSpot()
+      const { data } = await run(tx, owner, services, 'integration.available', {})
+      expect((data as { apps: string[] }).apps).toEqual(['hubspot', 'slack', 'jobber', 'shopify', 'zoho'])
+    })
+  })
 })
 
 describe("a workspace's own app (LIN-709)", () => {
@@ -518,7 +531,6 @@ async function finishedCall(workspace: Workspace, asTest = false) {
   const started = await act(agent(), 'call.start', {
     from: workspace.contact.phone,
     to: workspace.number,
-    attestation: 'A',
   })
   expect(started.status, JSON.stringify(started.body)).toBe(200)
   const { callId } = started.body.data as { callId: string }

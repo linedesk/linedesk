@@ -10,12 +10,17 @@
 <h3 align="center">The open-source AI receptionist. Run it on your own server.</h3>
 
 <p align="center">
+  For any small or medium-sized business, and the easiest way for developers, IT agencies, MSPs and automation agencies<br>
+  to give their clients the best and most affordable AI receptionist, self-hosted or in the cloud.
+</p>
+
+<p align="center">
   Answers every call, books the appointment and hands over to a person when needed.<br>
   Every call lands in a fast, keyboard-first inbox. You own the code and the data.
 </p>
 
 <p align="center">
-  <a href="https://linedesk.ai"><b>Talk to Maya in your browser</b></a> (free, no sign-up) · <a href="#self-hosting"><b>Self-host it</b></a> (free, MIT) · <a href="https://linedesk.ai/pricing">Linedesk Cloud</a> (from $9 a month plus minutes)
+  <a href="https://linedesk.ai"><b>Try it: talk to Maya now</b></a> · <a href="#self-hosting"><b>Self-host</b></a> (free, MIT) · <a href="https://linedesk.ai/pricing">Linedesk Cloud</a> (from $9/mo)
 </p>
 
 <p align="center">
@@ -56,7 +61,9 @@ Then open the address, enter the setup code and connect your providers in the ap
 
 **Rather not run a server?** [Linedesk Cloud](https://linedesk.ai/pricing) is the same code, hosted by us, with a phone number included.
 
-Linedesk picks up the phone for a business: a natural-sounding assistant that knows the business, books appointments into its calendar, takes messages and puts urgent callers through to the right person. Afterwards every call is in one inbox with a summary, next steps, the transcript and the recording. Run it on your own server with your own provider accounts, or use Linedesk Cloud.
+Linedesk picks up the phone for any small or medium-sized business (plumbers, salons, clinics, law firms and many more): a natural-sounding assistant that knows the business, books appointments into its calendar, takes messages and puts urgent callers through to the right person. Afterwards every call is in one inbox with a summary, next steps, the transcript and the recording. Run it on your own server with your own provider accounts, or use Linedesk Cloud.
+
+Developers, IT agencies, MSPs and automation agencies set it up for their clients: on their own servers, on Linedesk Cloud, or under their own brand with [White-label Cloud](https://linedesk.ai/partners).
 
 ## What we focus on
 

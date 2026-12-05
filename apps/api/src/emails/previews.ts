@@ -460,6 +460,7 @@ export function previewEmails(origin: string, locale?: string | null): Preview[]
           privacyUrl: 'https://cascade-it.example/privacy',
           color: '#0f766e',
           reviewUrl: `${origin}/#admin/partners`,
+          concerns: ['The logo looks like the logo of Cascade Bank, a company the partner does not appear to be.'],
         })(locale),
         origin,
         locale,

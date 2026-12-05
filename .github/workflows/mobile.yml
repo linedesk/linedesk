@@ -1,0 +1,183 @@
+name: Mobile apps
+
+# Builds the Linedesk app for iOS and Android (apps/mobile, Capacitor; LIN-874). On a pull request that changes the app:
+# both build, nothing is uploaded. On main (a push, or by hand on main: Actions › Mobile apps › Run workflow):
+# the iOS build goes to TestFlight and the signed Android bundle (.aab) is kept as an artifact for Google Play. A run by
+# hand on another branch only builds, like a pull request; signing and uploads happen only for main. A pull request
+# from a fork builds on GitHub's runners (never Depot or CI_RUNNER) and gets no secrets.
+# The apps load Linedesk Cloud (https://app.linedesk.ai); `server` builds them against another address, only in a run
+# that uploads nothing (an uploaded build always loads Linedesk Cloud).
+# Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64 (App Store Connect API key, Admin: the export signs in the cloud with
+# it); IOS_DEV_CERT_P12_B64, IOS_DEV_CERT_PASSWORD (the one CI "Apple Development" identity the archive signs with, so no
+# runner creates a new certificate: scripts/ios-signing-keychain.sh); ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_UPLOAD_KEYSTORE_PASSWORD (the upload key);
+# GOOGLE_SERVICES_JSON_B64 (Firebase's google-services.json for push, optional).
+on:
+  pull_request:
+    paths: ['apps/mobile/**', '.github/workflows/mobile.yml']
+  push:
+    branches: [main]
+    paths: ['apps/mobile/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+    inputs:
+      server:
+        description: Server the app loads
+        default: https://app.linedesk.ai
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TEAM: GSQ3VDC7Y2
+  # `server` only counts in a run that uploads nothing (the UPLOAD condition below, negated).
+  LINEDESK_APP_URL: ${{ !(github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && inputs.server || 'https://app.linedesk.ai' }}
+  # Build numbers only go up: 100 + this workflow's run number (set in the build steps).
+  LINEDESK_BUILD_NUMBER: ${{ github.run_number }}
+  # The version in the stores; Apple closes a version's TestFlight train once it is approved (1.0: 2026-12-03).
+  LINEDESK_VERSION: '1.0.1'
+  # Sign and upload only on main of this repository, never for a pull request, another branch or a fork.
+  UPLOAD: ${{ github.repository == 'linedesk/linedesk' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  android:
+    name: Android
+    # The repository's own runners (CI_RUNNER, as in ci.yml), else GitHub-hosted; a pull request from a fork always
+    # runs GitHub-hosted.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile --filter "@linedesk/mobile..."
+      - name: Sync
+        working-directory: apps/mobile
+        run: pnpm exec cap sync android
+      # Firebase's Android config for push (FCM, project linedesk-app); without it the app builds without push.
+      - name: Firebase config
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > apps/mobile/android/app/google-services.json
+          fi
+      - name: Upload key
+        if: env.UPLOAD == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: apps/mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.UPLOAD == 'true' && secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD || '' }}
+        run: |
+          export LINEDESK_BUILD_NUMBER=$((100 + LINEDESK_BUILD_NUMBER))
+          if [ "$UPLOAD" = true ]; then ./gradlew --no-daemon bundleRelease; else ./gradlew --no-daemon assembleDebug; fi
+      - name: Keep the bundle
+        if: env.UPLOAD == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linedesk-android-${{ github.run_number }}
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 3
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+  ios:
+    name: iOS
+    # Depot's macOS runner, but GitHub's for a pull request from a fork (our paid runners never run a fork's code).
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-macos-latest' || 'macos-15' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - run: pnpm install --frozen-lockfile --filter "@linedesk/mobile..."
+      - name: Sync
+        working-directory: apps/mobile
+        run: pnpm exec cap sync ios
+      - name: Build (no upload)
+        if: env.UPLOAD != 'true'
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: API key
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/asc/key.p8"
+          echo "ASC_KEY_FILE=$RUNNER_TEMP/asc/key.p8" >> "$GITHUB_ENV"
+      - name: Signing identity
+        if: env.UPLOAD == 'true'
+        env:
+          IOS_DEV_CERT_P12_B64: ${{ secrets.IOS_DEV_CERT_P12_B64 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+        run: scripts/ios-signing-keychain.sh
+      - name: Archive
+        if: env.UPLOAD == 'true'
+        working-directory: apps/mobile/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$((100 + LINEDESK_BUILD_NUMBER))" MARKETING_VERSION="$LINEDESK_VERSION" archive | tail -40
+      - name: Upload to TestFlight
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -40
+          echo "Uploaded build $((100 + LINEDESK_BUILD_NUMBER)). It shows in TestFlight after Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/ci.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/signing"

@@ -205,6 +205,7 @@ export const AUDITED_ACTIONS: Record<string, AuditKind> = {
   'carrier.provisionTransferTrunk': 'keys',
   'sipTrunk.newPassword': 'keys',
   'sipTrunk.setOutbound': 'keys',
+  'sipTrunk.setTrusted': 'keys',
   'sipTrunk.connectNumber': 'integrations',
   // A store's own Shopify app stored for a workspace (LIN-719), or its setup marked failed.
   'shopifySetup.ready': 'keys',
@@ -212,6 +213,7 @@ export const AUDITED_ACTIONS: Record<string, AuditKind> = {
   // Install-wide switches a server admin sets for every workspace.
   'voiceCloning.set': 'admin',
   'germanNumbers.set': 'admin',
+  'numbersWithDocuments.set': 'admin',
   'callQuality.set': 'admin',
   // The wording of the assistant's system prompt for every workspace (LIN-346).
   'systemPrompt.setPart': 'admin',
@@ -221,6 +223,7 @@ export const AUDITED_ACTIONS: Record<string, AuditKind> = {
   'founderEmail.set': 'admin',
   // Who may sign up in which country: open to everyone, only invited addresses, or off (signup-access.ts).
   'signupAccess.set': 'admin',
+  'countryPrices.decide': 'admin',
   // The link to the Linedesk app on Zapier that workspaces open (integrations.ts).
   'zapierApp.set': 'admin',
   // Billing through Stripe on or off for the whole install.
@@ -236,6 +239,7 @@ export const AUDITED_ACTIONS: Record<string, AuditKind> = {
   'billing.setCap': 'admin',
   'billing.setConcurrency': 'admin',
   'billing.moveWorkspace': 'admin',
+  'billing.requireCheckout': 'admin',
   'billing.transferOwner': 'admin',
   'billing.reviewHold': 'admin',
   'billingRules.set': 'admin',

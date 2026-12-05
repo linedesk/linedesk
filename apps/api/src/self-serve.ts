@@ -608,6 +608,14 @@ export const REFUSED_WHILE_PENDING_PAYMENT: ReadonlySet<string> = new Set([
   'phoneNumber.setup',
   // A real call to the business line (the forwarding check), at the install's cost.
   'phoneNumber.checkForwarding',
+  // Numbers with documents: stored documents and live carrier reads, not needed before the plan starts.
+  'numberRequest.requirements',
+  'numberRequest.areas',
+  'numberRequest.saveProfile',
+  'numberRequest.copyProfile',
+  'numberRequest.uploadDocument',
+  'numberRequest.letterOfIntent',
+  'numberRequest.create',
 ])
 
 /**

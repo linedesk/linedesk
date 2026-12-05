@@ -6,6 +6,13 @@
   gap: 8px;
   margin-bottom: 12px;
 }
+.apb-head + .k-note {
+  margin-bottom: 12px;
+}
+.apb-concerns {
+  margin: 0;
+  padding-left: 18px;
+}
 .apb-versions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

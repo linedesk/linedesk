@@ -28,7 +28,14 @@ import {
   type Tx,
   usage_counters,
 } from '@linedesk/db'
-import { and, desc, eq, gt, inArray, lte, type SQL, sql } from 'drizzle-orm'
+import {
+  billedNumberCents,
+  countryOfNumber,
+  inboundSurchargeMicrosPerMinute,
+  numberMonthlyCents,
+  surchargeMicrosOf,
+} from '@linedesk/actions'
+import { and, asc, desc, eq, gt, inArray, lte, type SQL, sql } from 'drizzle-orm'
 import { billingRules } from './billing-rules.ts'
 import { checkLedgerGuards, missingLedgerGuards } from './ledger-guards.ts'
 import { closedLegSeconds } from './transfer-legs.ts'
@@ -121,15 +128,84 @@ export async function extraCallsOnBill(tx: Pick<Tx, 'select'>, billId: string): 
 export const feeNumbers = (): SQL =>
   and(eq(phone_numbers.purchased, true), eq(phone_numbers.carrier_account, 'install'))!
 
-/** Numbers bought on our carrier account beyond the one each workspace includes (feeNumbers). */
-export async function extraNumbersOnBill(tx: Tx, billId: string): Promise<number> {
+/**
+ * The carrier surcharge a minute of a call to the workspace's number it came in on, when that number is on the
+ * install's carrier account: from the inbound price stored on the number (its own number type, LIN-958), else the
+ * price of its country's default type (inboundSurchargeMicrosPerMinute; a number bought before prices were stored).
+ * 0 for a number on the workspace's own account, and for a call not to one of its numbers.
+ */
+export async function callSurchargeMicrosPerMinute(tx: Pick<Tx, 'select'>, callId: string): Promise<number> {
+  const [row] = await tx
+    .select({
+      e164: phone_numbers.e164,
+      account: phone_numbers.carrier_account,
+      inbound_millicents_per_min: phone_numbers.inbound_millicents_per_min,
+    })
+    .from(calls)
+    .innerJoin(
+      phone_numbers,
+      and(eq(phone_numbers.workspace_id, calls.workspace_id), eq(phone_numbers.e164, calls.to_number)),
+    )
+    .where(eq(calls.id, callId))
+    .limit(1)
+  if (row?.account !== 'install') return 0
+  return numberSurchargeMicrosPerMinute(row)
+}
+
+/** The carrier surcharge a minute of a call to a number (callSurchargeMicrosPerMinute): its stored inbound price, else its country's. */
+export const numberSurchargeMicrosPerMinute = (row: {
+  inbound_millicents_per_min: number | null
+  e164: string
+}): number =>
+  row.inbound_millicents_per_min === null
+    ? inboundSurchargeMicrosPerMinute(countryOfNumber(row.e164) ?? '')
+    : surchargeMicrosOf(row.inbound_millicents_per_min)
+
+/** A number of a bill that pays its month: what it costs a month (`monthlyCents`: its carrier price, at least NUMBER_MIN_CENTS). */
+export type PaidNumber = { id: string; e164: string; workspaceId: string; monthlyCents: number }
+
+/**
+ * What a number costs a month, in cents: the price stored when it was bought (phone_numbers.monthly_cents), else the
+ * carrier's price of its country now (a number bought before prices were stored).
+ */
+export const numberCents = (row: { monthly_cents: number | null; e164: string }): number =>
+  row.monthly_cents ?? numberMonthlyCents(countryOfNumber(row.e164) ?? '') ?? 0
+
+/**
+ * The bill's numbers that pay a month (feeNumbers: bought through Linedesk on its carrier account): every one but the
+ * first (oldest) of each workspace, and that first one too when it costs more than the plan includes
+ * (`includedNumberMaxCents`, global rollout 2026-12-04). Each at its own carrier price.
+ */
+export async function paidNumbersOf(
+  tx: Pick<Tx, 'select'>,
+  billId: string,
+  rules?: Pick<BillingRules, 'includedNumberMaxCents'>,
+): Promise<PaidNumber[]> {
+  const { includedNumberMaxCents } = rules ?? (await billingRules(tx))
   const rows = await tx
-    .select({ n: sql<number>`count(*)::int` })
+    .select({
+      id: phone_numbers.id,
+      e164: phone_numbers.e164,
+      workspaceId: phone_numbers.workspace_id,
+      monthly_cents: phone_numbers.monthly_cents,
+    })
     .from(phone_numbers)
     .innerJoin(organization, eq(organization.id, phone_numbers.workspace_id))
     .where(and(eq(organization.billingAccountId, billId), feeNumbers()))
-    .groupBy(phone_numbers.workspace_id)
-  return rows.reduce((sum, r) => sum + Math.max(0, r.n - 1), 0)
+    .orderBy(asc(phone_numbers.workspace_id), asc(phone_numbers.created_at), asc(phone_numbers.id))
+  const seen = new Set<string>()
+  return rows.flatMap(r => {
+    const monthlyCents = numberCents(r)
+    const first = !seen.has(r.workspaceId)
+    seen.add(r.workspaceId)
+    if (first && monthlyCents <= includedNumberMaxCents) return []
+    return [{ id: r.id, e164: r.e164, workspaceId: r.workspaceId, monthlyCents: billedNumberCents(monthlyCents) }]
+  })
+}
+
+/** What the bill's paid numbers cost a month together, in cents (paidNumbersOf): the recharge cap grows by it. */
+export async function paidNumberCentsOnBill(tx: Pick<Tx, 'select'>, billId: string): Promise<number> {
+  return (await paidNumbersOf(tx, billId)).reduce((sum, n) => sum + n.monthlyCents, 0)
 }
 
 /** The most included Standard seconds a workspace of the bill used in the period (the trial prompt's figure). */
@@ -263,10 +339,11 @@ export async function reserveCall(tx: Tx, input: ReserveInput): Promise<ReserveA
     counter.included_seconds_used -
     (await allowanceHeld(tx, input.billId, input.workspaceId))
   // A comped bill is debited nothing, so its calls hold neither money nor allowance.
+  const surcharge = await callSurchargeMicrosPerMinute(tx, input.callId)
   const { heldSeconds, reservedMicros } =
     bill.status === 'comped'
       ? { heldSeconds: 0, reservedMicros: 0 }
-      : callReservation(input.level, input.limitSeconds, free, rules)
+      : callReservation(input.level, input.limitSeconds, free, rules, surcharge)
   const answer = callGate(
     {
       status: bill.status,
@@ -288,6 +365,7 @@ export async function reserveCall(tx: Tx, input: ReserveInput): Promise<ReserveA
     own_keys: input.ownKeys,
     limit_seconds: input.limitSeconds,
     included_reserved_seconds: heldSeconds,
+    surcharge_micros_per_minute: surcharge,
   })
   return {
     allow: true,
@@ -357,6 +435,7 @@ export async function postCallUsage(
       ownKeysConfirmed: reservation.own_keys && options.ownKeysConfirmed === true,
       allowanceUsed: counter.included_seconds_used,
       limitSeconds: reservation.limit_seconds,
+      surchargeMicrosPerMinute: reservation.surcharge_micros_per_minute,
     },
     await billingRules(tx),
   )
@@ -438,7 +517,7 @@ export async function decideRecharge(tx: Tx, billId: string, now: string): Promi
       amountCents: bill.recharge_amount_cents,
       capBaseCents: bill.recharge_cap_base_cents,
       workspaces: await workspacesOnBill(tx, billId),
-      extraNumbers: await extraNumbersOnBill(tx, billId),
+      numberCents: await paidNumberCentsOnBill(tx, billId),
       pending: attempts.some(a => a.status === 'pending'),
       failedWaiting: bill.recharge_failed_at !== null,
       trialRecharge: bill.trial_recharge_at !== null,

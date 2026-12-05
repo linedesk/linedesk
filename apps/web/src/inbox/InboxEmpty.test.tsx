@@ -6,7 +6,7 @@ import { listFrame } from './listFrame.ts'
 
 const base: InboxEmptyProps = { tab: 'you', search: null, assistant: 'Maya', handledCount: 0, hasAnyCalls: true }
 const render = (props: Partial<InboxEmptyProps>) => renderToStaticMarkup(<InboxEmptyState {...base} {...props} />)
-const views: InboxTab[] = ['you', 'ai', 'spam', 'reminders', 'done', 'mine', 'member', 'unassigned']
+const views: InboxTab[] = ['all', 'you', 'ai', 'spam', 'reminders', 'done', 'mine', 'member', 'unassigned']
 
 describe('InboxEmpty', () => {
   test('every view uses the same empty state: picture, title, at most one line', () => {

@@ -1,5 +1,5 @@
 // Dialogs that start something have an address (design principles, rule 20): `#contacts/new`, `#contacts/import`,
-// `#outbound/new`, `#workspace/phone/add`, and the keyboard shortcuts as `?help` on the page they were opened on.
+// `#outbound/new`, the phone numbers' sub pages (`#workspace/phone/add`, `/carrier`, `/system`, `?number=<id>`), and the keyboard shortcuts as `?help` on the page they were opened on.
 // A link or a reload opens the page with the dialog; nothing is sent before the person acts in it. Opening adds a
 // history entry, so Back closes the dialog and stays on the page; Esc, Close, Cancel and Save do the same. Dialogs
 // that confirm something (delete, leave, block) never get an address: a link must not open "Delete?".
@@ -11,6 +11,8 @@ export const DIALOG_PLACES = {
   'contacts/import': 'contacts',
   'outbound/new': 'outbound',
   'workspace/phone/add': 'workspace/phone',
+  'workspace/phone/carrier': 'workspace/phone',
+  'workspace/phone/system': 'workspace/phone',
 } as const
 export type DialogPlace = keyof typeof DIALOG_PLACES
 
@@ -92,4 +94,52 @@ export function useDialogFlag(flag: string) {
     hash => withFlag(hash, flag, false),
     true,
   )
+}
+
+/** The value a hash's query gives `name` (`?number=<id>` → the id), or null. */
+export function queryValue(hash: string, name: string): string | null {
+  const found = flagsOf(hash).find(f => f.startsWith(`${name}=`))
+  if (!found) return null
+  try {
+    return decodeURIComponent(found.slice(name.length + 1)) || null
+  } catch {
+    return null
+  }
+}
+/** The hash without `name` in its query. */
+export function withoutValue(hash: string, name: string): string {
+  const flags = flagsOf(hash).filter(f => !f.startsWith(`${name}=`))
+  return `#${pathOf(hash)}${flags.length ? `?${flags.join('&')}` : ''}`
+}
+
+/**
+ * A sub page (or dialog) about one record, named in the address's query: `#workspace/phone?number=<id>` (Manage a
+ * number, LIN-957). `value` is the id the address names, or null; `show(id)` adds a history entry, `hide` steps back.
+ */
+export function useDialogValue(
+  name: string,
+  allowed = true,
+): [value: string | null, show: (id: string) => void, hide: () => void] {
+  const next = useRef<string | null>(null)
+  const [open, show, hide] = useAddress(
+    hash => queryValue(hash, name) !== null,
+    hash => withFlag(withoutValue(hash, name), `${name}=${encodeURIComponent(next.current ?? '')}`, true),
+    hash => withoutValue(hash, name),
+    allowed,
+  )
+  const [value, setValue] = useState(() => queryValue(window.location.hash, name))
+  useEffect(() => {
+    const onHash = () => setValue(queryValue(window.location.hash, name))
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [name])
+  const showValue = useCallback(
+    (id: string) => {
+      next.current = id
+      setValue(id)
+      show()
+    },
+    [show],
+  )
+  return [open ? value : null, showValue, hide]
 }

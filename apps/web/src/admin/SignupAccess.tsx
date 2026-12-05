@@ -1,9 +1,19 @@
 // Server admin › Sign-up & access › Sign-up countries (packages/actions/src/signup-access.ts): per country the install can serve,
-// who may sign up there: everyone, only invited email addresses, or nobody. The US, Canada and Puerto Rico are open by
-// default; Germany for invited addresses by default (whether German numbers can be bought yet does not matter here). One invite list for every country set to "only invited". Each change saves at once and is audited.
-import { normalizeInviteEmail, phoneCountryName, type SignupAccessData, type SignupMode } from '@linedesk/actions'
+// who may sign up there: everyone, only invited email addresses, or nobody. Every country Linedesk Cloud sells in is
+// listed (global rollout 2026-12-04), open by default, a few only for invited addresses (INVITE_COUNTRIES); the
+// sanctioned ones are never listed. Searchable, with a filter; the countries an admin changed come first. A quiet
+// second column says what a business there gets as its number. One invite list for every country set to "only
+// invited". Each change saves at once and is audited.
+import {
+  type CoverageTier,
+  FOREIGN_NUMBER_DEFAULT_COUNTRY,
+  normalizeInviteEmail,
+  phoneCountryName,
+  type SignupAccessData,
+  type SignupMode,
+} from '@linedesk/actions'
 import { type MessageKey, msg } from '@linedesk/i18n'
-import { useT } from '@linedesk/i18n/react'
+import { useFormat, useT } from '@linedesk/i18n/react'
 import { useState } from 'react'
 import { setQueryData, useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
@@ -12,6 +22,7 @@ import { Card, Input } from '../ui/form.tsx'
 import { Button } from '../ui/kit.tsx'
 import { Loading, Skeleton } from '../ui/LoadStates.tsx'
 import { runAdmin } from './api.ts'
+import { isChanged, SIGNUP_COUNTRY_FILTERS, type SignupCountryFilter, signupCountryRows } from './signupAccessModel.ts'
 
 export const SIGNUP_ACCESS = 'admin.signupAccess'
 export const loadSignupAccess = async () => (await runAdmin('signupAccess.get', {})) as SignupAccessData
@@ -21,6 +32,19 @@ const MODE_NAMES: Record<SignupMode, MessageKey> = {
   invited: msg('admin.system.signupAccess.mode.invited'),
   off: msg('admin.system.signupAccess.mode.off'),
 }
+const FILTER_NAMES: Record<SignupCountryFilter, MessageKey> = {
+  all: msg('admin.system.signupAccess.filter.all'),
+  changed: msg('admin.system.signupAccess.filter.changed'),
+  open: msg('admin.system.signupAccess.mode.open'),
+  invited: msg('admin.system.signupAccess.mode.invited'),
+  off: msg('admin.system.signupAccess.mode.off'),
+}
+const TIER_NAMES: Record<CoverageTier, MessageKey> = {
+  instant: msg('admin.system.signupAccess.tier.instant'),
+  documents: msg('admin.system.signupAccess.tier.documents'),
+  held: msg('admin.system.signupAccess.tier.held'),
+  foreign: msg('admin.system.signupAccess.tier.foreign'),
+}
 
 export function SignupAccess() {
   const t = useT()
@@ -28,6 +52,17 @@ export function SignupAccess() {
   const data = query.data
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<SignupCountryFilter>('all')
+  const format = useFormat()
+  const filters = SIGNUP_COUNTRY_FILTERS.map(value => ({ value, label: t(FILTER_NAMES[value]) }))
+  const nameOf = (country: string) => phoneCountryName(country, i18n())
+  const rows = data ? signupCountryRows(data.countries, search, filter, nameOf, i18n().locale) : []
+  const tierText = (c: SignupAccessData['countries'][number]) =>
+    t(TIER_NAMES[c.tier], {
+      price: c.monthlyCents === null ? '' : format.currency(c.monthlyCents / 100, 'USD'),
+      country: nameOf(FOREIGN_NUMBER_DEFAULT_COUNTRY),
+    })
   const modes = (Object.keys(MODE_NAMES) as SignupMode[]).map(value => ({ value, label: t(MODE_NAMES[value]) }))
   const inviting = !!data?.countries.some(c => c.mode === 'invited')
 
@@ -73,24 +108,53 @@ export function SignupAccess() {
       >
         {data && (
           <>
-            <ul className="adm-access-countries">
-              {data.countries.map(c => {
-                const name = phoneCountryName(c.country, i18n())
-                return (
-                  <li key={c.country}>
-                    <span>{name}</span>
-                    <Select
-                      size="sm"
-                      align="end"
-                      value={c.mode}
-                      options={modes}
-                      label={t('admin.system.signupAccess.modeOf', { country: name })}
-                      onChange={mode => void save({ modes: { [c.country]: mode } })}
-                    />
-                  </li>
-                )
-              })}
-            </ul>
+            <div className="adm-access-find">
+              <Input
+                type="search"
+                value={search}
+                aria-label={t('admin.system.signupAccess.search')}
+                placeholder={t('admin.system.signupAccess.search')}
+                onChange={e => setSearch(e.target.value)}
+              />
+              <Select
+                size="sm"
+                align="end"
+                value={filter}
+                options={filters}
+                label={t('admin.system.signupAccess.filter.label')}
+                onChange={setFilter}
+              />
+            </div>
+            {rows.length ? (
+              <ul className="adm-access-countries">
+                {rows.map(c => {
+                  const name = nameOf(c.country)
+                  return (
+                    <li key={c.country}>
+                      <span className="adm-access-name">
+                        {name}
+                        {isChanged(c) && (
+                          <span className="help">
+                            {t('admin.system.signupAccess.defaultWas', { mode: t(MODE_NAMES[c.defaultMode]) })}
+                          </span>
+                        )}
+                      </span>
+                      <span className="adm-access-tier help">{tierText(c)}</span>
+                      <Select
+                        size="sm"
+                        align="end"
+                        value={c.mode}
+                        options={modes}
+                        label={t('admin.system.signupAccess.modeOf', { country: name })}
+                        onChange={mode => void save({ modes: { [c.country]: mode } })}
+                      />
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="help">{t('admin.system.signupAccess.noMatch')}</p>
+            )}
             {inviting && (
               <div className="adm-access-invites">
                 <b>{t('admin.system.signupAccess.invites')}</b>

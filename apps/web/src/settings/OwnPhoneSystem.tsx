@@ -3,8 +3,9 @@
 // the user name; the password is shown once, when the first number is connected or a new one is made, and goes
 // straight from the server's answer to the screen: never through the outbox, never kept in the browser.
 import type { SipOutboundData, SipTestCallData, SipTrunkData, SipTrunkSecretData } from '@linedesk/actions'
+import type { MessageKey } from '@linedesk/i18n'
 import { useFormat, useT } from '@linedesk/i18n/react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { brandName } from '../brand.ts'
 import { setQueryData, useQuery } from '../cachedQuery.ts'
 import { formatNumber } from '../onboarding/flow.ts'
@@ -12,8 +13,11 @@ import { CopyButton } from '../onboarding/Frame.tsx'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { useAssistants, useRows } from '../store.tsx'
 import { Select } from '../ui/controls.tsx'
-import { Dialog, SecretInput, FormField } from '../ui/form.tsx'
-import { Button, Note } from '../ui/kit.tsx'
+import { FormField, SecretInput, Textarea } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
+import { useDialogPlace } from '../shell/dialogAddress.ts'
+import { Button, cx, Note, Spinner } from '../ui/kit.tsx'
+import { FoldOut } from '../ui/FoldOut.tsx'
 import { Loading, SkeletonList } from '../ui/LoadStates.tsx'
 import { PhoneInput } from '../ui/PhoneInput.tsx'
 import { TextInput } from './fields.tsx'
@@ -22,6 +26,21 @@ import { SettingRow } from '../ui/SettingRow.tsx'
 
 const SIP_TRUNK = 'workspace.sipTrunk'
 const loadSipTrunk = () => callAction<SipTrunkData>('sipTrunk.get')
+
+/** Whether this server takes calls from a phone system (sipTrunk.get `available`); undefined while it loads. */
+export function useSipTrunkAvailable(): boolean | undefined {
+  return useQuery(SIP_TRUNK, loadSipTrunk).data?.available
+}
+
+/** The own phone system's state (sipTrunk.get), for the phone step's "Import your number" (onboarding/ImportNumber.tsx). */
+export const useSipTrunk = () => useQuery(SIP_TRUNK, loadSipTrunk)
+
+/** After an answer that may hold the password: the state without it goes into the cache, the password back to the caller. */
+export function takeSipSecret(data: SipTrunkSecretData): string | null {
+  const { password, ...status } = data
+  setQueryData<SipTrunkData>(SIP_TRUNK, () => status)
+  return password ?? null
+}
 
 /** Where the phone system sends the calls of `e164`: the whole address, as it is typed there. */
 export function sipAddress(e164: string, trunk: Pick<SipTrunkData, 'host' | 'port' | 'transport'>): string {
@@ -36,7 +55,9 @@ export function OwnPhoneSystemLine() {
   const t = useT()
   const count = useRows('phone_numbers').filter(n => n.carrier_account === 'sip').length
   const trunk = useQuery(count ? null : SIP_TRUNK, loadSipTrunk).data
-  const [open, setOpen] = useState(false)
+  // Its page has its own address (`#workspace/phone/system`, LIN-957): a link opens it, Back closes it.
+  const [open, show, hide] = useDialogPlace('workspace/phone/system')
+  const setOpen = (on: boolean) => (on ? show() : hide())
   if (!count && !trunk?.available) return null
   return (
     <>
@@ -57,6 +78,19 @@ export function OwnPhoneSystemLine() {
   )
 }
 
+const GUIDE_KEY = 'ld-sip-guide'
+/** The phone system picked last on this device: the steps follow it. Not a setting of the workspace. */
+const savedGuide = (): GuideId => {
+  const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(GUIDE_KEY)
+  return SYSTEMS.some(s => s.id === v) ? (v as GuideId) : 'other'
+}
+
+/**
+ * The page, as Retell's "Connect via SIP trunking" (Tim's pick, LIN-960): adding a number (the phone system, the
+ * number; Cancel, Back, "Connect number"), then the connected numbers in three numbered parts: the connection
+ * details with the sign-in, the steps in the picked phone system, and the test that waits for a call. Putting calls
+ * through is under Additional settings. Done is the end.
+ */
 function OwnPhoneSystemDialog({ onClose }: { onClose: () => void }) {
   const t = useT()
   const query = useQuery(SIP_TRUNK, loadSipTrunk)
@@ -71,10 +105,23 @@ function OwnPhoneSystemDialog({ onClose }: { onClose: () => void }) {
   const [assistantId, setAssistantId] = useState('')
   const [busy, setBusy] = useState<'connect' | 'password' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  /** The password of the answer that made it; gone when the dialog closes. */
+  /** The password of the answer that made it; gone when the page closes. */
   const [password, setPassword] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const [guide, setGuide] = useState<GuideId>('other')
+  const [guide, setGuideState] = useState<GuideId>(savedGuide)
+  const setGuide = (g: GuideId) => {
+    setGuideState(g)
+    localStorage.setItem(GUIDE_KEY, g)
+  }
+  /** The trusted addresses open for a change; `fill`: what the field starts with. */
+  const [editingTrust, setEditingTrust] = useState<string[] | null>(null)
+  // Adding a number is its own step (Tim's review, 2026-12-04): Cancel, Back, "Connect number" as the black next
+  // step; then the connected numbers with their setup and Done, the end. `auto`: adding while none is connected yet.
+  const [step, setStep] = useState<'auto' | 'add' | 'numbers'>('auto')
+  const adding = step === 'add' || (step === 'auto' && numbers.length === 0)
+  useEffect(() => {
+    if (step === 'add') document.getElementById('sip-number')?.focus()
+  }, [step])
 
   const took = (data: SipTrunkSecretData) => {
     const { password: made, ...status } = data
@@ -97,6 +144,10 @@ function OwnPhoneSystemDialog({ onClose }: { onClose: () => void }) {
         }),
       )
       setTyped('')
+      setStep('numbers')
+      // A provider that cannot sign in: its addresses are the next thing to set.
+      const system = SYSTEMS.find(s => s.id === guide)
+      if (system?.signIn === 'addresses') setEditingTrust(presetOf(guide, trunk) ?? [])
     } catch (err) {
       setProblem(err instanceof Error ? err.message : String(err))
     } finally {
@@ -118,38 +169,92 @@ function OwnPhoneSystemDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return (
-    <Dialog
-      title={t('settings.sip.dialog.title')}
-      description={t('settings.sip.dialog.description', { brand: brandName() })}
-      size="md"
-      onClose={onClose}
-      footer={
-        <Button variant="primary" onClick={onClose}>
-          {t('settings.phone.manage.done')}
+  const connected = !!trunk?.available && numbers.length > 0 && !!trunk.username
+  const footer = !trunk?.available ? (
+    <Button variant="ghost" onClick={onClose}>
+      {t('common.action.close')}
+    </Button>
+  ) : adding ? (
+    <>
+      {numbers.length > 0 && (
+        <Button variant="ghost" className="k-dialog-foot-start" icon="left" onClick={() => setStep('numbers')}>
+          {t('common.action.back')}
         </Button>
-      }
-    >
-      <Loading
-        what={t('settings.sip.dialog.what')}
-        loading={!trunk}
-        error={query.error}
-        onRetry={() => void query.reload()}
-        skeleton={<SkeletonList rows={2} />}
-      >
-        {trunk && !trunk.available && <Note tone="warning">{t('settings.sip.unavailable')}</Note>}
-        {trunk?.available && (
-          <div className="pn-sip">
-            {trunk.active === false && <Note tone="warning">{t('settings.sip.notActive')}</Note>}
-            {numbers.length > 0 && trunk.username && (
-              <dl className="pn-sip-values" aria-label={t('settings.sip.values.label')}>
-                {numbers.map(n => (
-                  <SipValue
-                    key={n.id}
-                    label={t('settings.sip.values.address', { number: formatNumber(n.e164) })}
-                    value={sipAddress(n.e164, trunk)}
-                  />
-                ))}
+      )}
+      <Button variant="ghost" onClick={onClose}>
+        {t('common.action.cancel')}
+      </Button>
+      <Button variant="primary" type="submit" form="sip-add-form" busy={busy === 'connect'} disabled={!!busy || !typed}>
+        {t('settings.sip.add.button')}
+      </Button>
+    </>
+  ) : (
+    <Button variant="primary" onClick={onClose}>
+      {t('settings.phone.manage.done')}
+    </Button>
+  )
+
+  let body: ReactNode = null
+  if (trunk?.available && adding)
+    body = (
+      <form id="sip-add-form" onSubmit={e => void connect(e)} className="pn-sip-add">
+        <SystemSelect guide={guide} onGuide={setGuide} />
+        <FormField
+          id="sip-number"
+          label={t('settings.sip.add.label')}
+          help={t('settings.sip.add.tip')}
+          error={problem ?? undefined}
+        >
+          <PhoneInput
+            id="sip-number"
+            value={typed}
+            onChange={setTyped}
+            defaultCountry={country}
+            invalid={!!problem}
+            autoComplete="off"
+          />
+        </FormField>
+        {assistants.length > 1 && (
+          <FormField id="sip-who" label={t('settings.phone.manage.assistant')}>
+            <div>
+              <Select
+                id="sip-who"
+                value={assistantId || (assistants[0]?.id ?? '')}
+                label={t('settings.phone.manage.assistant')}
+                options={assistants.map(a => ({ value: a.id, label: a.name }))}
+                onChange={setAssistantId}
+              />
+            </div>
+          </FormField>
+        )}
+      </form>
+    )
+  else if (connected && trunk.username) {
+    const system = SYSTEMS.find(s => s.id === guide)!
+    const name = systemName(guide, t)
+    body = (
+      <>
+        <Section n={1} title={t('settings.sip.section.values')}>
+          <dl className="pn-sip-values" aria-label={t('settings.sip.values.label')}>
+            {numbers.map(n => (
+              <SipValue
+                key={n.id}
+                label={t('settings.sip.values.address', { number: formatNumber(n.e164) })}
+                value={sipAddress(n.e164, trunk)}
+              />
+            ))}
+            {trunk.trusted ? (
+              <div className="pn-sip-row">
+                <dt>{t('settings.sip.trust.from')}</dt>
+                <dd>
+                  <code className="pn-sip-value">{trunk.trusted.join(', ')}</code>
+                  <Button size="sm" onClick={() => setEditingTrust(trunk.trusted)}>
+                    {t('common.action.change')}
+                  </Button>
+                </dd>
+              </div>
+            ) : (
+              <>
                 <SipValue label={t('settings.sip.values.username')} value={trunk.username} />
                 <div className="pn-sip-row">
                   <dt>{t('settings.sip.values.password')}</dt>
@@ -172,64 +277,200 @@ function OwnPhoneSystemDialog({ onClose }: { onClose: () => void }) {
                     </dd>
                   )}
                 </div>
-              </dl>
+              </>
             )}
-            {password && <Note tone="warning">{t('settings.sip.password.once')}</Note>}
-            {confirming && (
-              <p className="k-field-msg" role="alert">
-                {t('settings.sip.password.warning')}
-              </p>
-            )}
-            {numbers.length > 0 && trunk.username && (
-              <SetupGuide
-                guide={guide}
-                onGuide={setGuide}
-                trunk={trunk}
-                username={trunk.username}
-                number={numbers[0]!.e164}
-              />
-            )}
-            {numbers.length > 0 && <Arrivals numbers={numbers.map(n => n.e164)} />}
-            {numbers.length > 0 && <PutThrough outbound={trunk.outbound} guide={guide} />}
-            <form onSubmit={e => void connect(e)} className="pn-sip-add">
-              <FormField
-                id="sip-number"
-                label={numbers.length ? t('settings.sip.add.another') : t('settings.sip.add.label')}
-                help={t('settings.sip.add.tip')}
-                error={problem ?? undefined}
-              >
-                <PhoneInput
-                  id="sip-number"
-                  value={typed}
-                  onChange={setTyped}
-                  defaultCountry={country}
-                  invalid={!!problem}
-                  autoComplete="off"
-                />
-              </FormField>
-              {assistants.length > 1 && (
-                <FormField id="sip-who" label={t('settings.phone.manage.assistant')}>
-                  <div>
-                    <Select
-                      id="sip-who"
-                      value={assistantId || (assistants[0]?.id ?? '')}
-                      label={t('settings.phone.manage.assistant')}
-                      options={assistants.map(a => ({ value: a.id, label: a.name }))}
-                      onChange={setAssistantId}
-                    />
-                  </div>
-                </FormField>
-              )}
-              <div>
-                <Button type="submit" busy={busy === 'connect'} disabled={!!busy || !typed}>
-                  {t('settings.sip.add.button')}
+          </dl>
+          {!trunk.trusted && password && <Note tone="warning">{t('settings.sip.password.once')}</Note>}
+          {confirming && (
+            <p className="k-field-msg" role="alert">
+              {t('settings.sip.password.warning')}
+            </p>
+          )}
+          <SignIn trunk={trunk} guide={guide} editing={editingTrust} onEditing={setEditingTrust} />
+        </Section>
+        <Section n={2} title={t('settings.sip.section.guide', { system: name })}>
+          <SystemSelect guide={guide} onGuide={setGuide} />
+          {system.signIn === 'addresses' && !trunk.trusted && editingTrust === null && (
+            <Note
+              tone="warning"
+              action={
+                <Button size="sm" onClick={() => setEditingTrust(presetOf(guide, trunk) ?? [])}>
+                  {t('settings.sip.trust.switch')}
                 </Button>
-              </div>
-            </form>
+              }
+            >
+              {t('settings.sip.trust.needed', { system: name })}
+            </Note>
+          )}
+          {system.signIn === 'password' && trunk.trusted && (
+            <Note tone="info">{t('settings.sip.trust.notNeeded', { system: name })}</Note>
+          )}
+          <GuideSteps guide={guide} trunk={trunk} username={trunk.username} number={numbers.at(-1)!.e164} />
+        </Section>
+        {system.signIn !== 'none' && (
+          <Section n={3} title={t('settings.sip.section.test')}>
+            <WaitForCall numbers={numbers.map(n => n.e164)} />
+          </Section>
+        )}
+        <FoldOut summary={t('settings.sip.more')}>
+          <PutThrough outbound={trunk.outbound} guide={guide} />
+        </FoldOut>
+        <div>
+          <Button icon="plus" onClick={() => setStep('add')}>
+            {t('settings.sip.add.another')}
+          </Button>
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <SubPage
+      back={t('settings.workspace.nav.phone.label')}
+      title={t('settings.sip.dialog.title')}
+      description={t('settings.sip.dialog.description', { brand: brandName() })}
+      size="md"
+      onClose={onClose}
+      footer={footer}
+    >
+      <Loading
+        what={t('settings.sip.dialog.what')}
+        loading={!trunk}
+        error={query.error}
+        onRetry={() => void query.reload()}
+        skeleton={<SkeletonList rows={2} />}
+      >
+        {trunk && !trunk.available && <Note tone="warning">{t('settings.sip.unavailable')}</Note>}
+        {trunk?.available && (
+          <div className="pn-sip">
+            {trunk.active === false && <Note tone="warning">{t('settings.sip.notActive')}</Note>}
+            {body}
           </div>
         )}
       </Loading>
-    </Dialog>
+    </SubPage>
+  )
+}
+
+/** The addresses Linedesk knows for a provider (Twilio, Telnyx), to fill in; null for the others. */
+const presetOf = (guide: GuideId, trunk: SipTrunkData | null): string[] | null =>
+  guide === 'twilio' || guide === 'telnyx' ? (trunk?.providerAddresses[guide] ?? null) : null
+
+/**
+ * How the phone system is known when it sends calls: by the user name and password, or, for a provider that cannot
+ * sign in, by the addresses it sends from (sipTrunk.setTrusted). `editing`: the addresses open for a change.
+ */
+function SignIn({
+  trunk,
+  guide,
+  editing,
+  onEditing,
+}: {
+  trunk: SipTrunkData
+  guide: GuideId
+  editing: string[] | null
+  onEditing: (addresses: string[] | null) => void
+}) {
+  const t = useT()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    if (editing) {
+      setText(editing.join('\n'))
+      setProblem(null)
+    }
+  }, [editing])
+
+  async function send(addresses: string[] | null) {
+    setProblem(null)
+    setBusy(true)
+    try {
+      const saved = await callAction<SipTrunkData>('sipTrunk.setTrusted', { addresses })
+      setQueryData<SipTrunkData>(SIP_TRUNK, () => saved)
+      onEditing(null)
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  function save(e: FormEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (busy) return
+    const addresses = text
+      .split(/[\s,;]+/)
+      .map(a => a.trim())
+      .filter(Boolean)
+    if (!addresses.length) return setProblem(t('settings.sip.trust.empty'))
+    void send(addresses)
+  }
+
+  if (!editing)
+    return (
+      <div className="pn-sip-signin">
+        <span className="pn-sip-hidden">
+          {trunk.trusted ? t('settings.sip.trust.onAddresses') : t('settings.sip.trust.onPassword')}
+        </span>
+        {trunk.trusted ? (
+          <Button size="sm" variant="ghost" busy={busy} onClick={() => void send(null)}>
+            {t('settings.sip.trust.usePassword')}
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" onClick={() => onEditing(presetOf(guide, trunk) ?? [])}>
+            {t('settings.sip.trust.useAddresses')}
+          </Button>
+        )}
+      </div>
+    )
+  return (
+    <form onSubmit={save} className="pn-sip-add pn-sip-transfer">
+      <FormField
+        id="sip-trusted"
+        label={t('settings.sip.trust.label')}
+        help={t('settings.sip.trust.tip')}
+        error={problem ?? undefined}
+      >
+        <Textarea
+          id="sip-trusted"
+          value={text}
+          rows={4}
+          spellCheck={false}
+          placeholder="54.172.60.0/30"
+          invalid={!!problem}
+          onChange={e => setText(e.target.value)}
+        />
+      </FormField>
+      <div className="pn-sip-actions">
+        {(['twilio', 'telnyx'] as const).map(p => (
+          <Button key={p} size="sm" variant="ghost" onClick={() => setText(trunk.providerAddresses[p].join('\n'))}>
+            {t('settings.sip.trust.fill', { system: SYSTEMS.find(s => s.id === p)!.name })}
+          </Button>
+        ))}
+      </div>
+      <div className="pn-sip-actions">
+        <Button variant="ghost" onClick={() => onEditing(null)} disabled={busy}>
+          {t('common.action.cancel')}
+        </Button>
+        <Button type="submit" variant="primary" busy={busy} disabled={busy}>
+          {t('common.action.save')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/** A part of the page with a small heading; `n`: its number, when the parts are steps to do in order. */
+function Section({ n, title, children }: { n?: number; title: string; children: ReactNode }) {
+  return (
+    <section className="pn-sip-section">
+      <h3 className="pn-sip-section-title">
+        {n && <span className="pn-sip-section-n">{n}</span>}
+        {title}
+      </h3>
+      {children}
+    </section>
   )
 }
 
@@ -353,16 +594,143 @@ function PutThrough({ outbound, guide }: { outbound: SipOutboundData | null; gui
   )
 }
 
-type GuideId = 'freepbx' | 'threecx' | 'other'
-const GUIDES: readonly GuideId[] = ['other', 'threecx', 'freepbx']
-
 /**
- * The steps in the phone system, with this workspace's values in them. FreePBX: checked on FreePBX 15 (a chan_pjsip
- * trunk named after the user name, so the same trunk also takes the calls the assistant puts through). 3CX: checked on
- * 3CX 20 Update 10 for incoming calls (a generic trunk that does not register; the number without its plus, which
- * 3CX would cut off with the country code); putting calls through 3CX is not confirmed.
+ * The phone systems and SIP providers with their own steps: fonio's list (https://fonio.info/de/phone-systems/
+ * sip-numbers), LIN-960. `signIn`: how it is known when it sends calls; `addresses` for the ones that cannot answer
+ * the password challenge (they send from fixed addresses), `none` for the ones that cannot send to a SIP trunk at
+ * all. `checked`: set up for real and called through on our side (3CX 20, FreePBX 15, Asterisk 23, Yeastar
+ * P-Series Cloud, Twilio Elastic SIP Trunking); the others follow the vendor's own docs (sources in LIN-960). Brand
+ * names are not translated.
  */
-function SetupGuide({
+export type GuideId =
+  | 'other'
+  | 'threecx'
+  | 'freepbx'
+  | 'asterisk'
+  | 'yeastar'
+  | 'starface'
+  | 'swyx'
+  | 'alcatel'
+  | 'innovaphone'
+  | 'easybell'
+  | 'zadarma'
+  | 'twilio'
+  | 'telnyx'
+  | 'peoplefone'
+  | 'fritzbox'
+  | 'teams'
+type System = {
+  id: GuideId
+  name: string
+  kind: 'pbx' | 'provider'
+  signIn: 'password' | 'addresses' | 'none'
+  /** The step keys, settings.sip.guide.<key>.<step>; `other`'s for the ones without their own. */
+  steps: readonly string[]
+  checked?: boolean
+}
+export const SYSTEMS: readonly System[] = [
+  {
+    id: 'threecx',
+    name: '3CX',
+    kind: 'pbx',
+    signIn: 'password',
+    steps: ['trunk', 'account', 'transport', 'rule', 'send'],
+    checked: true,
+  },
+  {
+    id: 'freepbx',
+    name: 'FreePBX',
+    kind: 'pbx',
+    signIn: 'password',
+    steps: ['transport', 'trunk', 'settings', 'route', 'send'],
+    checked: true,
+  },
+  {
+    id: 'asterisk',
+    name: 'Asterisk',
+    kind: 'pbx',
+    signIn: 'password',
+    steps: ['auth', 'endpoint', 'send'],
+    checked: true,
+  },
+  { id: 'starface', name: 'STARFACE', kind: 'pbx', signIn: 'password', steps: ['line', 'account', 'send'] },
+  { id: 'swyx', name: 'Swyx', kind: 'pbx', signIn: 'password', steps: ['group', 'trunk', 'send'] },
+  {
+    id: 'alcatel',
+    name: 'Alcatel-Lucent OXO',
+    kind: 'pbx',
+    signIn: 'password',
+    steps: ['gateway', 'account', 'format', 'send'],
+  },
+  { id: 'innovaphone', name: 'innovaphone', kind: 'pbx', signIn: 'password', steps: ['interface', 'account', 'send'] },
+  {
+    id: 'yeastar',
+    name: 'Yeastar',
+    kind: 'pbx',
+    signIn: 'addresses',
+    steps: ['trunk', 'route', 'send', 'trust'],
+    checked: true,
+  },
+  { id: 'teams', name: 'Microsoft Teams', kind: 'pbx', signIn: 'none', steps: ['none'] },
+  { id: 'fritzbox', name: 'FRITZ!Box', kind: 'pbx', signIn: 'none', steps: ['none'] },
+  {
+    id: 'twilio',
+    name: 'Twilio',
+    kind: 'provider',
+    signIn: 'addresses',
+    steps: ['trunk', 'origination', 'number', 'trust'],
+    checked: true,
+  },
+  {
+    id: 'telnyx',
+    name: 'Telnyx',
+    kind: 'provider',
+    signIn: 'addresses',
+    steps: ['connection', 'inbound', 'number', 'trust'],
+  },
+  { id: 'zadarma', name: 'Zadarma', kind: 'provider', signIn: 'addresses', steps: ['number', 'uri', 'trust'] },
+  { id: 'easybell', name: 'easybell', kind: 'provider', signIn: 'addresses', steps: ['pbx', 'trunk', 'trust'] },
+  {
+    id: 'peoplefone',
+    name: 'peoplefone',
+    kind: 'provider',
+    signIn: 'addresses',
+    steps: ['order', 'settings', 'trust'],
+  },
+  { id: 'other', name: '', kind: 'pbx', signIn: 'password', steps: ['trunk', 'signIn', 'send', 'noTrunk'] },
+]
+const systemName = (id: GuideId, t: ReturnType<typeof useT>) =>
+  SYSTEMS.find(s => s.id === id)?.name || t('settings.sip.guide.name.other')
+
+/** The phone system as a select: phone systems and SIP providers in two groups, "Other" last. */
+function SystemSelect({ guide, onGuide }: { guide: GuideId; onGuide: (guide: GuideId) => void }) {
+  const t = useT()
+  return (
+    <FormField id="sip-guide" label={t('settings.sip.guide.label')} help={t('settings.sip.guide.tip')}>
+      <div>
+        <Select
+          id="sip-guide"
+          value={guide}
+          label={t('settings.sip.guide.label')}
+          options={SYSTEMS.map(s => ({
+            value: s.id,
+            label: systemName(s.id, t),
+            group:
+              s.id === 'other'
+                ? t('settings.sip.guide.group.other')
+                : s.kind === 'pbx'
+                  ? t('settings.sip.guide.group.pbx')
+                  : t('settings.sip.guide.group.provider'),
+          }))}
+          onChange={onGuide}
+        />
+      </div>
+    </FormField>
+  )
+}
+
+/** The phone system pick and its steps, for the phone step's "Import your number" (onboarding/ImportNumber.tsx). */
+export function SetupGuide({
   guide,
   onGuide,
   trunk,
@@ -375,76 +743,109 @@ function SetupGuide({
   username: string
   number: string
 }) {
-  const t = useT()
-  const values = {
-    host: trunk.host ?? '',
-    port: trunk.port,
-    transport: trunk.transport,
-    username,
-    number,
-    brand: brandName(),
-  }
-  const steps =
-    guide === 'threecx'
-      ? [
-          t('settings.sip.guide.threecx.trunk', values),
-          t('settings.sip.guide.threecx.account', values),
-          t('settings.sip.guide.threecx.transport', { ...values, transport: trunk.transport.toUpperCase() }),
-          t('settings.sip.guide.threecx.rule', { ...values, plain: number.replace(/^\+/, '') }),
-          t('settings.sip.guide.threecx.send', { ...values, plain: number.replace(/^\+/, '') }),
-        ]
-      : guide === 'freepbx'
-        ? [
-            t('settings.sip.guide.freepbx.transport', values),
-            t('settings.sip.guide.freepbx.trunk', values),
-            t('settings.sip.guide.freepbx.settings', values),
-            t('settings.sip.guide.freepbx.route', values),
-            t('settings.sip.guide.freepbx.send', values),
-          ]
-        : [
-            t('settings.sip.guide.other.trunk', { ...values, transport: trunk.transport.toUpperCase() }),
-            t('settings.sip.guide.other.signIn', values),
-            t('settings.sip.guide.other.send', values),
-            t('settings.sip.guide.other.noTrunk', values),
-          ]
   return (
-    <div className="pn-sip-guide">
-      <FormField id="sip-guide" label={t('settings.sip.guide.label')}>
-        <div>
-          <Select
-            id="sip-guide"
-            value={guide}
-            label={t('settings.sip.guide.label')}
-            // i18n-dynamic: settings.sip.guide.name.*
-            options={GUIDES.map(value => ({ value, label: t(`settings.sip.guide.name.${value}`) }))}
-            onChange={onGuide}
-          />
-        </div>
-      </FormField>
-      <ol className="pn-sip-steps">
-        {steps.map(step => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
+    <div className="pn-sip-section">
+      <SystemSelect guide={guide} onGuide={onGuide} />
+      <GuideSteps guide={guide} trunk={trunk} username={username} number={number} />
     </div>
   )
 }
 
-/** Whether calls arrive: the last call to one of the numbers, from the calls this device has; else what to do. */
-function Arrivals({ numbers }: { numbers: string[] }) {
+/** The steps in the picked phone system, with this workspace's values in them. */
+function GuideSteps({
+  guide,
+  trunk,
+  username,
+  number,
+}: {
+  guide: GuideId
+  trunk: SipTrunkData
+  username: string
+  number: string
+}) {
+  const t = useT()
+  const system = SYSTEMS.find(s => s.id === guide)!
+  const values = {
+    host: trunk.host ?? '',
+    port: trunk.port,
+    // FreePBX names its transports in lower case (0.0.0.0-tcp); the others' screens in capitals.
+    transport: guide === 'freepbx' ? trunk.transport : trunk.transport.toUpperCase(),
+    lower: trunk.transport,
+    username,
+    number,
+    plain: number.replace(/^\+/, ''),
+    brand: brandName(),
+    system: systemName(guide, t),
+  }
+  return (
+    <ol className={cx('pn-sip-steps', system.signIn === 'none' && 'is-note')}>
+      {system.steps.map(step => (
+        // i18n-dynamic: settings.sip.guide.*
+        <li key={step}>{t(`settings.sip.guide.${guide}.${step}` as MessageKey, values)}</li>
+      ))}
+    </ol>
+  )
+}
+
+/** How long the test waits for a call to arrive. */
+const WAIT_MS = 2 * 60_000
+
+/**
+ * Whether calls arrive: the last call to one of the numbers, and "Test connection", which waits for the next one (a
+ * call from any phone to the number) and says when it is here. The calls come from this device's synced rows.
+ */
+function WaitForCall({ numbers }: { numbers: string[] }) {
   const t = useT()
   const format = useFormat()
-  const last = useRows('calls')
-    .filter(c => c.source === 'phone' && numbers.includes(c.to_number))
-    .sort((a, b) => b.started_at.localeCompare(a.started_at))[0]
+  const calls = useRows('calls').filter(c => c.source === 'phone' && numbers.includes(c.to_number))
+  const last = calls.sort((a, b) => b.started_at.localeCompare(a.started_at))[0]
+  const [since, setSince] = useState<number | null>(null)
+  const [late, setLate] = useState(false)
+  // Synced times come as "2026-12-04 19:34:04+00", not as ISO strings: compared as times, not as text.
+  const arrived = !!since && !!last && new Date(last.started_at).getTime() >= since
+  useEffect(() => {
+    if (!since || arrived) return
+    const id = setTimeout(() => setLate(true), WAIT_MS)
+    return () => clearTimeout(id)
+  }, [since, arrived])
+  const start = () => {
+    setLate(false)
+    // A few seconds back: the server's clock and this device's may differ a little.
+    setSince(Date.now() - 5_000)
+  }
+  const waiting = !!since && !arrived && !late
   return (
-    <Note tone={last ? 'success' : 'info'}>
-      {last
-        ? t('settings.sip.arrivals.last', {
-            when: format.date(new Date(last.started_at), { dateStyle: 'medium', timeStyle: 'short' }),
-          })
-        : t('settings.sip.arrivals.none')}
-    </Note>
+    <div className="pn-sip-test">
+      {waiting ? (
+        <Note tone="info">
+          <span className="pn-sip-wait">
+            <Spinner />
+            {t('settings.sip.wait.waiting', { number: formatNumber(numbers[0]!) })}
+          </span>
+        </Note>
+      ) : arrived ? (
+        <Note tone="success">{t('settings.sip.wait.ok')}</Note>
+      ) : late ? (
+        <Note tone="danger">{t('settings.sip.wait.none')}</Note>
+      ) : (
+        <p className="pn-sip-hint">
+          {last
+            ? t('settings.sip.arrivals.last', {
+                when: format.date(new Date(last.started_at), { dateStyle: 'medium', timeStyle: 'short' }),
+              })
+            : t('settings.sip.wait.help')}
+        </p>
+      )}
+      <div className="pn-sip-actions">
+        {waiting ? (
+          <Button onClick={() => setSince(null)}>{t('settings.sip.wait.stop')}</Button>
+        ) : (
+          <Button icon="phone" onClick={start}>
+            {arrived || late ? t('settings.sip.wait.again') : t('settings.sip.wait.button')}
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
 

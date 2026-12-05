@@ -8,12 +8,16 @@ import { useT } from '@linedesk/i18n/react'
 import { type FormEvent, useState } from 'react'
 import { setQueryData, useQuery } from '../../cachedQuery.ts'
 import { fmt } from '../../i18n/format.ts'
-import { Dialog, Input, FormField } from '../../ui/form.tsx'
+import { useDialogFlag } from '../../shell/dialogAddress.ts'
+import { Input, FormField } from '../../ui/form.tsx'
+import { SubPage } from '../../ui/SubPage.tsx'
 import { Badge, Button } from '../../ui/kit.tsx'
 import { List, ListEmpty, ListRow } from '../../ui/list.tsx'
 import { Loading, SkeletonList } from '../../ui/LoadStates.tsx'
 import { Section } from '../fields.tsx'
+import { useImpersonating } from '../../supportAccess.ts'
 import { callAction, readAction } from '../settings-api.ts'
+import { loadSupportKeys, SUPPORT } from './account-api.ts'
 import { StepUpFields, StepUpSubmit, useKeyStepUp } from './KeyStepUp.tsx'
 
 const KEYS = 'personalKey.list'
@@ -22,17 +26,22 @@ const day = (iso: string) => fmt().dateTime(new Date(iso), { month: 'short', day
 
 export function PersonalKeys() {
   const t = useT()
-  const keys = useQuery(KEYS, loadKeys, { persist: true })
-  const [creating, setCreating] = useState(false)
+  const support = useImpersonating()
+  // During support access: the person's keys as they see them, never kept (account/index.tsx, AccountSettings).
+  const keys = useQuery(support ? SUPPORT.keys : KEYS, support ? loadSupportKeys : loadKeys, { persist: !support })
+  // Create key is a sub page with its own address (`#account/apiKeys?newKey`, LIN-957): a link opens it, Back and Esc
+  // close it. The key it made shows on the same page, once.
+  const [creating, showCreating, hideCreating] = useDialogFlag('newKey')
   const [status, setStatus] = useState<string | null>(null)
   const active = keys.data?.keys.filter(k => !k.revoked_at) ?? []
   return (
     <Section
       id="ac-api-keys"
+      learnMore="developers/api"
       title={t('account.nav.apiKeys.label')}
       help={t('account.apiKeys.help', { cli: 'linedesk login --url', origin: window.location.origin, mcp: '/mcp' })}
       actions={
-        <Button size="sm" icon="plus" onClick={() => setCreating(true)}>
+        <Button size="sm" icon="plus" onClick={showCreating}>
           {t('account.apiKeys.create')}
         </Button>
       }
@@ -59,7 +68,7 @@ export function PersonalKeys() {
           {status}
         </p>
       )}
-      {creating && <CreateKey onClose={() => setCreating(false)} />}
+      {creating && <CreateKey onClose={hideCreating} />}
     </Section>
   )
 }
@@ -161,8 +170,9 @@ function CreateKey({ onClose }: { onClose: () => void }) {
 
   if (created)
     return (
-      <Dialog
-        key="created" // a new dialog, so focus moves into it (Esc, Tab)
+      <SubPage
+        key="created" // a new page, so focus moves to its heading (Esc, Tab)
+        back={t('account.nav.apiKeys.label')}
         title={t('account.apiKeys.created.title')}
         description={t('settings.developers.created.description')}
         onClose={onClose}
@@ -195,11 +205,12 @@ function CreateKey({ onClose }: { onClose: () => void }) {
             {copied}
           </p>
         )}
-      </Dialog>
+      </SubPage>
     )
 
   return (
-    <Dialog
+    <SubPage
+      back={t('account.nav.apiKeys.label')}
       title={t('account.apiKeys.dialog.title')}
       description={t('account.apiKeys.dialog.description')}
       onClose={onClose}
@@ -240,6 +251,6 @@ function CreateKey({ onClose }: { onClose: () => void }) {
           withPasskey: msg('account.apiKeys.confirm.withPasskey'),
         }}
       />
-    </Dialog>
+    </SubPage>
   )
 }

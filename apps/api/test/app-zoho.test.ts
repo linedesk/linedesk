@@ -191,7 +191,7 @@ test('a finished call adds the caller as a Zoho contact at its data centre and l
   const shop = await createWorkspace('Brightwater Zoho')
   const connection = await committedZoho(shop)
   const { services, seen } = fakeZoho()
-  const started = await act(agent(), 'call.start', { from: shop.contact.phone, to: shop.number, attestation: 'A' })
+  const started = await act(agent(), 'call.start', { from: shop.contact.phone, to: shop.number })
   expect(started.status, JSON.stringify(started.body)).toBe(200)
   const { callId } = started.body.data as { callId: string }
   const finished = await act(agent(shop.id), 'call.finish', {

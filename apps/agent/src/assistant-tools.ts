@@ -12,6 +12,7 @@ import { lookupTools } from './lookup-tools.ts'
 import { canChangeBookings } from './prompt.ts'
 import { shopifyTools, storeOrderCall } from './shopify-tools.ts'
 import { type ToolStarted, withFillers } from './tool-filler.ts'
+import { textTools } from './text-tools.ts'
 import { transferTool } from './transfer-tool.ts'
 
 /**
@@ -156,6 +157,7 @@ export function assistantTools(
       { ...bookingToolset(api, call, log), ...lookupTools(api, call, log), ...shopifyTools(api, call, log) },
       filler,
     ),
+    ...textTools(api, call, log),
     ...collectTools(call.shopify ? { ...collect, storeOrder: () => storeOrderCall(log) } : collect),
     ...(transfer ? { transfer_call: transferTool({ ...transfer, api, call, log }) } : {}),
     end_call: llm.tool({

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { ActionError, createApiClient } from './api-client.ts'
+import { ActionError, apiClientFromEnv, apiUrlProblem, createApiClient } from './api-client.ts'
 
 const client = (response: () => Response) => {
   const fakeFetch = vi.fn<typeof fetch>(async () => response())
@@ -49,4 +49,40 @@ test('run drops U+FFFD from speech text and keeps every other letter, so the API
   await api.run(def, { text: `Gespr${R}ch über 日本語`, list: [`a${R}`] } as never)
   const [, init] = fakeFetch.mock.calls[0]!
   expect(JSON.parse(String(init!.body))).toEqual({ text: 'Gesprch über 日本語', list: ['a'] })
+})
+
+test('apiUrlProblem: https anywhere, plain http only on loopback, private addresses and service names', () => {
+  for (const ok of [
+    'https://linedesk.example.com',
+    'https://app.example.herokuapp.com',
+    'http://localhost:3100',
+    'http://team.localhost:3100',
+    'http://proxy:3100',
+    'http://127.0.0.1:3100',
+    'http://10.0.0.5:3100',
+    'http://172.20.1.2',
+    'http://192.168.1.10',
+    'http://[::1]:3100',
+    'http://[fd00::2]:3100',
+  ])
+    expect(apiUrlProblem(ok), ok).toBeNull()
+  for (const bad of [
+    'http://linedesk.example.com',
+    'http://app.example.herokuapp.com',
+    'http://203.0.113.7:3100',
+    'http://172.32.0.1',
+    'http://[2001:db8::1]:3100',
+  ])
+    expect(apiUrlProblem(bad), bad).toMatch(/unencrypted/)
+  expect(apiUrlProblem('ftp://proxy')).toMatch(/https:\/\/ or http:\/\//)
+  expect(apiUrlProblem('not a url')).toMatch(/not a valid address/)
+})
+
+test('apiClientFromEnv refuses an http address on the internet before sending the token anywhere', () => {
+  expect(() =>
+    apiClientFromEnv({ AGENT_API_TOKEN: 'agent-token', LINEDESK_API_URL: 'http://linedesk.example.com' }),
+  ).toThrow(/unencrypted/)
+  expect(() =>
+    apiClientFromEnv({ AGENT_API_TOKEN: 'agent-token', LINEDESK_API_URL: 'http://proxy:3100' }),
+  ).not.toThrow()
 })

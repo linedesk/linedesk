@@ -17,8 +17,8 @@ export type Location = InboxPlace & { route: Route; callId: string | null; known
 export type Go = (to: Route, section?: string) => void
 
 const CALL_PREFIX = 'call/'
-const tabs: readonly InboxTab[] = ['you', 'ai', 'spam', 'reminders', 'done', 'mine', 'unassigned']
-const HOME: InboxPlace = { tab: 'you', search: null, member: null }
+const tabs: readonly InboxTab[] = ['all', 'you', 'ai', 'spam', 'reminders', 'done', 'mine', 'unassigned']
+const HOME: InboxPlace = { tab: 'all', search: null, member: null }
 
 export const callHash = (id: string) => `#${CALL_PREFIX}${id}`
 /** One contact open in the Contacts page's side panel (contacts/useContactsPage.ts reads and writes it). */
@@ -34,7 +34,7 @@ export function listHash({ tab, search, member }: InboxPlace): string {
   const view =
     tab === 'member' && member
       ? `/member/${encodeURIComponent(member)}`
-      : tab === 'you' || tab === 'member'
+      : tab === 'all' || tab === 'member'
         ? ''
         : `/${tab}`
   return `#calls${view}${search === null ? '' : `?q=${encodeURIComponent(search)}`}`
@@ -79,7 +79,7 @@ export function parseHash(hash: string, last: InboxPlace = HOME): Location {
   }
   // The search rides along in every list view, a member's included.
   const filters = { search: param('q') }
-  const [head, view = 'you', ...rest] = path.split('/')
+  const [head, view = 'all', ...rest] = path.split('/')
   if (head === 'calls' && view === 'member' && rest.length === 1 && rest[0])
     return { route: 'calls', callId: null, tab: 'member', member: decode(rest[0]), ...filters, known: true }
   const isList = (head === 'calls' || path === '') && tabs.includes(view as InboxTab) && rest.length === 0

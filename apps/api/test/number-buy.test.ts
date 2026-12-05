@@ -4,7 +4,15 @@
 // path, the ALERT from 8 held numbers, germanNumbers.get/set, and the requirement group's state at the carrier with the
 // area code of its address (germanNumbers.group, LIN-623; the carrier mocked). Instance-wide (INSTANCE_WIDE_FILES): it writes the
 // instance setting `number_buy.de`, inside transactions that are rolled back.
-import { actions, BASE_BUY_OFFERS, HELD_NUMBERS_ALERT_AT, rolePermissions } from '@linedesk/actions'
+import {
+  actions,
+  BASE_BUY_OFFERS,
+  coverageOf,
+  coverageOptionOf,
+  HELD_NUMBERS_ALERT_AT,
+  rolePermissions,
+  setLiveCoverage,
+} from '@linedesk/actions'
 import { instance_settings, number_purchases, phone_numbers, type Tx, workspace_settings } from '@linedesk/db'
 import { devProvider, type RequirementGroup, TelephonyError, type TelephonyProvider } from '@linedesk/telephony'
 import { eq } from 'drizzle-orm'
@@ -357,6 +365,80 @@ const readGroup = (tx: Tx, telephony: TelephonyProvider, input: { refresh?: bool
     actions.get('germanNumbers.group')!,
     actions.get('germanNumbers.group')!.input.parse(input),
   )
+
+describe('Other number types bought at once (LIN-963)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    setLiveCoverage(null)
+    await db.delete(number_purchases).where(eq(number_purchases.workspace_id, WORKSPACE))
+  })
+
+  test('a US workspace buys a toll-free number at once: searched by its type, no area code, stored at its prices', () =>
+    inRollback(async tx => {
+      await inCountry(tx, 'US')
+      const account = carrier()
+      const { rows } = await setup(tx, { purchase: true, numberType: 'toll_free' }, account)
+      expect(account.searchNumbers).toHaveBeenCalledWith({ country: 'US', limit: 5, numberType: 'toll_free' })
+      const tollFree = coverageOptionOf('US', 'toll_free')!
+      expect(rows.phone_numbers?.[0]).toMatchObject({
+        workspace_id: WORKSPACE,
+        mode: 'new',
+        purchased: true,
+        monthly_cents: tollFree.monthlyCents,
+        inbound_millicents_per_min: tollFree.inboundMilliCentsPerMin,
+      })
+      expect(rows.phone_numbers?.[0]?.e164).toMatch(/^\+1800/)
+      // The local type stays the area-code flow, at the local prices.
+      expect(tollFree.inboundMilliCentsPerMin).not.toBe(coverageOptionOf('US')!.inboundMilliCentsPerMin)
+    }))
+
+  test('a type that needs a business check, or one the country does not sell, is refused before the carrier is asked', () =>
+    inRollback(async tx => {
+      const us = coverageOf('US')
+      if (us.tier === 'foreign') throw new Error('the US sells numbers')
+      const { country: _c, excluded: _e, signup: _s, ownCarrierHint: _h, ...row } = us
+      setLiveCoverage({
+        US: {
+          ...row,
+          others: [
+            {
+              numberType: 'mobile',
+              tier: 'documents',
+              monthlyCents: 500,
+              inboundMilliCentsPerMin: 900,
+              inStockAtRead: true,
+            },
+          ],
+        },
+      })
+      await inCountry(tx, 'US')
+      const account = carrier()
+      await expect(setup(tx, { purchase: true, numberType: 'mobile' }, account)).rejects.toThrow(
+        "Mobile numbers in the United States can't be bought at once here: they need a business check.",
+      )
+      await expect(setup(tx, { purchase: true, numberType: 'shared_cost' }, account)).rejects.toThrow(
+        /Shared-cost numbers in the United States can't be bought at once here/,
+      )
+      expect(account.searchNumbers).not.toHaveBeenCalled()
+      expect(account.buyNumber).not.toHaveBeenCalled()
+    }))
+
+  test('a number of another type takes no area code and no typed number', () =>
+    inRollback(async tx => {
+      await inCountry(tx, 'US')
+      const account = carrier()
+      for (const input of [
+        { purchase: true, numberType: 'toll_free', areaCode: '503' },
+        { purchase: true, numberType: 'toll_free', e164: '+18005550100' },
+        { areaCode: '503', numberType: 'toll_free' },
+      ])
+        await expect(setup(tx, input, account)).rejects.toThrow(/bought without an area code/)
+      expect(account.searchNumbers).not.toHaveBeenCalled()
+      // The offer's own type is the area-code flow as before.
+      const { rows } = await setup(tx, { purchase: true, numberType: 'local', areaCode: '503' }, account)
+      expect(rows.phone_numbers?.[0]?.e164).toMatch(/^\+1503/)
+    }))
+})
 
 describe("The requirement group's state and the area code of its address (LIN-623)", () => {
   afterEach(async () => {

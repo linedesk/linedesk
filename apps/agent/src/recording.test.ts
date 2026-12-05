@@ -181,6 +181,10 @@ test('the store: Linedesk settings first, else RECORDING_STORE; off unless one i
   expect(resolveRecording(undefined, { RECORDING_STORE: '' })).toEqual({ store: 'off' })
   expect(resolveRecording(null, { RECORDING_STORE: 'file' })).toEqual({ store: 'file' })
   expect(resolveRecording({ provider: 'file' }, { RECORDING_STORE: 's3' })).toEqual({ store: 'file' })
+  // LiveKit Cloud's egress cannot write to this server: the local disk records nothing, and the log says why.
+  const cloud = { LIVEKIT_URL: 'wss://brightwater-x1y2.livekit.cloud' }
+  expect(resolveRecording({ provider: 'file' }, cloud)).toEqual({ store: 'off', cloudDisk: true })
+  expect(describeRecording(resolveRecording(null, { ...cloud, RECORDING_STORE: 'file' }))).toMatch(/LiveKit Cloud/)
   expect(resolveRecording(s3Settings, { RECORDING_STORE: 'file' })).toEqual({
     store: 's3',
     s3: {

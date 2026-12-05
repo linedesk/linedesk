@@ -42,7 +42,7 @@ The voice agent asks as soon as the call is registered (`call.lookUpCaller`, age
 }
 ```
 
-Only a caller the assistant recognizes is looked up: with the assistant's switch "Recognize callers only when their carrier verified the number" on (the default), a phone call whose caller ID the carrier did not vouch for (STIR/SHAKEN attestation other than A; it may be faked) sends no call-start request.
+Every phone call with a caller ID is looked up, whatever the carrier said about the number (most countries have no STIR/SHAKEN). Caller ID can be faked: answer nothing a stranger must not hear.
 
 `from_number` is not a number when the caller withheld it ("anonymous"); `caller` is null without a saved contact. `caller.name_confirmed` is true only when your team gave or confirmed the name; false when a caller said it on a call (anyone can say a name), so do not treat it as proof of who is calling. Times are ISO 8601 in UTC.
 
@@ -77,12 +77,11 @@ The owner describes what the assistant can look up (Webhook, During the call; `w
   "to_number": "+15035550100",
   "started_at": "…",
   "test": false,
-  "caller_verified": true,
   "caller": { "contact_id": "ct_…", "name": "Sam Taylor", "name_confirmed": true, "company": null, "email": null }
 }
 ```
 
-`caller_verified` is false when the caller's carrier did not vouch for `from_number` and the assistant's owner left "Recognize callers only when their carrier verified the number" on; `caller` is null then. Never answer with anything about the number's owner on such a request.
+`caller` is the contact the caller ID names. Caller ID can be faked: answer nothing a stranger must not hear.
 
 `values` holds only the lookup's own fields, each as its type (`lookupValuesFrom`: "2" for a number is 2, "yes" for a boolean is true; a value that is not of its type is left out). A required field the assistant did not fill in sends nothing: the assistant is told to ask the caller for it first.
 
@@ -166,7 +165,7 @@ A value is said back on one line and cut to 40 characters. The route writes and 
 The Zapier app's triggers (Call Started, During-Call Lookup, Call Finished; docs/api.md, Integrations) are not assistant webhooks: an integration subscribes a hook URL with a workspace API key (`integration_subscriptions`), and nobody sets it in the assistant's settings. Its deliveries share this page's machinery: the same `webhook_deliveries` table (with `subscription_id` instead of `endpoint_id`), queue, timeout, retries, public-address rules and 30-day payload clearing.
 
 - What is sent, for every phone call of the workspace, whichever assistant answered (test calls and spam send nothing):
-  - `call_started`: 3 seconds after the call is answered, the call's id, number, attestation, assistant and the matched contact (only when caller ID is trusted). Zapier cannot answer before the assistant speaks, so it only notifies; the greeting comes from the call-start webhook above.
+  - `call_started`: 3 seconds after the call is answered, the call's id, number, assistant and the matched contact. Zapier cannot answer before the assistant speaks, so it only notifies; the greeting comes from the call-start webhook above.
   - `during_call_lookup`: at once, each lookup the assistant asked its during-call webhook, with the request and the answer. Zapier cannot answer the lookup; the during-call webhook still does.
   - `call_finished`: the `call_end` payload without `hook`, plus `id`, `event` and flat fields (caller, next steps, noted details, first booking, transcript).
 - Only to `https://hooks.zapier.com/…` (`INTEGRATION_HOSTS`). Not signed: Zapier cannot check a signature, and the hook URL itself is the secret, so the subscription list never shows it. `WEBHOOK_ALLOW_PRIVATE_URLS=true` lifts this host rule too (any URL, development only), but never to a link-local or cloud metadata address.

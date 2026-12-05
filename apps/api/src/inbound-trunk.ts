@@ -1,23 +1,33 @@
-// The numbers LiveKit's inbound trunk ("linedesk-inbound", made once per install by the agent's setup-sip) accepts
+// The numbers LiveKit's inbound trunk ("linedesk-inbound") accepts
 // calls to: exactly the connected numbers (phone_numbers, every workspace and carrier account). LiveKit refuses a
 // call to any other number, so the API writes the list
 // - after phoneNumber.setup and phoneNumber.release commit (the number takes calls when the command answers),
 // - when it starts and every SYNC_EVERY_MS, so a write that failed (LiveKit down, a deploy) or a number that went
 //   another way (a workspace deleted) is put right, and a failed write is tried again after RETRY_MS.
 // Only the numbers: the trunk's allowed source addresses (the carriers' signaling addresses), the SIP headers it
-// passes and the call length stay setup-sip's. Without the trunk nothing is written (setup-sip makes it). The list
-// is never written empty: LiveKit would leave it as it is (`set`) or accept every number (`clear`).
+// passes and the call length are set when it is made. Without the trunk (a new install, or LiveKit Cloud) the API
+// makes it, with the settings setup-sip gives it (@linedesk/telephony inboundTrunkSettings), and the dispatch rule
+// that sends its calls to the agent, as soon as a carrier number is connected; setup-sip stays for --outbound and
+// repairs by hand. The list is never written empty: LiveKit would leave it as it is (`set`) or accept every number
+// (`clear`).
 // Writes never overlap: one at a time in a process (a request while one runs makes one more run after it) and
 // under an advisory lock across processes (old and new API during a deploy); each reads the numbers under the
 // lock, so the last write carries every committed change.
+import { CALL_MAX_MINUTES } from '@linedesk/actions'
 import { phone_numbers, type Tx } from '@linedesk/db'
+import {
+  INBOUND_TRUNK_NAME,
+  inboundAllowlistFromEnv,
+  inboundTrunkSettings,
+  isLivekitCloud,
+  srtpPolicyFromEnv,
+} from '@linedesk/telephony'
 import { asc, sql } from 'drizzle-orm'
 import { db } from './db.ts'
 import { sipCredentialsOf, SIP_TRUNK_PREFIX, sipTrunkBody, sipTrunkName } from './sip-trunk.ts'
 import { LivekitError, livekitSip, type TrunkInfo } from './transfer-trunk.ts'
 
-/** The trunk's name, as in apps/agent/src/sip-trunks.ts (INBOUND_TRUNK_NAME). */
-export const INBOUND_TRUNK_NAME = 'linedesk-inbound'
+export { INBOUND_TRUNK_NAME }
 /** The voice agent's name in a dispatch rule, as AGENT_NAME in apps/agent/src/env.ts. */
 const AGENT_NAME = 'linedesk'
 export const SYNC_EVERY_MS = 5 * 60_000
@@ -28,8 +38,9 @@ type Env = Record<string, string | undefined>
 export type InboundSyncDeps = { env?: Env; fetch?: typeof fetch }
 
 export type InboundSyncResult =
-  | { status: 'off' | 'none' | 'missing' | 'no-numbers' | 'unchanged' }
+  | { status: 'off' | 'none' | 'no-numbers' | 'unchanged' }
   | { status: 'updated'; added: string[]; removed: string[] }
+  | { status: 'created'; numbers: string[] }
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(n => b.includes(n))
 
@@ -58,27 +69,76 @@ export async function syncInboundTrunk(deps: InboundSyncDeps = {}): Promise<Inbo
     const all = await sip.inboundTrunks()
     // First every own trunk lets go of what is no longer its own, so the number is free for the trunk that gets it.
     const { kept, deleted } = await shrinkOwnTrunks(sip, all, own)
-    const result = await writeInstallTrunk(
-      sip,
-      all.filter(trunk => trunk.name === INBOUND_TRUNK_NAME),
-      numbers,
-    )
-    const { ids: ownIds, failed } = await writeOwnTrunks(sip, tx, kept, own, deps.env)
-    const installIds = all.filter(trunk => trunk.name === INBOUND_TRUNK_NAME).map(trunk => trunk.sipTrunkId)
-    await bindDispatchRule(sip, installIds, ownIds, deleted)
-    if (failed) throw failed
-    return result
+    const installTrunks = all.filter(trunk => trunk.name === INBOUND_TRUNK_NAME)
+    // A failure on the install's trunk (LiveKit refused it) never keeps the own trunks and the dispatch rule from being
+    // written with what is known: it is thrown after them, like an own trunk's.
+    let failed: unknown = null
+    let written: Awaited<ReturnType<typeof writeInstallTrunk>> | null = null
+    try {
+      written = await writeInstallTrunk(sip, installTrunks, numbers, deps.env ?? process.env)
+    } catch (e) {
+      failed = e
+    }
+    const ownTrunks = await writeOwnTrunks(sip, tx, kept, own, deps.env)
+    failed ??= ownTrunks.failed
+    const installIds = [...installTrunks.map(trunk => trunk.sipTrunkId), ...(written?.created ? [written.created] : [])]
+    await bindDispatchRule(sip, installIds, ownTrunks.ids, deleted)
+    if (failed || !written) throw failed
+    return written.result
   })
 }
 
 type Sip = NonNullable<ReturnType<typeof livekitSip>>
 
-/** The install's trunk: exactly `numbers`. Never written empty (LiveKit would keep the list, or take every number). */
-async function writeInstallTrunk(sip: Sip, trunks: TrunkInfo[], numbers: string[]): Promise<InboundSyncResult> {
+/**
+ * The install's trunk: exactly `numbers`; made when it is missing. Never written empty (LiveKit would keep the list,
+ * or take every number). Returns the id of a trunk it made.
+ */
+async function writeInstallTrunk(
+  sip: Sip,
+  trunks: TrunkInfo[],
+  numbers: string[],
+  env: Env,
+): Promise<{ result: InboundSyncResult; created?: string }> {
   // No carrier number and no trunk: an install that takes calls only from workspaces' own phone systems. Nothing to say.
-  if (!trunks.length && !numbers.length) return { status: 'none' }
-  if (!trunks.length) return { status: 'missing' }
-  if (!numbers.length) return { status: 'no-numbers' }
+  if (!trunks.length && !numbers.length) return { result: { status: 'none' } }
+  if (!trunks.length) return createInstallTrunk(sip, numbers, env)
+  if (!numbers.length) return { result: { status: 'no-numbers' } }
+  return { result: await setInstallNumbers(sip, trunks, numbers) }
+}
+
+/**
+ * Makes the install's trunk with the settings setup-sip gives it: only the carriers' signaling addresses
+ * (LIVEKIT_SIP_ALLOWED_ADDRESSES), every SIP header, the longest call, SRTP as LIVEKIT_SIP_TLS says. A refusal is an
+ * error, never a trunk without the list (security review of #2214): LiveKit Cloud takes an address list only once
+ * LiveKit support enabled it for the project, and until then no trunk is made (the sync logs an ALERT, Server admin
+ * shows no trunk). An operator who wants calls from any address sets LIVEKIT_SIP_ALLOWED_ADDRESSES=any on purpose.
+ */
+async function createInstallTrunk(sip: Sip, numbers: string[], env: Env) {
+  const allowedAddresses = inboundAllowlistFromEnv(env).addresses
+  try {
+    const created = await sip.createInboundTrunk({
+      name: INBOUND_TRUNK_NAME,
+      ...inboundTrunkSettings({
+        numbers,
+        allowedAddresses,
+        maxCallMinutes: CALL_MAX_MINUTES,
+        encryption: srtpPolicyFromEnv(env),
+      }),
+    })
+    console.log(`inbound trunk "${INBOUND_TRUNK_NAME}" made for ${numbers.join(', ')}`)
+    return { result: { status: 'created', numbers } as const, created }
+  } catch (e) {
+    // Said in the log next to the sync's ALERT: what to do about it.
+    if (e instanceof LivekitError && e.status < 500 && allowedAddresses.length && isLivekitCloud(env.LIVEKIT_URL))
+      console.error(
+        `ALERT inbound trunk: LiveKit Cloud refused the carrier address list for "${INBOUND_TRUNK_NAME}" (${message(e)}); no trunk was made. Ask LiveKit support to enable allowed addresses for the project, or set LIVEKIT_SIP_ALLOWED_ADDRESSES=any to take calls from any address on purpose.`,
+      )
+    throw e
+  }
+}
+
+async function setInstallNumbers(sip: Sip, trunks: TrunkInfo[], numbers: string[]): Promise<InboundSyncResult> {
   const added = new Set<string>()
   const removed = new Set<string>()
   for (const trunk of trunks) {
@@ -159,19 +219,18 @@ async function writeOwnTrunks(sip: Sip, tx: Tx, kept: Map<string, TrunkInfo>, ow
 }
 
 /**
- * The install's dispatch rule (made by setup-sip, bound to the install's trunk) takes calls from the own trunks too.
- * Only a rule that is bound to trunks is written: one bound to none takes every trunk's calls already. Without a
- * rule (an install that has no carrier and never ran setup-sip) it is made here, bound to the trunks there are.
+ * The install's dispatch rule (bound to the install's trunk) takes calls from the own trunks too. Only a rule that
+ * is bound to trunks is written: one bound to none takes every trunk's calls already. Without a rule (a new install,
+ * LiveKit Cloud, or one that has only own phone systems) it is made here, exactly as setup-sip makes it, bound to the
+ * trunks there are.
  */
 async function bindDispatchRule(sip: Sip, installIds: string[], ownIds: string[], deleted: string[]) {
-  // Asked only when there is an own trunk to bind or to take off: an install without one never reads its rules.
-  if (!ownIds.length && !deleted.length) return
+  // Asked only when there is a trunk to bind or to take off: an install without one never reads its rules.
+  if (!installIds.length && !ownIds.length && !deleted.length) return
   const rules = (await sip.dispatchRules()).filter(rule => rule.name === INBOUND_TRUNK_NAME)
-  // An install without a carrier never ran setup-sip, so it has no rule: made here, for the own trunks, exactly as
-  // setup-sip makes it (which replaces it, own trunks included, once the operator adds a carrier).
-  if (!rules.length && ownIds.length) {
+  if (!rules.length && (installIds.length || ownIds.length)) {
     await sip.createDispatchRule(INBOUND_TRUNK_NAME, [...installIds, ...ownIds], AGENT_NAME)
-    console.log(`dispatch rule "${INBOUND_TRUNK_NAME}" made for ${ownIds.length} own phone system trunk(s)`)
+    console.log(`dispatch rule "${INBOUND_TRUNK_NAME}" made: one room per call, agent "${AGENT_NAME}"`)
   }
   for (const rule of rules) {
     if (!rule.trunkIds.length) continue
@@ -191,9 +250,7 @@ function message(e: unknown) {
 let lastNotice: string | null = null
 function report(result: InboundSyncResult) {
   let notice: string | null = null
-  if (result.status === 'missing')
-    notice = `WARNING inbound trunk: LiveKit has no "${INBOUND_TRUNK_NAME}" trunk, so no call reaches an assistant; run setup-sip once`
-  else if (result.status === 'no-numbers')
+  if (result.status === 'no-numbers')
     notice = `inbound trunk: no number is connected; "${INBOUND_TRUNK_NAME}" keeps the numbers it has`
   else if (result.status === 'updated') {
     const parts = [

@@ -73,7 +73,7 @@ type Props = {
   /** In this client workspace through a white-label partner's team: Billing says it is on their partner plan. */
   viaPartner?: boolean
   /** On a bill: what each extra number costs a month, said where a number is added; null otherwise. */
-  extraNumberCents?: number | null
+  includedNumberMaxCents?: number | null
   workspaceName: string
   /** After a rename here: the menu and the workspace switcher show the new name at once (App, renamedWorkspace). */
   onRenamed: (name: string) => void
@@ -88,7 +88,7 @@ export function WorkspaceSettings({
   isInstanceAdmin,
   billing = null,
   viaPartner = false,
-  extraNumberCents = null,
+  includedNumberMaxCents = null,
   workspaceName,
   onRenamed,
   toast,
@@ -115,7 +115,13 @@ export function WorkspaceSettings({
         current={current}
       >
         {current === 'general' && (
-          <WorkspaceGeneral canEdit={canEdit} name={workspaceName} onRenamed={onRenamed} toast={toast} />
+          <WorkspaceGeneral
+            canEdit={canEdit}
+            canManage={canManageKeys}
+            name={workspaceName}
+            onRenamed={onRenamed}
+            toast={toast}
+          />
         )}
         {current === 'team' && <TeamSection toast={toast} />}
         {current === 'phone' && (
@@ -123,7 +129,7 @@ export function WorkspaceSettings({
             canEdit={canEdit}
             status={phoneSetup}
             isInstanceAdmin={isInstanceAdmin}
-            extraNumberCents={extraNumberCents}
+            includedNumberMaxCents={includedNumberMaxCents}
           />
         )}
         {current === 'billing' && billing && <Billing toast={toast} view={billing} viaPartner={viaPartner} />}

@@ -17,6 +17,8 @@
 // numbers: a number Linedesk bought in the install's carrier account is released there (so nobody pays for it);
 // any other number is un-routed in the account it is in and stays the business's (its own carrier account, or
 // a number it brought). A carrier failure does not stop the delete: the number is listed as left at the carrier.
+// Numbers with documents (number-requests.ts): an order still open at the carrier is
+// cancelled, and a number the carrier already put on the install's account for one is released (ALERT if not).
 import type { WorkspaceDeleteData } from '@linedesk/actions'
 import * as schema from '@linedesk/db'
 import {
@@ -32,6 +34,7 @@ import {
   phone_numbers,
   session,
   star_prompts,
+  sync_deletes,
   type Tx,
   user,
   webhook_deliveries,
@@ -46,6 +49,7 @@ import { pruneSet } from './command-log.ts'
 import { Reject } from './handler-context.ts'
 import { isInstanceAdmin } from './instance-admin.ts'
 import { queueRecordingFileDeletions } from './jobs.ts'
+import { cancelOrdersOfDeletedWorkspace, ordersOfDeletedWorkspace } from './number-requests.ts'
 import { telephonyProvider } from './provider-settings.ts'
 import { removeTransferTrunks } from './transfer-trunk.ts'
 import { releaseWorkspaceClones } from './voices.ts'
@@ -271,6 +275,7 @@ export async function deleteWorkspace(
 
   const numbers = await tx.select().from(phone_numbers).where(eq(phone_numbers.workspace_id, workspaceId))
   const carriers = await carriersFor(tx, workspaceId, numbers, telephony)
+  const numberOrders = await ordersOfDeletedWorkspace(tx, workspaceId, telephony)
   const recordings = await tx
     .select({ store: calls.recording_store, key: calls.recording_key })
     .from(calls)
@@ -303,6 +308,8 @@ export async function deleteWorkspace(
   const users = input.keepAccounts ? [] : await membersOnlyHere(tx, workspaceId, spareUserId)
   // Members and invitations go with it (on delete cascade).
   await tx.delete(organization).where(eq(organization.id, workspaceId))
+  // The deletes above left a tombstone per synced row (read sync without Electric): nobody reads this workspace again.
+  await tx.delete(sync_deletes).where(eq(sync_deletes.workspace_id, workspaceId))
   await deleteAccounts(
     tx,
     users.map(u => u.id),
@@ -315,6 +322,7 @@ export async function deleteWorkspace(
     numberResults.push(
       await releaseAtCarrier(number, number.carrier_account === 'workspace' ? carriers.workspace : carriers.install),
     )
+  numberResults.push(...(await cancelOrdersOfDeletedWorkspace(tx, numberOrders)))
   // The LiveKit trunk transfers dialled out through, for the workspace's own carrier account.
   // And the trunks of its own phone system, in and out, which carry passwords (sip-trunk.ts).
   await removeSipTrunks(workspaceId).catch(e =>

@@ -20,6 +20,7 @@ import {
   appSettingOn,
   type ConnectableApp,
   claudeConnectorLink,
+  type IntegrationAvailableData,
   cursorMcpInstallLink,
   isAppConnectError,
   isMailConnectError,
@@ -400,6 +401,11 @@ export type Facts = {
   apps: Partial<Record<ConnectableApp, AppConnection['status']>> | undefined
   /** The support mailboxes (synced) per provider: how many, and how many need connecting again. */
   mailboxes: Record<MailProviderId, { count: number; needsReconnect: number }> | undefined
+  /**
+   * The apps and mailboxes this server can connect (integration.available, LIN-946); null while not known. Left out:
+   * every one (as before the list existed).
+   */
+  available?: IntegrationAvailableData | null
 }
 
 export type Status =
@@ -415,7 +421,7 @@ export type Status =
   | { kind: 'adminsOnly' }
   /** Not built yet: nothing to connect. */
   | { kind: 'inProgress' }
-  /** A calendar provider this server does not offer (Server admin can switch it on). */
+  /** A calendar provider, app or mailbox this server does not offer (Server admin sets it up or switches it on). */
   | { kind: 'unavailable' }
 
 const counted = (n: number | null | undefined): Status =>
@@ -454,18 +460,21 @@ export function statusOf(id: IntegrationId, facts: Facts): Status {
     case 'zoho': {
       if (facts.apps === undefined) return { kind: 'loading' }
       const state = facts.apps[id]
-      return state === 'connected'
-        ? { kind: 'connected' }
-        : state === 'needs_attention'
-          ? { kind: 'needsAttention' }
-          : { kind: 'notConnected' }
+      // One connected stays here (to manage or disconnect it), also when its app was taken off the server since.
+      if (state === 'connected') return { kind: 'connected' }
+      if (state === 'needs_attention') return { kind: 'needsAttention' }
+      if (facts.available === null) return { kind: 'loading' }
+      return facts.available && !facts.available.apps.includes(id) ? { kind: 'unavailable' } : { kind: 'notConnected' }
     }
     case 'gmail':
     case 'outlook-mail': {
       if (facts.mailboxes === undefined) return { kind: 'loading' }
-      const own = facts.mailboxes[MAIL_CARD_PROVIDER[id]]
+      const provider = MAIL_CARD_PROVIDER[id]
+      const own = facts.mailboxes[provider]
       if (own.needsReconnect > 0) return { kind: 'needsAttention' }
-      return counted(own.count)
+      if (own.count > 0) return counted(own.count)
+      if (facts.available === null) return { kind: 'loading' }
+      return facts.available && !facts.available.mail.includes(provider) ? { kind: 'unavailable' } : counted(own.count)
     }
     case 'webhooks':
       return counted(facts.webhookUrls === null ? null : facts.webhookUrls?.length)

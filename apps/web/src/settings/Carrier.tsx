@@ -5,10 +5,11 @@
 import type { CarrierStatusData, CarrierTestData, WorkspaceCarrier } from '@linedesk/actions'
 import { carrierFields } from '@linedesk/actions'
 import { T, useT } from '@linedesk/i18n/react'
-import { appLink } from '../ui/AppLink.tsx'
+import { appLink, LinkButton } from '../ui/AppLink.tsx'
 import { type FormEvent, useState } from 'react'
 import { RadioCard } from '../ui/controls.tsx'
-import { Dialog, SecretInput, FormField } from '../ui/form.tsx'
+import { SecretInput, FormField } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { Loading, Skeleton } from '../ui/LoadStates.tsx'
 import { SettingRow } from '../ui/SettingRow.tsx'
@@ -32,8 +33,11 @@ import { brandName } from '../brand.ts'
 import { carrierName } from '../onboarding/flow.ts'
 import { providerAudience } from '../providerAudience.ts'
 import { useRows } from '../store.tsx'
+import { useDialogPlace } from '../shell/dialogAddress.ts'
 
 export const CARRIER = 'workspace.carrier'
+/** The carrier dialog's address on Settings › Phone numbers: links to connecting the business's own carrier account. */
+export const CONNECT_CARRIER_HASH = '#workspace/phone/carrier'
 export const loadCarrier = () => callAction<CarrierStatusData>('carrier.get')
 
 const choices: readonly WorkspaceCarrier[] = ['default', 'telnyx', 'twilio']
@@ -51,7 +55,10 @@ export function CarrierLine({ serverProvider = null }: { serverProvider?: string
   const t = useT()
   const query = useQuery(CARRIER, loadCarrier)
   const status = query.data ?? null
-  const [open, setOpen] = useState(false)
+  // The dialog has its own address (CONNECT_CARRIER_HASH): the phone step's "Connect your own carrier account" and
+  // the setup agent link straight to it.
+  const [open, show, hide] = useDialogPlace('workspace/phone/carrier')
+  const setOpen = (on: boolean) => (on ? show() : hide())
   return (
     <>
       <SettingRow
@@ -84,6 +91,23 @@ export function CarrierLine({ serverProvider = null }: { serverProvider?: string
           onClose={() => setOpen(false)}
         />
       )}
+    </>
+  )
+}
+
+/**
+ * A link that opens the carrier dialog in place, for a screen without the settings (the phone step): connecting the
+ * business's own Twilio or Telnyx account, which may have numbers we don't offer.
+ */
+export function ConnectOwnCarrier({ label }: { label: string }) {
+  const status = useQuery(CARRIER, loadCarrier).data ?? null
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <LinkButton onClick={() => setOpen(true)} disabled={!status}>
+        {label}
+      </LinkButton>
+      {open && status && <CarrierDialog status={status} serverProvider={null} onClose={() => setOpen(false)} />}
     </>
   )
 }
@@ -162,7 +186,8 @@ function CarrierDialog({
             ? t('common.action.save')
             : t('settings.carrier.dialog.test')
   return (
-    <Dialog
+    <SubPage
+      back={t('settings.workspace.nav.phone.label')}
       title={t('settings.carrier.dialog.title')}
       description={carrierPurpose()}
       size="md"
@@ -265,6 +290,6 @@ function CarrierDialog({
           })}
         {result && <Note tone={result.ok ? 'success' : 'danger'}>{result.message}</Note>}
       </form>
-    </Dialog>
+    </SubPage>
   )
 }

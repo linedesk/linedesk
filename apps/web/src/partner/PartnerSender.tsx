@@ -205,6 +205,7 @@ export function PartnerSender({ partnerId, toast }: { partnerId: string; toast: 
 
   return (
     <Card
+      learnMore="partners/email-sender"
       title={t('team.partner.sender.title')}
       description={t('team.partner.sender.description')}
       help={t('team.partner.sender.help')}

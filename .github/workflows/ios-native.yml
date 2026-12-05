@@ -1,0 +1,149 @@
+name: iPhone app
+
+# The native iPhone app (apps/ios-native, LIN-907): builds it, runs its unit tests and the UI test that signs in
+# against the demo server inside the app and opens a call, and keeps the screenshots (inbox, call, contacts, settings)
+# as an artifact. Then the Release build: on a pull request (or a run by hand on another branch) only built, unsigned;
+# on main (a push, or by hand on main: Actions › iPhone app › Run workflow) signed and uploaded to
+# TestFlight, after the tests passed. It has the same bundle id as the Capacitor app (apps/mobile, mobile.yml) but its
+# own version (NATIVE_VERSION), so its builds never mix with the Capacitor builds; an upload releases nothing.
+# Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64 (the App Store Connect API key mobile.yml uses); IOS_DEV_CERT_P12_B64,
+# IOS_DEV_CERT_PASSWORD (the one CI signing identity, as in mobile.yml: scripts/ios-signing-keychain.sh).
+on:
+  pull_request:
+    paths: ['apps/ios-native/**', '.github/workflows/ios-native.yml']
+  push:
+    branches: [main]
+    paths: ['apps/ios-native/**', '.github/workflows/ios-native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-native-${{ github.ref }}
+  # Never cancel an upload half-way on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TEAM: GSQ3VDC7Y2
+  # The native app's version in App Store Connect (the Capacitor app is on 1.x).
+  NATIVE_VERSION: '2.0.0'
+  # Build numbers only go up: 1000 + this workflow's run number.
+  NATIVE_BUILD_NUMBER: ${{ github.run_number }}
+  # Sign and upload only on main, never for a pull request or another branch.
+  UPLOAD: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Build, test, screenshots
+    # Depot's macOS runner, but GitHub's for a pull request from a fork (our paid runners never run a fork's code).
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-macos-latest' || 'macos-15' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: XcodeGen
+        run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Build, test and take screenshots
+        run: apps/ios-native/scripts/test.sh "$RUNNER_TEMP/ios-app"
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-app
+          path: ${{ runner.temp }}/ios-app
+          retention-days: 3
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-app-results
+          path: apps/ios-native/build/Tests.xcresult
+          retention-days: 3
+
+  release:
+    name: Release build${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && ', TestFlight' || '' }}
+    needs: test
+    runs-on: depot-macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: XcodeGen
+        run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Project
+        working-directory: apps/ios-native
+        run: xcodegen generate
+      - name: Build (no upload)
+        if: env.UPLOAD != 'true'
+        working-directory: apps/ios-native
+        run: |
+          set -o pipefail
+          xcodebuild -project Linedesk.xcodeproj -scheme Linedesk -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="$((1000 + NATIVE_BUILD_NUMBER))" MARKETING_VERSION="$NATIVE_VERSION" archive | tail -40
+      - name: API key
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/asc/key.p8"
+          echo "ASC_KEY_FILE=$RUNNER_TEMP/asc/key.p8" >> "$GITHUB_ENV"
+      - name: Signing identity
+        if: env.UPLOAD == 'true'
+        env:
+          IOS_DEV_CERT_P12_B64: ${{ secrets.IOS_DEV_CERT_P12_B64 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+        run: scripts/ios-signing-keychain.sh
+      - name: Archive
+        if: env.UPLOAD == 'true'
+        working-directory: apps/ios-native
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild -project Linedesk.xcodeproj -scheme Linedesk -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$((1000 + NATIVE_BUILD_NUMBER))" MARKETING_VERSION="$NATIVE_VERSION" archive | tail -40
+      - name: Upload to TestFlight
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -40
+          echo "Uploaded $NATIVE_VERSION ($((1000 + NATIVE_BUILD_NUMBER))). It shows in TestFlight after Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/ci.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/signing"

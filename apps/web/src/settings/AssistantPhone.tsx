@@ -8,7 +8,7 @@ import { useState } from 'react'
 import type { PhoneSetupStatus } from '../auth.ts'
 import { useAssistants, useRows } from '../store.tsx'
 import { appLink } from '../ui/AppLink.tsx'
-import { Card } from '../ui/form.tsx'
+import { Card, LearnMore } from '../ui/form.tsx'
 import { Button } from '../ui/kit.tsx'
 import { ListEmpty } from '../ui/list.tsx'
 import { sectionHash } from '../ui/SettingsLayout.tsx'
@@ -18,10 +18,10 @@ type Props = {
   assistant: Assistant
   canEdit: boolean
   phoneSetup: PhoneSetupStatus | null
-  extraNumberCents: number | null
+  includedNumberMaxCents: number | null
 }
 
-export function AssistantPhone({ assistant, canEdit, phoneSetup, extraNumberCents }: Props) {
+export function AssistantPhone({ assistant, canEdit, phoneSetup, includedNumberMaxCents }: Props) {
   const t = useT()
   const assistants = useAssistants()
   // Numbers that name no assistant are the first (default) one's.
@@ -54,15 +54,17 @@ export function AssistantPhone({ assistant, canEdit, phoneSetup, extraNumberCent
       />
       <div className="pn-foot">
         <p className="help">
-          <T k="settings.assistant.phone.allNumbers" values={{ link: appLink(sectionHash('workspace', 'phone')) }} />
+          <T k="settings.assistant.phone.allNumbers" values={{ link: appLink(sectionHash('workspace', 'phone')) }} />{' '}
+          <LearnMore article="phone-numbers" />
         </p>
         {canAdd && numbers.length > 0 && add('secondary')}
       </div>
       {adding && (
         <AddNumberDialog
           status={status}
-          extraNumberCents={extraNumberCents}
+          includedNumberMaxCents={includedNumberMaxCents}
           assistant={assistant}
+          back={t('settings.assistant.section.phone.label')}
           onClose={() => setAdding(false)}
         />
       )}

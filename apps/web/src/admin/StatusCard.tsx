@@ -22,7 +22,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { refreshQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
 import { ExternalLink } from '../ui/AppLink.tsx'
-import { HelpTip, onSaveKey } from '../ui/form.tsx'
+import { HelpTip, LearnMore, onSaveKey } from '../ui/form.tsx'
 import { copyText } from '../ui/HelpTip.tsx'
 import { Button, cx, Icon } from '../ui/kit.tsx'
 import { Skeleton } from '../ui/LoadStates.tsx'
@@ -468,7 +468,11 @@ export function StatusCard({ status, keys }: { status: ProviderStatusState; keys
         <StatusMark state={mark} label={headline} />
         <div className="adm-ready-text">
           <h2 className={ready.state === 'blocked' ? 'adm-status-bad' : undefined}>{headline}</h2>
-          {line && <p className="help">{line}</p>}
+          {line && (
+            <p className="help">
+              {line} <LearnMore article="developers/first-admin" />
+            </p>
+          )}
         </div>
         <Button
           size="sm"

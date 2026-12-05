@@ -177,6 +177,7 @@ export function NumberCard({
         >
           <NumberModeField
             mode={number.mode}
+            e164={number.e164}
             name={name}
             disabled={!canEdit}
             onChange={mode => void run('phoneNumber.update', { phoneNumberId: number.id, mode })}

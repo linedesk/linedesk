@@ -9,9 +9,11 @@ import type { ClosedDay, HolidayLookupData, WorkspaceSettingsData } from '@lined
 import type { Closure, HolidayCalendar } from '@linedesk/db/types'
 import { useT } from '@linedesk/i18n/react'
 import { type FormEvent, useEffect, useState } from 'react'
+import { useDialogFlag } from '../shell/dialogAddress.ts'
 import { useRun } from '../store.tsx'
 import { Checkbox, Select, Switch } from '../ui/controls.tsx'
-import { DateInput, Dialog, Input, FormField } from '../ui/form.tsx'
+import { DateInput, Input, FormField } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { Button } from '../ui/kit.tsx'
 import { Loading, SkeletonList } from '../ui/LoadStates.tsx'
 import { List, ListEmpty, ListRow, MenuButton, type MenuItem } from '../ui/list.tsx'
@@ -98,7 +100,10 @@ export function Holidays({ canEdit, toast }: Props) {
   const { loaded, today, own, derived, calendar, setOwn, setCalendar } = useClosedDays(toast)
   // Without weekly hours there are none to apply: the empty list says only that there are no closed days.
   const hoursOn = useWorkspaceSettings().data?.businessHoursOn ?? false
-  const [choosing, setChoosing] = useState(false)
+  // The public holidays' page has its own address (`?holidays`, LIN-957): a link opens it, Back closes it.
+  const [choosingOpen, choose, stopChoosing] = useDialogFlag('holidays')
+  // Its choices start from the saved calendar: not before it is loaded, and only for who can change it.
+  const choosing = choosingOpen && loaded && canEdit
   const [all, setAll] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const days = upcomingDays(own, derived, calendar, today)
@@ -207,6 +212,7 @@ export function Holidays({ canEdit, toast }: Props) {
   return (
     <Section
       id="as-holidays"
+      learnMore="hours-and-holidays"
       title={t('settings.holidays.title')}
       description={t('settings.holidays.description')}
       help={t('settings.holidays.help')}
@@ -219,7 +225,7 @@ export function Holidays({ canEdit, toast }: Props) {
         <CalendarRow
           calendar={calendar}
           canEdit={canEdit}
-          onChoose={() => setChoosing(true)}
+          onChoose={choose}
           onToggle={on => calendar && setCalendar({ ...calendar, on })}
         />
       </Loading>
@@ -227,10 +233,10 @@ export function Holidays({ canEdit, toast }: Props) {
         <CalendarDialog
           calendar={calendar}
           today={today}
-          onClose={() => setChoosing(false)}
+          onClose={stopChoosing}
           onSave={next => {
             setCalendar(next)
-            setChoosing(false)
+            stopChoosing()
             toast(calendar ? t('settings.holidays.toast.saved') : t('settings.holidays.toast.on'))
           }}
         />
@@ -476,9 +482,9 @@ type CalendarDialogProps = {
 }
 
 /**
- * Which public holidays close the business: a country (first the saved one, else the workspace country, else its time zone's)
- * and a state, and its holidays of the next twelve months, checked unless the business is open on them every
- * year. Unchecked holidays stay unchecked in later years too.
+ * On its sub page (LIN-957), which public holidays close the business: a country (first the saved one, else the
+ * workspace country, else its time zone's) and a state, and its holidays of the next twelve months, checked unless the
+ * business is open on them every year. Unchecked holidays stay unchecked in later years too.
  */
 function CalendarDialog({ calendar, today, onClose, onSave }: CalendarDialogProps) {
   const t = useT()
@@ -523,7 +529,8 @@ function CalendarDialog({ calendar, today, onClose, onSave }: CalendarDialogProp
     })
   }
   return (
-    <Dialog
+    <SubPage
+      back={t('settings.assistant.section.hours.label')}
       title={t('settings.holidays.publicHolidays')}
       description={t('settings.holidays.calendar.description')}
       onClose={onClose}
@@ -596,7 +603,7 @@ function CalendarDialog({ calendar, today, onClose, onSave }: CalendarDialogProp
           <ListEmpty>{t('settings.holidays.calendar.empty')}</ListEmpty>
         )}
       </Loading>
-    </Dialog>
+    </SubPage>
   )
 }
 
@@ -642,6 +649,7 @@ export function VacationMode({ canEdit, toast }: Props) {
   return (
     <Section
       id="as-vacation"
+      learnMore="hours-and-holidays"
       title={t('settings.holidays.vacation.title')}
       description={active ? closureSummary(active, today) : t('settings.holidays.vacation.description')}
       help={t('settings.holidays.vacation.help')}

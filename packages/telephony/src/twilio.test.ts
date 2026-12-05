@@ -37,7 +37,7 @@ function mockTwilio(
     const path = url.pathname
     const json = (body: unknown, status = 200) => Response.json(body, { status })
 
-    if (method === 'GET' && /^\/2010-04-01\/Accounts\/AC1\/AvailablePhoneNumbers\/(US|CA|PR)\/Local\.json$/.test(path)) {
+    if (method === 'GET' && /^\/2010-04-01\/Accounts\/AC1\/AvailablePhoneNumbers\/(US|CA|PR)\/(Local|TollFree|Mobile)\.json$/.test(path)) {
       return json({ available_phone_numbers: [{ phone_number: NUMBER, locality: 'Portland', region: 'OR' }] })
     }
     if (method === 'GET' && path === `${ACCOUNT}/IncomingPhoneNumbers.json`) {
@@ -129,6 +129,17 @@ describe('twilio adapter', () => {
     const { provider, calls } = mockTwilio()
     await expect(provider.searchNumbers({ country: 'DE', numberType: 'national' })).rejects.toMatchObject({ code: 'country_requirements' })
     expect(calls).toEqual([])
+  })
+
+  test('toll-free and mobile numbers are searched in their own lists, without an area code; shared-cost is refused (LIN-963)', async () => {
+    const { provider, calls } = mockTwilio()
+    expect(await provider.searchNumbers({ country: 'US', numberType: 'toll_free', limit: 5 })).toHaveLength(1)
+    expect(calls.at(-1)!.path).toBe(`${ACCOUNT}/AvailablePhoneNumbers/US/TollFree.json?VoiceEnabled=true&PageSize=5`)
+    expect(await provider.searchNumbers({ country: 'CA', numberType: 'mobile', limit: 5 })).toHaveLength(1)
+    expect(calls.at(-1)!.path).toBe(`${ACCOUNT}/AvailablePhoneNumbers/CA/Mobile.json?VoiceEnabled=true&PageSize=5`)
+    const asked = calls.length
+    await expect(provider.searchNumbers({ country: 'US', numberType: 'shared_cost' })).rejects.toMatchObject({ code: 'country_requirements' })
+    expect(calls).toHaveLength(asked)
   })
 
   test('searches Canada and Puerto Rico under their own country code (no address needed for local numbers there)', async () => {

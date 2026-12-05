@@ -22,6 +22,7 @@ import { emailDelivery } from './auth-methods.ts'
 import { createEmailSender, type EmailSender, emailSender, emailSettingsOf, sendNotice } from './email.ts'
 import { emailSafeName, passkeyEnrolmentIssuedEmail, welcomeEmail } from './emails/templates.ts'
 import { db } from './db.ts'
+import { isLivekitCloud } from '@linedesk/telephony'
 import { and, eq, ne, or, sql } from 'drizzle-orm'
 import { toPem } from './apple-sign-in.ts'
 import { Forbidden, type Handler, type HandlerCtx, Reject, wordsOf } from './handler-context.ts'
@@ -394,6 +395,9 @@ export const adminHandlers: Record<string, Handler> = {
 
   'provider.setActive': async ({ tx, actor, now, onCommit }, input) => {
     if (moneyCategories.includes(input.category)) refuseMoneyKeysChange(actor)
+    // LiveKit Cloud's egress records on LiveKit's machines: it can write to a bucket, never to this server's disk.
+    if (input.provider === 'file' && isLivekitCloud(process.env.LIVEKIT_URL))
+      throw Reject.t('server.api.recording.localDiskOnCloud')
     if (input.provider) await shareOpenAiKey(tx, input.provider, actor.actorId, now)
     await setActiveProvider(tx, input.category, input.provider, actor.actorId, now)
     // Which mail service sends applies at once, like its keys, and the admins are told (afterSignInChange).

@@ -34,6 +34,7 @@ import {
   member,
   organization,
   PARTNER_INVITATION_DAYS,
+  partner_branding,
   partner_domains,
   partner_invitations,
   partner_members,
@@ -60,11 +61,11 @@ import { localeForUserId } from './email-locale.ts'
 import { emailSafeName, partnerInvitationEmail } from './emails/templates.ts'
 import { lockExtraCalls } from './extra-calls.ts'
 import { Forbidden, type Handler, type HandlerCtx } from './handler-context.ts'
-import { queueWorkspaceDeletedEmails } from './jobs.ts'
+import { queuePartnerBrandReview, queueWorkspaceDeletedEmails } from './jobs.ts'
 import { lockBalance, periodAt } from './ledger.ts'
 import { forgetMember, inviteToWorkspace } from './memberships.ts'
 import { billForNewClient, mirroredState, seatsFollow, seatsFollowDelete } from './partner-billing.ts'
-import { emailBrandOf } from './partner-brand.ts'
+import { emailBrandOf, reviewStateOf } from './partner-brand.ts'
 import { domainOffered } from './partner-domain.ts'
 import { invitedByPartnerTeam } from './partner-invited.ts'
 import {
@@ -662,6 +663,9 @@ async function createForClient(ctx: HandlerCtx, input: CreateForClientInput) {
  */
 async function inviteOwner(ctx: HandlerCtx, partnerId: string, workspace: { id: string; name: string }, email: string) {
   const { tx, actor, now } = ctx
+  // The client's owner can take the workspace: an admin signed in as the partner's owner never hands that to an
+  // address of their own, also with edits on.
+  if (actor.impersonation) throw Forbidden.t('server.api.notWhileImpersonating')
   // Nothing goes out before White-label Cloud is paid (setup before payment, 2026-11-18): a draft client workspace
   // waits for the partner's Checkout like a Cloud sign-up's (self-serve.ts, REFUSED_WHILE_PENDING_PAYMENT).
   if (await isPendingPayment(tx, workspace.id)) throw refusePartner('activate_first')
@@ -1509,6 +1513,9 @@ export const partnerHandlers: Record<string, Handler> = {
         updated_at: now,
       })
       .where(eq(partners.id, partner.id))
+    // A brand change held while the partner was not approved gets its automatic check now (partner-brand-review.ts).
+    const [brand] = await tx.select().from(partner_branding).where(eq(partner_branding.partner_id, partner.id))
+    if (brand && reviewStateOf(brand) !== 'approved') await queuePartnerBrandReview(tx, partner.id, brand.revision)
     // A suspended partner's team gets its client workspaces back.
     const sync = await syncPartnerMemberships(tx, partner.id, now)
     // Its own address answers again at once (request-host.ts: only an approved partner's address resolves).

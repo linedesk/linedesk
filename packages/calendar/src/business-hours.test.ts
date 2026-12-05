@@ -35,6 +35,26 @@ describe('business hours for the assistant', () => {
     ) // Friday 9 PM
   })
 
+  it('a lunch break: closed during it, opens again after it; open in the afternoon until closing', () => {
+    const lunch = [1, 2, 3, 4, 5].flatMap(weekday => [
+      { weekday, start_time: '08:00', end_time: '12:00' },
+      { weekday, start_time: '13:00', end_time: '17:00' },
+    ])
+    const morning = businessHoursContext(lunch, TZ, at('2026-11-10T17:00:00Z'))! // Tuesday 9 AM
+    expect(morning.openNow).toBe(true)
+    expect(morning.nextChangeAt).toBe('2026-11-10T20:00:00.000Z') // noon
+    expect(morning.summary).toBe(
+      'Opening hours: Monday to Friday 8:00 AM–12:00 PM and 1:00 PM–5:00 PM. Open now, until 12:00 PM.',
+    )
+    const atLunch = businessHoursContext(lunch, TZ, at('2026-11-10T20:30:00Z'))! // Tuesday 12:30 PM
+    expect(atLunch.openNow).toBe(false)
+    expect(atLunch.nextChangeAt).toBe('2026-11-10T21:00:00.000Z')
+    expect(atLunch.summary).toMatch(/Closed now; opens today at 1:00 PM\.$/)
+    const afternoon = businessHoursContext(lunch, TZ, at('2026-11-10T22:00:00Z'))! // Tuesday 2 PM
+    expect(afternoon.openNow).toBe(true)
+    expect(afternoon.summary).toMatch(/Open now, until 5:00 PM\.$/)
+  })
+
   it('labels', () => {
     expect(timeLabel('00:00')).toBe('midnight')
     expect(timeLabel('12:30')).toBe('12:30 PM')

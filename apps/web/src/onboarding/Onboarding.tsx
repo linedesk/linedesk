@@ -21,7 +21,7 @@ import { BusinessStep } from './BusinessStep.tsx'
 import { ForClient, useClientWord } from './clientWords.tsx'
 import { Foot, Frame, StepHead } from './Frame.tsx'
 import {
-  billedExtraNumberCents,
+  billedIncludedNumberMaxCents,
   type DoneLeft,
   doneState,
   draftOpenedFrom,
@@ -153,8 +153,8 @@ function OnboardingFlow({ me, state, onDone, onRenamed, onReload, onAgentSetup }
         // A partner's draft: later is its partner's setup, never a skipped onboarding.
         onSkip={partnerDraft ? toPartnerSetup : step === 'done' || activating ? undefined : skip}
         exitTitle={partnerDraft ? t('team.partner.setup.finishLaterTitle') : undefined}
-        // The start of the plan ends the setup, as the partner's Activate does: no way off to the agent there.
-        onAgentSetup={step === 'done' || step === 'activate' ? undefined : onAgentSetup}
+        // Every step but the last, the trial card too (the agent page has the same Start your free trial row).
+        onAgentSetup={step === 'done' ? undefined : onAgentSetup}
         brand={partnerWork ? 'install' : 'app'}
         closes={partnerDraft}
       >
@@ -313,7 +313,7 @@ export function StepScreen(p: StepScreenProps) {
           clearError={p.saves.clearSetupError}
           admin={admin}
           // The bill's price only on the install's carrier account, as in Settings › Phone numbers › Add number.
-          extraNumberCents={billedExtraNumberCents(p.me.workspace?.extraNumberCents, p.phone)}
+          includedNumberMaxCents={billedIncludedNumberMaxCents(p.me.workspace?.includedNumberMaxCents, p.phone)}
           partnerManaged={p.me.workspace?.partnerManaged === true}
           oldForwarding={p.pickupMemory.oldForwarding}
           onBack={p.onBack}

@@ -115,7 +115,7 @@ export function CallQualitySettings({ picks, onChange, name, savedLevel }: Props
   const voiceChoices = current?.voiceModels[picks.voice.provider] ?? []
   const ownPicks = !!(picks.llm_model || picks.voice.model || picks.realtime_model)
   return (
-    <Section id="as-quality" title={t('settings.voice.quality.title')}>
+    <Section learnMore="voice" id="as-quality" title={t('settings.voice.quality.title')}>
       <div className="cq-levels k-radio-list" role="radiogroup" aria-label={t('settings.voice.quality.title')}>
         {options.levels.map(l => (
           <RadioCard

@@ -1,8 +1,8 @@
 # Contributing to Linedesk
 
-Thanks for helping. Linedesk is an AI front desk for businesses: an assistant answers calls, sums them up and books appointments, and a keyboard-first inbox shows what needs a person.
+Thanks for helping. Linedesk is the open-source AI receptionist for any small or medium-sized business, and the easiest way for agencies and MSPs to give their clients one: an assistant answers calls, sums them up and books appointments, and a keyboard-first inbox shows what needs a person.
 
-> **How pull requests land:** the maintainers develop Linedesk in their own copy of this repository, so we never press "Merge" here. When we accept your pull request, we apply it to our copy with your authorship and sign-off, close it with a comment that says so, and it reaches `main` with the next release. Details: [What happens after review](#what-happens-after-review).
+> **How pull requests land:** the maintainers work in this repository too. When we accept your pull request, it is squash-merged into `main` here, with your authorship, and reaches Linedesk Cloud with the next release. Details: [What happens after review](#what-happens-after-review).
 
 ## Before you start
 
@@ -11,6 +11,7 @@ Thanks for helping. Linedesk is an AI front desk for businesses: an assistant an
 - Security problems: never in a public issue. See [SECURITY.md](SECURITY.md).
 - Questions and help with an install: see [SUPPORT.md](SUPPORT.md). What we plan next: [ROADMAP.md](ROADMAP.md).
 - Be kind. [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies everywhere in the project.
+- Maintainers: [Tim Gutberlet](https://github.com/timgutberlet) and [Janik Sauerbier](https://github.com/janik-sauerbier). They review pull requests and decide what goes in; for bigger changes, after the discussion in the issue.
 
 ## Set up
 
@@ -56,7 +57,6 @@ English is the source; the other languages are translated before each release (w
 
 - Branch from `main` and open the pull request against `main`; one logical change per pull request.
 - `pnpm typecheck` and `pnpm lint` must pass (CI runs both and builds the images). Run `pnpm test` (or the files you touched) locally; CI does not run the full suite on pull requests ([docs/ci.md](docs/ci.md)). The API tests need Postgres (`pnpm db:up`).
-- Sign off every commit (`git commit -s`, see below); the `dco` check fails otherwise.
 - `pnpm format <files>` formats only the files you touched; please don't reformat unrelated code.
 - New actions need tests (handler, `apply` and permission); new adapters need contract tests.
 - UI changes: add a screenshot to the pull request and check the change in the running app, not only in tests.
@@ -64,53 +64,8 @@ English is the source; the other languages are translated before each release (w
 
 ### What happens after review
 
-The maintainers develop Linedesk in their own copy of the repository. Each release brings that copy's history to `main` by a merge, with every commit and its author. So an accepted pull request is not merged here directly: we apply your change to our copy, keeping your authorship and your sign-off, and close the pull request with a comment that says so. Your change then reaches `main` with the next release, and the release notes credit you.
+`main` is the trunk, for the maintainers and for you alike. Once CI is green and a maintainer approved it, your pull request is squash-merged into `main` (the maintainers' merge queue does the merge, one pull request after the other), keeping your authorship. It runs on staging at once and reaches Linedesk Cloud with the next release (a merge of `main` into `production`), and the release notes credit you.
 
-## Developer Certificate of Origin
+## Licence of contributions
 
-Linedesk is MIT-licensed, and we do not ask for a contributor licence agreement. Instead, every commit carries a sign-off: by adding it you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org/) below, that you wrote the change or otherwise have the right to submit it under the project's licence.
-
-Sign off with `git commit -s` (or `--signoff`). Git adds a line with the name and email of your git config, which must be your real name and an address you can be reached at (GitHub's `noreply` address is fine):
-
-```
-Signed-off-by: Jane Doe <jane@example.com>
-```
-
-Forgot it? `git commit --amend -s --no-edit` fixes the last commit; `git rebase --signoff main` signs off every commit of the branch. Then `git push --force-with-lease`. The `dco` check on the pull request lists each commit without a sign-off.
-
-```
-Developer Certificate of Origin
-Version 1.1
-
-Copyright (C) 2004, 2006 The Linux Foundation and its contributors.
-
-Everyone is permitted to copy and distribute verbatim copies of this
-license document, but changing it is not allowed.
-
-
-Developer's Certificate of Origin 1.1
-
-By making a contribution to this project, I certify that:
-
-(a) The contribution was created in whole or in part by me and I
-    have the right to submit it under the open source license
-    indicated in the file; or
-
-(b) The contribution is based upon previous work that, to the best
-    of my knowledge, is covered under an appropriate open source
-    license and I have the right under that license to submit that
-    work with modifications, whether created in whole or in part
-    by me, under the same open source license (unless I am
-    permitted to submit under a different license), as indicated
-    in the file; or
-
-(c) The contribution was provided directly to me by some other
-    person who certified (a), (b) or (c) and I have not modified
-    it.
-
-(d) I understand and agree that this project and the contribution
-    are public and that a record of the contribution (including all
-    personal information I submit with it, including my sign-off) is
-    maintained indefinitely and may be redistributed consistent with
-    this project or the open source license(s) involved.
-```
+Linedesk is MIT-licensed. By opening a pull request you agree that your contribution is licensed under the same [MIT licence](LICENSE), as GitHub's terms already say ([section D.6](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license)). You keep the copyright to your work, and you only submit code you have the right to submit. We ask for no contributor licence agreement and no sign-off.

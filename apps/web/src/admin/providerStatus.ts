@@ -97,7 +97,13 @@ export function providerFacts(data: StatusData, local: LocalTests = {}): Provide
 /** LiveKit as the health check sees it; null while it is still being asked. */
 export const callAudioOf = (health: AdminHealth | null | undefined) =>
   health?.livekit && health.sip
-    ? { configured: health.livekitConfigured ?? true, server: health.livekit, sip: health.sip }
+    ? {
+        configured: health.livekitConfigured ?? true,
+        server: health.livekit,
+        sip: health.sip,
+        cloud: health.livekitCloud ?? false,
+        allowlist: health.sipAllowlist ?? null,
+      }
     : null
 
 /** Every group's status, and each provider's own line. */
@@ -182,7 +188,7 @@ export function rowStatus(
  */
 export function groupProblem(group: GroupStatus): { line: string; detail: string | null } | null {
   if (group.state !== 'failing' && group.state !== 'partly') return null
-  const server = group.message?.replace(/\s*\(run setup-sip\)$/, '') ?? null
+  const server = group.message?.replace(/\s*\((run|by hand:) setup-sip\)$/, '') ?? null
   if (group.id === 'call-audio' && group.state === 'partly') {
     return {
       line: i18n().t('admin.providerStatus.callAudio.noTrunk'),

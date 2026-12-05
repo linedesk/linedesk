@@ -1,7 +1,7 @@
 // Twilio adapter: phone numbers through the REST API, inbound calls through Elastic SIP Trunking.
 // Plain fetch. https://www.twilio.com/docs/sip-trunking/api
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { installCarrierName, TelephonyError, type AvailableNumber, type CallStatus, type CallStatusEvent, type LineType, type NumberLookup, type OwnedNumber, type SipRouteOptions, type TelephonyProvider } from './provider.ts'
+import { installCarrierName, TelephonyError, type AvailableNumber, type CallStatus, type CallStatusEvent, type LineType, type NumberLookup, type OwnedNumber, type RegulatedNumberType, type SipRouteOptions, type TelephonyProvider } from './provider.ts'
 
 const TRUNKING = 'https://trunking.twilio.com/v1'
 const LOOKUPS = 'https://lookups.twilio.com/v2'
@@ -56,6 +56,14 @@ export const TWILIO_TIMEOUT_MS = 15_000
  * One authenticated Twilio API call, with the auth token or an API key. `what` names the step in error
  * messages; URLs carry the account SID and stay out of them, and so does every credential.
  */
+/** Twilio's list of available numbers of a type (AvailablePhoneNumbers/<country>/<list>.json), or null: none here. */
+export function twilioNumberList(numberType: RegulatedNumberType = 'local'): 'Local' | 'TollFree' | 'Mobile' | null {
+  if (numberType === 'local') return 'Local'
+  if (numberType === 'toll_free') return 'TollFree'
+  if (numberType === 'mobile') return 'Mobile'
+  return null
+}
+
 export function twilioRequest(options: TwilioOptions) {
   const { accountSid, authToken, fetch: doFetch = fetch, timeoutMs = TWILIO_TIMEOUT_MS } = options
   const [user, password] = options.apiKeySid ? [options.apiKeySid, options.apiKeySecret] : [accountSid, authToken]
@@ -145,11 +153,13 @@ export function createTwilioProvider(options: TwilioOptions): TelephonyProvider 
     name: 'twilio',
 
     async searchNumbers({ country, areaCode, limit = 10, numberType }) {
-      // National numbers (Germany 032) are bought only with a requirement group, which Twilio has no adapter for yet.
-      if (numberType === 'national') throw new TelephonyError('twilio', `national numbers in ${country} cannot be bought with Twilio here yet`, undefined, 'country_requirements')
+      // National numbers (Germany 032) are bought only with a requirement group, which Twilio has no adapter for yet;
+      // Twilio has no list of shared-cost numbers either.
+      const list = twilioNumberList(numberType)
+      if (!list) throw new TelephonyError('twilio', `${numberType} numbers in ${country} cannot be bought with Twilio here yet`, undefined, 'country_requirements')
       const query = new URLSearchParams({ VoiceEnabled: 'true', PageSize: String(limit) })
       if (areaCode) query.set('AreaCode', areaCode)
-      const { available_phone_numbers } = await request('search numbers', 'GET', `${account}/AvailablePhoneNumbers/${country}/Local.json?${query}`)
+      const { available_phone_numbers } = await request('search numbers', 'GET', `${account}/AvailablePhoneNumbers/${country}/${list}.json?${query}`)
       return ((available_phone_numbers ?? []) as Json[]).map((n): AvailableNumber => ({
         e164: n.phone_number, locality: n.locality ?? undefined, region: n.region ?? undefined,
       }))

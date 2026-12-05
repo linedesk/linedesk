@@ -14,11 +14,19 @@ import {
   type WorkspaceSettingsData,
 } from '@linedesk/actions'
 import type { Closure } from '@linedesk/db/types'
-import { availability_exceptions, availability_rules, organization, type Tx, workspace_settings } from '@linedesk/db'
+import {
+  availability_exceptions,
+  availability_rules,
+  billing_accounts,
+  organization,
+  type Tx,
+  workspace_settings,
+} from '@linedesk/db'
 import { and, eq } from 'drizzle-orm'
 import { type Handler, Reject } from './handler-context.ts'
 import { derivedDaysOf, syncDerivedDays } from './public-holidays.ts'
 import { activeProvider } from './provider-settings.ts'
+import { billingState } from './billing-settings.ts'
 import { levelCentsPerMinute, usageLevelsBilled } from './usage-levels.ts'
 import { deleteOwn, deletePreview } from './workspace-delete-own.ts'
 import { followWorkspaceLanguage } from './voices.ts'
@@ -49,10 +57,16 @@ export const workspaceSettingsHandlers: Record<string, Handler> = {
       .where(eq(availability_rules.workspace_id, actor.workspaceId))
     const locale = await workspaceLocale(tx, actor.workspaceId, row ?? null)
     const [org] = await tx
-      .select({ partnerId: organization.partnerId })
+      .select({ partnerId: organization.partnerId, billStatus: billing_accounts.status })
       .from(organization)
+      .leftJoin(billing_accounts, eq(billing_accounts.id, organization.billingAccountId))
       .where(eq(organization.id, actor.workspaceId))
     const partnerManaged = !!org?.partnerId
+    // Linedesk Cloud, and no bill or a comped one: the install pays the number and its calls, not the workspace.
+    const numbersFree =
+      !partnerManaged &&
+      (org?.billStatus == null || org.billStatus === 'comped') &&
+      (await billingState(tx)).inEffect === 'stripe'
     const data: WorkspaceSettingsData = {
       recordingRetentionDays: row ? row.recording_retention_days : DEFAULT_RECORDING_RETENTION_DAYS,
       businessHoursOn: row?.business_hours_on ?? false,
@@ -79,6 +93,8 @@ export const workspaceSettingsHandlers: Record<string, Handler> = {
       // A white-label client's people see minutes, never our prices (docs/white-label.md; review of #1109, L-2).
       ...(partnerManaged ? { partnerManaged } : { usageCentsPerMinute: await levelCentsPerMinute(tx) }),
       outboundCallsEnabled: row?.outbound_calls_enabled ?? false,
+      textsEnabled: row?.texts_enabled ?? false,
+      numbersFree,
     }
     return { rows: {}, data }
   },

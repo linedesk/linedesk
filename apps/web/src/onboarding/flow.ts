@@ -1,5 +1,6 @@
 // Onboarding without React: step order, the phone setup input and the carrier forwarding codes.
 import {
+  billedNumberCents,
   formatPhoneNumber,
   BASE_BUY_OFFERS,
   type BusinessHoursSpan,
@@ -8,6 +9,7 @@ import {
   buyingCountryOf,
   buyOfferIn,
   CARRIER_LABELS,
+  DEFAULT_BUSINESS_HOURS,
   completePhone,
   emergencyNumberOf,
   type ForwardingGuide,
@@ -16,7 +18,16 @@ import {
   isActiveContact,
   type Language,
   localizedDefault,
-  NUMBER_LIST_PRICES,
+  carrierListPriceCents,
+  type CoverageNumberType,
+  type NumberChoice,
+  coverageOf,
+  FOREIGN_NUMBER_DEFAULT_COUNTRY,
+  foreignNumberOffered,
+  inboundSurchargeCents,
+  localNumberHow,
+  noLocalNumber,
+  numberMonthlyCents,
   nanpAreaCode,
   type OnboardingStep,
   type OutboundCountries,
@@ -25,6 +36,7 @@ import {
   type PickupMode,
   type ProviderAudience,
   type ProviderName,
+  nameInSentence,
   phoneCountryName,
   phoneNumberProblem,
   providerFailureReasonOfText,
@@ -96,17 +108,41 @@ type StepsFor = {
 
 export function stepsFor(
   workspace:
-    | { billingState?: 'pending_payment' | 'active' | 'suspended' | null; partnerManaged?: boolean }
+    | {
+        billingState?: 'pending_payment' | 'active' | 'suspended' | null
+        partnerManaged?: boolean
+      }
     | null
     | undefined,
 ): StepsFor {
   const pending = workspace?.billingState === 'pending_payment'
   if (pending && workspace?.partnerManaged)
-    return { steps: partnerDraftSteps, counted: partnerDraftSteps, draft: true, activating: false }
-  if (pending) return { steps: activationSteps, counted: trialSteps, draft: false, activating: true }
+    return {
+      steps: partnerDraftSteps,
+      counted: partnerDraftSteps,
+      draft: true,
+      activating: false,
+    }
+  if (pending)
+    return {
+      steps: activationSteps,
+      counted: trialSteps,
+      draft: false,
+      activating: true,
+    }
   if (workspace?.billingState && !workspace.partnerManaged)
-    return { steps: trialSteps, counted: trialSteps, draft: false, activating: false }
-  return { steps: onboardingSteps, counted: onboardingSteps, draft: false, activating: false }
+    return {
+      steps: trialSteps,
+      counted: trialSteps,
+      draft: false,
+      activating: false,
+    }
+  return {
+    steps: onboardingSteps,
+    counted: onboardingSteps,
+    draft: false,
+    activating: false,
+  }
 }
 
 const DRAFT_FROM = 'linedesk.draftFrom.'
@@ -193,7 +229,11 @@ export type TimelineEntry =
  * else. The dates count from the first charge the server named, so they match what Checkout and the emails say.
  */
 export function activationTimeline(
-  a: { trialDays: number | null; firstChargeAt: string | null; reminderDays: readonly number[] },
+  a: {
+    trialDays: number | null
+    firstChargeAt: string | null
+    reminderDays: readonly number[]
+  },
   now: Date,
 ): TimelineEntry[] {
   if (!a.trialDays || !a.firstChargeAt) return [{ kind: 'charge', day: 1, at: now }]
@@ -202,7 +242,13 @@ export function activationTimeline(
   return [
     { kind: 'start', day: 1, at: now },
     ...(before.length
-      ? [{ kind: 'reminders' as const, before, at: before.map(d => new Date(end - d * 86_400_000)) }]
+      ? [
+          {
+            kind: 'reminders' as const,
+            before,
+            at: before.map(d => new Date(end - d * 86_400_000)),
+          },
+        ]
       : []),
     { kind: 'charge', day: a.trialDays + 1, at: new Date(end) },
   ]
@@ -229,7 +275,10 @@ export type PickupMemory = {
   hoursOnBefore: boolean | null
   oldForwarding: 'forward_conditional' | 'forward_all' | null
 }
-export const NO_PICKUP_MEMORY: PickupMemory = { hoursOnBefore: null, oldForwarding: null }
+export const NO_PICKUP_MEMORY: PickupMemory = {
+  hoursOnBefore: null,
+  oldForwarding: null,
+}
 
 /**
  * The `workspace.updateSettings` input for a pick-up choice. "Only when we're closed" turns the business hours on
@@ -240,7 +289,10 @@ export function pickupSettings(
   saved: Pick<WorkspaceSettingsData, 'pickupMode' | 'businessHoursOn'>,
   mode: PickupMode,
   memory: PickupMemory,
-): { input: { pickupMode: PickupMode; businessHoursOn?: boolean }; hoursOnBefore: boolean | null } {
+): {
+  input: { pickupMode: PickupMode; businessHoursOn?: boolean }
+  hoursOnBefore: boolean | null
+} {
   const wasClosedOnly = saved.pickupMode === 'after_hours'
   if (mode === 'after_hours')
     return {
@@ -248,7 +300,13 @@ export function pickupSettings(
       hoursOnBefore: wasClosedOnly ? memory.hoursOnBefore : saved.businessHoursOn,
     }
   if (wasClosedOnly)
-    return { input: { pickupMode: mode, businessHoursOn: memory.hoursOnBefore ?? false }, hoursOnBefore: null }
+    return {
+      input: {
+        pickupMode: mode,
+        businessHoursOn: memory.hoursOnBefore ?? false,
+      },
+      hoursOnBefore: null,
+    }
   return { input: { pickupMode: mode }, hoursOnBefore: memory.hoursOnBefore }
 }
 
@@ -275,24 +333,30 @@ export const pickupNumberMode = (mode: PickupMode): 'forward_conditional' | 'for
 /** Only after hours asks for the business hours. */
 export const pickupNeedsHours = (mode: PickupMode) => mode === 'after_hours'
 
-/** The usual small-business week the hours step starts from: Monday to Friday, 9 to 5. */
-export const STARTER_HOURS: BusinessHoursSpan[] = [1, 2, 3, 4, 5].map(weekday => ({
-  weekday,
-  start: '09:00',
-  end: '17:00',
-}))
+/** The usual small-business week the hours step starts from: Monday to Friday, 8 to 5. */
+export const STARTER_HOURS: readonly BusinessHoursSpan[] = DEFAULT_BUSINESS_HOURS
 
 /**
- * What the hours step shows first. A workspace without hours gets 9 to 5 on weekdays, turned on, in the
- * browser's time zone (the owner confirms it). Coming back to the step shows what was saved.
+ * What the hours step shows first. A workspace without hours gets 8 to 5 on weekdays, turned on, in the time zone the
+ * business step saved (not the browser's: the owner may set up a business elsewhere, and Continue saves it). Coming
+ * back to the step shows what was saved.
  */
-export function firstHoursDraft(
-  saved: Pick<WorkspaceSettingsData, 'businessHours' | 'businessHoursOn' | 'timeZone'>,
-  browserZone: string | null,
-): { on: boolean; days: DayHours[]; timeZone: string } {
+export function firstHoursDraft(saved: Pick<WorkspaceSettingsData, 'businessHours' | 'businessHoursOn' | 'timeZone'>): {
+  on: boolean
+  days: DayHours[]
+  timeZone: string
+} {
   if (!saved.businessHours.length)
-    return { on: true, days: dayRows(STARTER_HOURS), timeZone: browserZone ?? saved.timeZone }
-  return { on: saved.businessHoursOn, days: dayRows(saved.businessHours), timeZone: saved.timeZone }
+    return {
+      on: true,
+      days: dayRows(STARTER_HOURS),
+      timeZone: saved.timeZone,
+    }
+  return {
+    on: saved.businessHoursOn,
+    days: dayRows(saved.businessHours),
+    timeZone: saved.timeZone,
+  }
 }
 
 /**
@@ -329,10 +393,20 @@ export function outboundE164(typed: string): string | null {
 /** +15035550142 → +1 503 555 0142, +493023125678 → +49 30 23125678 (formatPhoneNumber). */
 export const formatNumber = (e164: string): string => formatPhoneNumber(e164)
 
-/** A new number: by area code, or (`noAreaCode`: a national number) the first free one of the country. */
+/**
+ * A new number: by area code, or (`noAreaCode`: a national number) the first free one of the country. `numberType`:
+ * another type than the buy offer's, bought at once without an area code (LIN-963: a US toll-free number).
+ */
 export type PhoneChoice =
   | { kind: 'existing'; number: string }
-  | { kind: 'new'; areaCode: string; confirmed: boolean; noAreaCode?: boolean; offered?: readonly string[] }
+  | {
+      kind: 'new'
+      areaCode: string
+      confirmed: boolean
+      noAreaCode?: boolean
+      offered?: readonly string[]
+      numberType?: CoverageNumberType
+    }
 
 type Forwarding = 'forward_conditional' | 'forward_all'
 
@@ -342,7 +416,13 @@ type Forwarding = 'forward_conditional' | 'forward_all'
  */
 export type PhoneSetupInput =
   | { e164: string; purchase: false; mode?: Forwarding }
-  | { areaCode?: string; purchase: true; mode: 'new' | Forwarding }
+  | {
+      areaCode?: string
+      purchase: true
+      mode: 'new' | Forwarding
+      foreignNumber?: true
+      numberType?: CoverageNumberType
+    }
 
 /**
  * The `phoneNumber.setup` input for what the user picked, or why it cannot be sent yet.
@@ -358,18 +438,28 @@ export function phoneSetupInput(
     const typed = choice.number.trim()
     const international = typed.startsWith('+')
     const e164 = international ? completePhone(typed) : toE164(typed)
-    if (e164) return { input: { e164, purchase: false, ...(forwarding ? { mode: forwarding } : {}) } }
+    if (e164)
+      return {
+        input: {
+          e164,
+          purchase: false,
+          ...(forwarding ? { mode: forwarding } : {}),
+        },
+      }
     return {
       problem: (international && phoneNumberProblem(typed, i18n())) || i18n().t('onboarding.flow.problem.enterNumber'),
     }
   }
   // The area code is one of the picker's: the offer's listed codes (Germany: 6221), else AREA_CODES of the US, Canada
   // and Puerto Rico. The server checks it again.
+  // A number of another type has no area code either.
+  const noAreaCode = choice.noAreaCode || !!choice.numberType
   const picked = choice.offered ? choice.offered.includes(choice.areaCode) : !!buyableAreaCode(choice.areaCode)
-  if (!choice.noAreaCode && !picked) return { problem: i18n().t('onboarding.flow.problem.pickAreaCode') }
+  if (!noAreaCode && !picked) return { problem: i18n().t('onboarding.flow.problem.pickAreaCode') }
   if (!choice.confirmed) return { problem: i18n().t('onboarding.flow.problem.confirmCost') }
-  const area = choice.noAreaCode ? {} : { areaCode: choice.areaCode }
-  return { input: { ...area, purchase: true, mode: forwarding ?? 'new' } }
+  const area = noAreaCode ? {} : { areaCode: choice.areaCode }
+  const type = choice.numberType ? { numberType: choice.numberType } : {}
+  return { input: { ...area, ...type, purchase: true, mode: forwarding ?? 'new' } }
 }
 
 /**
@@ -454,7 +544,17 @@ export const existingLinkText = (carrier: string | null): string =>
 /** The `phoneNumber.setup` choice and forwarding for a phone step option. */
 export function phoneOptionSetup(
   option: PhoneOption,
-  fields: { number: string; areaCode: string; confirmed: boolean; noAreaCode?: boolean; offered?: readonly string[] },
+  fields: {
+    number: string
+    areaCode: string
+    confirmed: boolean
+    noAreaCode?: boolean
+    offered?: readonly string[]
+    /** A number of FOREIGN_NUMBER_DEFAULT_COUNTRY to forward the business's own line to (foreignNumberOffered). */
+    foreignNumber?: boolean
+    /** Another type than the buy offer's, bought at once without an area code (LIN-963: a toll-free number). */
+    numberType?: CoverageNumberType
+  },
   forwarding: Forwarding,
 ): { input: PhoneSetupInput } | { problem: string } {
   if (option === 'existing') return phoneSetupInput({ kind: 'existing', number: fields.number }, forwarding)
@@ -464,9 +564,128 @@ export function phoneOptionSetup(
     confirmed: fields.confirmed,
     ...(fields.noAreaCode ? { noAreaCode: true } : {}),
     ...(fields.offered ? { offered: fields.offered } : {}),
+    ...(fields.numberType ? { numberType: fields.numberType } : {}),
+  }
+  // A number abroad is always one the business forwards its line to, never one it gives out.
+  if (fields.foreignNumber) {
+    const result = phoneSetupInput(choice, forwarding)
+    return 'input' in result && result.input.purchase
+      ? { input: { ...result.input, foreignNumber: true as const } }
+      : result
   }
   return phoneSetupInput(choice, option === 'forward' ? forwarding : undefined)
 }
+
+/**
+ * The type a picked row of the number table buys instead of the buy offer's own (LIN-963): a row of the business's
+ * own country, ready now, of another type (a US toll-free number), bought at once without an area code. Undefined for
+ * every other row (by area code as the offer says, a request, or the number abroad). The phone step and Settings ›
+ * Add number pass it to phoneOptionSetup.
+ */
+export const otherTypeOfRow = (
+  row: Pick<NumberChoice, 'ready' | 'foreign' | 'numberType'> | undefined,
+  offer: BuyOffer | undefined,
+): CoverageNumberType | undefined =>
+  row && row.ready === 'now' && !row.foreign && offer && row.numberType !== offer.numberType
+    ? row.numberType
+    : undefined
+
+/** Why the business is offered a number of another country (foreignNumberChoice). */
+export type ForeignNumberWhy = 'foreign' | 'documents' | 'no_stock' | 'dearer'
+
+/**
+ * The line shown above the area code when the business takes a number of another country (foreignNumberOffered): no
+ * local numbers for `country` here yet (or only after a business check, `documents`; none in stock right now,
+ * `no_stock`), or the local one costs more than the plan includes (`dearer`). Says plainly that calls forwarded
+ * abroad are international calls on the business's own phone bill.
+ */
+export function foreignNumberText(country: string, why: ForeignNumberWhy): string {
+  const words = i18n()
+  return words.t('onboarding.flow.foreignNumber.text', {
+    country: nameInSentence(country, words),
+    foreignCountry: phoneCountryName(FOREIGN_NUMBER_DEFAULT_COUNTRY, words),
+    why,
+  })
+}
+
+/**
+ * Whether the phone step and Add number offer a number of FOREIGN_NUMBER_DEFAULT_COUNTRY to forward to
+ * (foreignNumberOffered), for the workspace's country as shown (`place`; the US fallback never). `required`: no local
+ * number can be bought (`foreign`, `documents`: the only way to buy); else the local one costs more than the plan
+ * includes, and the owner may switch (`dearer`). Null: not offered.
+ */
+export function foreignNumberChoice(
+  place: { country: string; source: WorkspaceCountrySource } | null,
+  offers: readonly BuyOffer[] = BASE_BUY_OFFERS,
+  includedMaxCents: number | null = null,
+  /** The carrier's stock of the country's numbers, read live by the business-check flow; null: not asked. */
+  inStock: boolean | null = null,
+): { home: string; why: ForeignNumberWhy; required: boolean } | null {
+  if (!place || place.source === 'default') return null
+  const home = place.country.toUpperCase()
+  if (!foreignNumberOffered(home, offers, includedMaxCents, inStock)) return null
+  const how = localNumberHow(home, offers, inStock)
+  if (how === 'foreign' || how === 'documents' || how === 'no_stock') return { home, why: how, required: true }
+  return { home, why: 'dearer', required: false }
+}
+
+/**
+ * The second way where no local number can be bought (noLocalNumber): the business's own Twilio or Telnyx account,
+ * which may have numbers in `country` that we don't offer (no promise that it has). `suggest`: said next to the
+ * number of another country; `offer`: a quiet line under the price.
+ */
+export function ownCarrierText(country: string, hint: 'offer' | 'suggest'): string {
+  const words = i18n()
+  return words.t('onboarding.flow.ownCarrier.text', {
+    country: nameInSentence(country, words),
+    hint,
+  })
+}
+
+/** The link to the carrier dialog in Settings › Phone numbers (ownCarrierText). */
+export const ownCarrierLinkText = (): string => i18n().t('onboarding.flow.ownCarrier.link')
+
+/** Whether no local number of `country` can be bought now (noLocalNumber of localNumberHow). */
+export const noLocalNumberIn = (
+  country: string,
+  offers: readonly BuyOffer[] = BASE_BUY_OFFERS,
+  inStock: boolean | null = null,
+): boolean => noLocalNumber(localNumberHow(country, offers, inStock))
+
+/**
+ * The carrier surcharge of calls to a number of `country`, said openly where the number is picked, on the Business
+ * step and on the bill (inboundSurchargeCents: the share of the carrier's inbound price above 1¢ a minute, every
+ * minute, included ones too); null where there is none. A number of another country pays its own country's.
+ */
+export function surchargeText(country: string | null): string | null {
+  if (!country) return null
+  const cents = inboundSurchargeCents(country)
+  if (cents <= 0) return null
+  const words = i18n()
+  // In dollars, rounded up to whole cents: never a cents sign (Janik, 2026-12-04).
+  return words.t('onboarding.flow.price.surchargeUsd', {
+    price: words.format.currency(Math.ceil(cents) / 100, 'USD', { minimumFractionDigits: 2 }),
+    country: phoneCountryName(country, words),
+  })
+}
+
+/**
+ * A note where the number of `country` is a special number (toll-free or shared cost: there the carrier sells no
+ * ordinary one): callers dial it free or at a fixed rate, and the business pays the carrier's dearer price a minute.
+ * Offered like any number (Janik, 2026-12-04), with this note so the business checks it first; null otherwise.
+ */
+export function specialNumberText(country: string | null): string | null {
+  if (!country) return null
+  const c = coverageOf(country)
+  if (c.tier === 'foreign' || (c.numberType !== 'toll_free' && c.numberType !== 'shared_cost')) return null
+  return i18n().t('onboarding.flow.price.special', { type: c.numberType })
+}
+
+/** The link that switches to a number of another country where a local one can be bought too (it costs more). */
+export const foreignNumberLinkText = (): string =>
+  i18n().t('onboarding.flow.foreignNumber.link', {
+    foreignCountry: phoneCountryName(FOREIGN_NUMBER_DEFAULT_COUNTRY, i18n()),
+  })
 
 /**
  * The phone options in words, the same in onboarding and Settings › Phone numbers: keeping the business's number
@@ -496,11 +715,15 @@ export function phoneOptionText(
       title: carrier
         ? t('onboarding.flow.option.existing.titleIn', { carrier })
         : t('onboarding.flow.option.existing.title'),
-      description: t(word(msg('onboarding.flow.option.existing.description')), { name }),
+      description: t(word(msg('onboarding.flow.option.existing.description')), {
+        name,
+      }),
     }
   return {
     title: t('onboarding.flow.option.newNumber.title'),
-    description: t(word(msg('onboarding.flow.option.newNumber.description')), { name }),
+    description: t(word(msg('onboarding.flow.option.newNumber.description')), {
+      name,
+    }),
   }
 }
 
@@ -530,7 +753,10 @@ export function phoneSetupErrorText(error: string, audience: ProviderAudience = 
     return audience === 'admin'
       ? t('onboarding.flow.setupError.notConfiguredAdmin')
       : t('onboarding.flow.setupError.notConfigured')
-  if (/is already set up/i.test(error)) return t('onboarding.flow.setupError.alreadyConnected', { brand: brandName() })
+  if (/is already set up/i.test(error))
+    return t('onboarding.flow.setupError.alreadyConnected', {
+      brand: brandName(),
+    })
   // Outside the countries numbers can be bought in (apps/api/src/number-purchases.ts, buyCountryRefusal).
   if (/^Buying numbers is not available in this country/i.test(error)) return buyUnavailableText(null, true)
   // Turned on but not set up at the carrier yet, or none in stock (apps/api/src/number-buy.ts).
@@ -581,108 +807,174 @@ export const numberModeLabel: Record<PhoneNumberMode, string> = {
     return i18n().t('onboarding.flow.callsReach.new')
   },
   get ported() {
-    return i18n().t('onboarding.flow.callsReach.ported', { brand: brandName() })
+    return i18n().t('onboarding.flow.callsReach.ported', {
+      brand: brandName(),
+    })
   },
 }
 
-/** What a new number costs, as far as we know it: the carrier's list price for a local number in `country` (default the US). */
+/**
+ * What a new number costs, as far as we know it: the carrier's list price for a local number in `country` (default the
+ * US). Telnyx's from the country coverage data (the same price a bill passes on, 1:1).
+ */
 export function priceNote(provider: string | null, country: string | null = null): string {
   const { t, format } = i18n()
   if (provider === 'dev') return t('onboarding.flow.price.dev')
   const carrier = provider ? CARRIER_LABELS[provider] : undefined
-  const amount = provider ? NUMBER_LIST_PRICES[provider]?.[(country ?? 'US').toUpperCase()] : undefined
+  const cents = provider ? carrierListPriceCents(provider, country ?? FOREIGN_NUMBER_DEFAULT_COUNTRY) : null
   if (!carrier) return t('onboarding.flow.price.unknown')
-  if (amount === undefined) return t('onboarding.flow.price.carrierUnknown', { carrier })
-  return t('onboarding.flow.price.carrier', {
-    price: format.currency(amount, 'USD', { minimumFractionDigits: amount % 1 ? 2 : 0 }),
-    carrier,
+  if (cents === null) return t('onboarding.flow.price.carrierUnknown', { carrier })
+  return t('onboarding.flow.price.carrier', { price: usd(cents), carrier })
+}
+
+/** Cents as US dollars, with cents only when there are any ("$1", "$4.50"). */
+const usd = (cents: number) =>
+  i18n().format.currency(cents / 100, 'USD', {
+    minimumFractionDigits: cents % 100 ? 2 : 0,
+  })
+
+/**
+ * What the next number bought on the install's carrier account costs a workspace on a bill (Linedesk Cloud): numbers
+ * are passed on at the carrier's list price, 1:1 (numberMonthlyCents, country-coverage.ts). The workspace's first
+ * number is included in the plan when it costs at most `includedMaxCents` (the billing rule includedNumberMaxCents);
+ * otherwise, and for every further number, its price is paid a month from the balance. Null where the carrier's list
+ * price applies instead (off billing, a comped bill, the workspace's own carrier account: the caller passes null;
+ * development mode) or no price is known. `numbersBought`: the workspace's numbers bought on the install's carrier
+ * account; `country`: where the number is bought (priceCountry).
+ */
+export function numberPrice(
+  includedMaxCents: number | null,
+  provider: string | null,
+  numbersBought: number,
+  country: string | null,
+  numberType?: CoverageNumberType,
+): { cents: number; included: boolean } | null {
+  if (includedMaxCents === null || provider === 'dev') return null
+  const cents = numberMonthlyCents(country ?? FOREIGN_NUMBER_DEFAULT_COUNTRY, numberType)
+  if (cents === null) return null
+  const included = numbersBought < 1 && cents <= includedMaxCents
+  return { cents: included ? cents : billedNumberCents(cents), included }
+}
+
+/**
+ * The carrier surcharge of the number's country (surchargeText) under the price, on a bill only (`includedMaxCents`
+ * null: no bill; development mode: nothing is bought); null otherwise.
+ */
+export const billedSurchargeText = (
+  includedMaxCents: number | null,
+  provider: string | null,
+  country: string | null,
+): string | null =>
+  includedMaxCents === null || provider === 'dev'
+    ? null
+    : [specialNumberText(country), surchargeText(country ?? FOREIGN_NUMBER_DEFAULT_COUNTRY)]
+        .filter(Boolean)
+        .join(' ') || null
+
+/** A sentence to put after another one in the same paragraph: with its space; nothing for null. */
+export const withSpace = (text: string | null): string => (text ? ` ${text}` : '')
+
+/** The price line under the area code on a bill (numberPrice); null where priceNote says the carrier's price. */
+export function billedNumberNote(
+  includedMaxCents: number | null,
+  provider: string | null,
+  numbersBought: number,
+  country: string | null,
+): string | null {
+  const price = numberPrice(includedMaxCents, provider, numbersBought, country)
+  if (!price) return null
+  if (price.included) return i18n().t('onboarding.flow.price.included')
+  return i18n().t('onboarding.flow.price.carrierPaid', {
+    price: usd(price.cents),
+    first: numbersBought < 1 ? 'yes' : 'no',
+    included: usd(includedMaxCents ?? 0),
   })
 }
 
 /**
- * The price line under the area code on a workspace that is on a bill (Linedesk Cloud) and buys on the install's
- * carrier account: the first number of the workspace is included in the plan, each
- * further one costs `extraNumberCents` a month from the balance. Null where the carrier's list price applies instead
- * (off billing, a comped bill, the workspace's own carrier account: the caller passes null; development mode).
- * `numbersBought`: the workspace's numbers bought on the install's carrier account.
+ * The workspace pays nothing for a new number (Linedesk Cloud, no bill or a comped one: `numbersFree` from the
+ * workspace settings), so the price line and the question before buying say so instead of the carrier's price. Only on
+ * the install's carrier account (a workspace's own account bills the workspace) and not in development mode.
  */
-export function billedNumberNote(
-  extraNumberCents: number | null,
-  provider: string | null,
-  numbersBought: number,
-): string | null {
-  if (extraNumberCents === null || provider === 'dev') return null
-  const price = billedNumberPrice(extraNumberCents, provider, numbersBought)
-  if (!price) return i18n().t('onboarding.flow.price.included')
-  return i18n().t('onboarding.flow.price.extra', { price })
-}
+export const numbersFreeHere = (
+  numbersFree: boolean | undefined,
+  status: { account?: 'install' | 'workspace'; provider?: string | null } | null | undefined,
+): boolean => numbersFree === true && status?.account !== 'workspace' && status?.provider !== 'dev'
+
+/** The price line for a workspace that pays nothing for its numbers (numbersFreeHere). */
+export const freeNumberNote = (): string => i18n().t('onboarding.flow.price.free')
 
 /**
- * What the next number costs a month from the bill's balance, formatted ("$3"), for Settings › Phone numbers to show
- * large: `extraNumberCents` from the install's billing rules. Null where billedNumberNote says something else (no bill,
- * comped, own carrier account, development mode) or the number is the included first one.
+ * What the next number costs a month from the bill's balance, formatted ("$4"), for Settings › Phone numbers to show
+ * large; null where it is included or billedNumberNote says nothing (numberPrice).
  */
 export function billedNumberPrice(
-  extraNumberCents: number | null,
+  includedMaxCents: number | null,
   provider: string | null,
   numbersBought: number,
+  country: string | null,
 ): string | null {
-  if (extraNumberCents === null || provider === 'dev' || numbersBought < 1) return null
-  return i18n().format.currency(extraNumberCents / 100, 'USD', {
-    minimumFractionDigits: extraNumberCents % 100 ? 2 : 0,
-  })
+  const price = numberPrice(includedMaxCents, provider, numbersBought, country)
+  return price && !price.included ? usd(price.cents) : null
 }
 
 /**
- * What the number about to be bought costs, for the question before buying: `included` (the first number on a bill),
- * the extra number's monthly price from the bill's balance ("$3"), or null where the carrier bills it (no bill, a
- * comped bill, the workspace's own carrier account) or nothing is billed (development mode). The same inputs as
- * billedNumberNote, so the note and the question never disagree.
+ * What the number about to be bought costs, for the question before buying: `included`, its monthly price from the
+ * bill's balance ("$4"), or null where the carrier bills it or nothing is billed. The same inputs as billedNumberNote,
+ * so the note and the question never disagree. `numberType`: another type than the country's own picked in the number
+ * table (otherTypeOfRow: a US toll-free number), priced as that type.
  */
 export function numberCharge(
-  extraNumberCents: number | null,
+  includedMaxCents: number | null,
   provider: string | null,
   numbersBought: number,
+  country: string | null,
+  numberType?: CoverageNumberType,
 ): 'included' | string | null {
-  if (extraNumberCents === null || provider === 'dev') return null
-  return billedNumberPrice(extraNumberCents, provider, numbersBought) ?? 'included'
+  const price = numberPrice(includedMaxCents, provider, numbersBought, country, numberType)
+  if (!price) return null
+  return price.included ? 'included' : usd(price.cents)
 }
 
 /**
  * The question before buying. In development mode nothing is bought or billed; the note under the field says so once
  * (priceNote), so the question doesn't repeat it. `charge` (numberCharge): the included first number says so instead
- * of a monthly charge; an extra one names its price from the balance; null keeps the carrier's monthly charge.
+ * of a monthly charge; an extra one names its price from the balance; 'free' (numbersFreeHere) says it costs nothing;
+ * null keeps the carrier's monthly charge.
  */
 export function buyQuestion(
   provider: string | null,
   areaCode: string,
-  charge: 'included' | string | null = null,
+  charge: 'included' | 'free' | string | null = null,
 ): string {
   const { t } = i18n()
   // A national number has no area code (noAreaCode): the question names none.
   if (!areaCode)
     return provider === 'dev'
       ? t('onboarding.flow.buyQuestionDevNoArea')
-      : charge === 'included'
-        ? t('onboarding.flow.buyQuestionIncludedNoArea')
-        : charge
-          ? t('onboarding.flow.buyQuestionExtraNoArea', { price: charge })
-          : t('onboarding.flow.buyQuestionNoArea')
+      : charge === 'free'
+        ? t('onboarding.flow.buyQuestionFreeNoArea')
+        : charge === 'included'
+          ? t('onboarding.flow.buyQuestionIncludedNoArea')
+          : charge
+            ? t('onboarding.flow.buyQuestionExtraNoArea', { price: charge })
+            : t('onboarding.flow.buyQuestionNoArea')
   if (provider === 'dev') return t('onboarding.flow.buyQuestionDev', { areaCode })
+  if (charge === 'free') return t('onboarding.flow.buyQuestionFree', { areaCode })
   if (charge === 'included') return t('onboarding.flow.buyQuestionIncluded', { areaCode })
   if (charge) return t('onboarding.flow.buyQuestionExtra', { areaCode, price: charge })
   return t('onboarding.flow.buyQuestion', { areaCode })
 }
 
 /**
- * The bill's extra-number price applies only to numbers bought on the install's carrier account: a workspace on its
- * own carrier account pays its carrier (the carrier's price shows instead), in onboarding as in Settings › Phone
- * numbers. `status.account` from the phone setup status; absent (an older server) counts as the install's.
+ * The bill's number prices apply only to numbers bought on the install's carrier account: a workspace on its own
+ * carrier account pays its carrier (the carrier's price shows instead), in onboarding as in Settings › Phone numbers.
+ * `status.account` from the phone setup status; absent (an older server) counts as the install's.
  */
-export const billedExtraNumberCents = (
-  extraNumberCents: number | null | undefined,
+export const billedIncludedNumberMaxCents = (
+  includedNumberMaxCents: number | null | undefined,
   status: { account?: 'install' | 'workspace' } | null | undefined,
-): number | null => (status?.account === 'workspace' ? null : (extraNumberCents ?? null))
+): number | null => (status?.account === 'workspace' ? null : (includedNumberMaxCents ?? null))
 
 /**
  * The line that asks to turn an earlier forwarding off before the new one (the pick-up choice changed after the code
@@ -746,7 +1038,9 @@ export type AssistantDraft = {
  * saved name in the greeting, once, on save ("This is Maya" → "This is Ava").
  */
 export function assistantChanges(
-  saved: Pick<Assistant, 'name' | 'greeting' | 'voice'> & { realtime_voice?: string },
+  saved: Pick<Assistant, 'name' | 'greeting' | 'voice'> & {
+    realtime_voice?: string
+  },
   draft: AssistantDraft,
 ): Partial<AssistantDraft> | null {
   const changes: Partial<AssistantDraft> = {}
@@ -789,7 +1083,11 @@ export const FALLBACK_OWNER_NAME = 'the owner'
 export type UrgentChoice = 'transfer' | 'message'
 
 /** What the step edits: the urgent choice, and for "put through" the mobile as typed and what counts as urgent. */
-export type WhoHearsDraft = { urgent: UrgentChoice | null; mobile: string; condition: string }
+export type WhoHearsDraft = {
+  urgent: UrgentChoice | null
+  mobile: string
+  condition: string
+}
 
 /**
  * What the step shows first. Its own contact when it saved one before (also after Back): its choice, number and
@@ -835,10 +1133,16 @@ export function urgentCasesFrom(instructions: string | undefined): string | null
  * the emergency number of the workspace country (911 in the US).
  */
 export const EMERGENCY_NOTE = (name: string, country = 'US') =>
-  i18n().t('onboarding.flow.emergencyNote', { name, emergency: emergencyNumberOf(country) })
+  i18n().t('onboarding.flow.emergencyNote', {
+    name,
+    emergency: emergencyNumberOf(country),
+  })
 
 /** What is wrong, and where: no choice made, the mobile field, the condition, or the contact list itself. */
-export type WhoHearsProblem = { field: 'choice' | 'mobile' | 'condition' | 'list'; message: string }
+export type WhoHearsProblem = {
+  field: 'choice' | 'mobile' | 'condition' | 'list'
+  message: string
+}
 
 /**
  * Why the step cannot be saved as it is, in words for the owner; null when it can. Only "put through" asks for a
@@ -854,7 +1158,11 @@ export function whoHearsProblem(
   if (!draft.urgent) return { field: 'choice', message: t('onboarding.flow.whoHears.choose') }
   if (draft.urgent === 'message') return null
   const typed = draft.mobile.trim()
-  if (!typed) return { field: 'mobile', message: t('onboarding.flow.whoHears.enterMobile') }
+  if (!typed)
+    return {
+      field: 'mobile',
+      message: t('onboarding.flow.whoHears.enterMobile'),
+    }
   const e164 = outboundE164(typed)
   if (!e164)
     return {
@@ -867,13 +1175,22 @@ export function whoHearsProblem(
   if (!transfers.some(c => c.id === URGENT_CONTACT_ID) && transfers.length >= TRANSFER_CONTACTS_MAX)
     return {
       field: 'list',
-      message: t('onboarding.flow.whoHears.listFull', { max: TRANSFER_CONTACTS_MAX }),
+      message: t('onboarding.flow.whoHears.listFull', {
+        max: TRANSFER_CONTACTS_MAX,
+      }),
     }
-  if (!draft.condition.trim()) return { field: 'condition', message: t('onboarding.flow.whoHears.sayWhich') }
+  if (!draft.condition.trim())
+    return {
+      field: 'condition',
+      message: t('onboarding.flow.whoHears.sayWhich'),
+    }
   // Room for the "asks for a person" line the contact may carry too.
   const max = TRANSFER_CONDITION_MAX - ALSO_PERSON.length - 1
   if (draft.condition.trim().length > max)
-    return { field: 'condition', message: t('onboarding.flow.whoHears.tooLong', { max }) }
+    return {
+      field: 'condition',
+      message: t('onboarding.flow.whoHears.tooLong', { max }),
+    }
   return null
 }
 
@@ -1011,7 +1328,11 @@ export function rejectionStep(action: string, input: unknown, left: OnboardingSt
  * codes); `admin`, Server admin in place (an instance admin, InstanceSetup.tsx), which returns to this step; null,
  * nowhere this member can go (ask whoever runs the server).
  */
-export type DoneLeft = { label: string; to: { step: 'phone' } | { admin: string } | null; action: string | null }
+export type DoneLeft = {
+  label: string
+  to: { step: 'phone' } | { admin: string } | null
+  action: string | null
+}
 
 /**
  * The last step, honest: "You're live" only when a number is connected, the voice service answers and, for a number
@@ -1044,7 +1365,9 @@ export function doneState(
     return {
       live: false,
       title: t('onboarding.flow.done.almost'),
-      lede: t(word(msg('onboarding.flow.done.answersOnceConnected')), { assistant }),
+      lede: t(word(msg('onboarding.flow.done.answersOnceConnected')), {
+        assistant,
+      }),
       left: [
         {
           label: t(word(msg('onboarding.flow.done.connectNumber'))),
@@ -1070,7 +1393,12 @@ export function doneState(
   ]
   const values = { assistant, number: shown }
   if (!left.length)
-    return { live: true, title: t('onboarding.flow.done.live'), lede: t('onboarding.flow.done.liveLede', values), left }
+    return {
+      live: true,
+      title: t('onboarding.flow.done.live'),
+      lede: t('onboarding.flow.done.liveLede', values),
+      left,
+    }
   const lede =
     forwarding && voiceMissing
       ? t('onboarding.flow.done.onceBoth', values)

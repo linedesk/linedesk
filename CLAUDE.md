@@ -4,7 +4,7 @@ Guidance for every coding session in this repo, human or AI (`AGENTS.md` is the 
 
 ## What this is
 
-Linedesk: the open-source AI receptionist for businesses. An AI assistant answers calls, summarizes them, books appointments and hands over to a person; a keyboard-first, local-first inbox for the business. v1 = phone + calendar, US first.
+Linedesk: the open-source AI receptionist for any small or medium-sized business, and the easiest way for developers, IT agencies, MSPs and automation agencies to give their clients one. An AI assistant answers calls, summarizes them, books appointments and hands over to a person; a keyboard-first, local-first inbox for the business. v1 = phone + calendar, US first.
 
 ## Source of truth
 
@@ -61,10 +61,12 @@ The ones every session needs; everything else (voice, recordings, call and load 
 
 Work starts from a GitHub issue; for anything bigger, agree on the approach in the issue first ([CONTRIBUTING.md](CONTRIBUTING.md)). Before calling a change done, check it in the running app (browser, screenshots), not only with tests.
 
+Help center: before you push, check whether the change makes an article in `docs/help/` wrong (what a user sees or does, a setting's name or place, an install step, an API) and fix it in the same PR: text, `app:` links, screenshots ([docs/help/README.md](docs/help/README.md)). CI lists the articles that `docs/help/map.json` ties to the changed code.
+
 ## Git workflow
 
-- Trunk-based: the trunk is `main`. Work on a short-lived branch, open a PR into the trunk, merge (squash). One logical change per PR.
-- PRs need passing typecheck, lint and image build (`.github/workflows/ci.yml`; details in [docs/ci.md](docs/ci.md)), and in the public repository signed-off commits (DCO, CONTRIBUTING.md). Speed first: don't run or wait for the test suite during development; it runs on every push to the trunk. Run single tests locally when you want to. Still add tests for new actions (handler + `apply` + permission) and for adapters (contract tests).
+- Trunk-based: the trunk is `main`. Work on a short-lived branch, open a PR into the trunk. One logical change per PR. Merges go through the merge queue: when the PR is ready (CI green, reviews done), label it `queue` (a fix that must go first: `queue:hotfix`); the bot squash-merges it. Never merge into `main` by hand, never push to `production` (only release PRs `main` → `production` reach it).
+- PRs need passing typecheck, lint and image build (`.github/workflows/ci.yml`; details in [docs/ci.md](docs/ci.md)). Speed first: don't run or wait for the test suite during development; it runs on every push to the trunk. Run single tests locally when you want to. Still add tests for new actions (handler + `apply` + permission) and for adapters (contract tests).
 - After a merge, watch the Tests run (`tests.yml`) until it is green. A red run comments on the merged PR: fix it in a new PR into the trunk before the next release (or answer there why your change did not cause it).
 - Changes to auth, permissions, tenancy, secrets or deploy get one independent security review before merging.
 

@@ -161,6 +161,16 @@ export function AdminMode({ currentUserId, onExit }: Props) {
       // ⌘K and ? would open the inbox's palette and help sheet, which admin mode does not show.
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return swallow(e)
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[role="dialog"]')) return
+      // An open sub page (Add user, a provider's setup, LIN-957) is a layer over its section: Esc goes back from it
+      // (its own handler does that while the focus is in it), the section keys stay off.
+      const subPage = document.querySelector<HTMLElement>('.k-subpage')
+      if (subPage) {
+        if (e.key === 'Escape' && !subPage.contains(document.activeElement)) {
+          subPage.querySelector<HTMLElement>('.k-subpage-back')?.click()
+          swallow(e)
+        }
+        return
+      }
       // An open form (a confirmation, a key form, Add user) handles its own keys: Esc cancels it.
       if (document.activeElement?.closest('form')) return
       // An open list (kit Select) handles its own keys.

@@ -53,9 +53,14 @@ export type AdminWorkspace = {
   cost_this_month: number
   /** null: no monthly spending cap. */
   spending_cap_usd: number | null
+  /** Whether it is on a bill (absent from an older API): a workspace on no bill is free. */
+  on_bill?: boolean
   /** Its white-label partner (absent from an older API); null: none. */
   partner_id?: string | null
   partner_name?: string | null
+  /** Features a server admin turned on for it (absent from an older API: off). */
+  outbound_calls_enabled?: boolean
+  texts_enabled?: boolean
 }
 
 export type AdminUser = {
@@ -178,10 +183,20 @@ export type HealthPart = 'api' | 'readSync' | 'livekit' | 'sip' | 'agent' | 'ema
 export type AdminHealth = Record<HealthPart, ServiceStatus> & {
   /** LiveKit is set in .env at all (absent from an older API: assumed set). */
   livekitConfigured?: boolean
+  /** LiveKit Cloud rather than LiveKit on the server (absent from an older API: not Cloud). */
+  livekitCloud?: boolean
+  /** Whether the inbound trunk takes calls only from the carriers' addresses; null or absent: nothing to say. */
+  sipAllowlist?: ServiceStatus | null
   /** How the server is installed (apps/api/src/install-type.ts): what to run when the voice agent is not running. */
   installType?: 'docker' | 'dev' | 'cloud' | 'unknown'
 }
-export type LivekitStatus = { url: string | null; server: ServiceStatus; sip: ServiceStatus }
+export type LivekitStatus = {
+  url: string | null
+  cloud?: boolean
+  server: ServiceStatus
+  sip: ServiceStatus
+  allowlist?: ServiceStatus | null
+}
 
 export type AdminData = {
   workspaces: AdminWorkspace[]
@@ -314,6 +329,8 @@ export type AdminInputs = {
   'workspace.enable': { workspaceId: string }
   'workspace.delete': { workspaceId: string; name: string; keepAccounts?: boolean }
   'workspace.setSpendingCap': { workspaceId: string; capUsd: number | null }
+  'workspace.setOutboundCalls': { workspaceId: string; enabled: boolean }
+  'workspace.setTexts': { workspaceId: string; enabled: boolean }
   'instanceAdmin.grant': { userId: string }
   'instanceAdmin.revoke': { userId: string }
   'user.resetPasskeys': { userId: string }
@@ -357,6 +374,8 @@ export type AdminInputs = {
   'billingEnabled.set': { on: boolean }
   'signupAccess.get': Record<string, never>
   'signupAccess.set': { modes?: Record<string, SignupMode>; invites?: string[] }
+  'countryPrices.get': Record<string, never>
+  'countryPrices.decide': { readAt: string; approve: boolean }
   'zapierApp.get': Record<string, never>
   'zapierApp.set': { url: string | null }
   'workspace.create': {
@@ -406,6 +425,7 @@ export type AdminInputs = {
   'billing.setCap': { billingAccountId: string; capBaseCents: number; reason: string }
   'billing.setConcurrency': { billingAccountId: string; concurrentCalls: number | null; reason: string }
   'billing.moveWorkspace': { workspaceId: string; toBillingAccountId: string; reason: string; requestId: string }
+  'billing.requireCheckout': { workspaceId: string; noTrial?: boolean; reason: string; requestId: string }
   'billing.transferOwner': { billingAccountId: string; userId: string; reason: string }
   'billing.reviewHold': { billingAccountId: string; decision: 'approve' | 'deny'; reason: string }
   // The Stripe Tax switch alone needs no reason (`{ rules: { automaticTax } }`); every other change of the rules does.
@@ -419,8 +439,8 @@ export type AdminInputs = {
   'partner.suspend': { partnerId: string }
   'partner.adminMoveClient': { workspaceId: string; toPartnerId: string | null; confirmName: string; reason: string }
   'partnerBrand.reviews': Record<string, never>
-  'partnerBrand.approve': { partnerId: string; revision: number; contentHash: string; reason: string }
-  'partnerBrand.reset': { partnerId: string; reason: string }
+  'partnerBrand.approve': { partnerId: string; revision: number; contentHash: string; reason?: string }
+  'partnerBrand.reset': { partnerId: string; reason?: string }
   // A partner's own AI keys (S7, partner-keys.ts): the kill switch.
   'partnerKeys.adminDisable': { partnerId: string; reason: string }
   'partnerKeys.adminEnable': { partnerId: string }
@@ -477,6 +497,7 @@ const stepUpLabels: Partial<Record<keyof AdminInputs, MessageKey>> = {
   'billing.setCap': msg('admin.stepUp.what.billingMoney'),
   'billing.setConcurrency': msg('admin.stepUp.what.billingMoney'),
   'billing.moveWorkspace': msg('admin.stepUp.what.billingMoney'),
+  'billing.requireCheckout': msg('admin.stepUp.what.billingMoney'),
   'billing.transferOwner': msg('admin.stepUp.what.billingMoney'),
   'billing.reviewHold': msg('admin.stepUp.what.billingMoney'),
   'billingRules.set': msg('admin.stepUp.what.billingRules'),

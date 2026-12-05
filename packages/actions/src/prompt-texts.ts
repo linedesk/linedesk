@@ -50,7 +50,6 @@ export const PROMPT_CONDITIONS = [
   'severalCalendars',
   'changeBookings',
   'changeListed',
-  'changeListedChecked',
   'noChangeBookings',
   'knowledge',
   'noKnowledge',
@@ -68,7 +67,6 @@ export const PROMPT_CONDITIONS = [
   'testCall',
   'callerId',
   'savedContact',
-  'keepName',
   'held',
   'notes',
   'details',
@@ -210,11 +208,6 @@ export const PROMPT_TEXTS = {
     section: 'booking',
     when: 'changeListed',
     text: "The caller's upcoming appointments are listed further down, with what you know about this caller: you can tell them the day and time and help them confirm, cancel or move one. To cancel or move one, first call get_name, even for a saved contact: it asks the caller for their full name, so never ask for it yourself. Then use cancel_appointment, or find_slots and then reschedule_appointment, with the appointment's day from the list; the tools use that name. If the tool says no booking matches, do not guess or try other names or days: take a message instead.",
-  },
-  'booking.changeListedChecked': {
-    section: 'booking',
-    when: 'changeListedChecked',
-    text: "The caller's upcoming appointments are listed further down, with what you know about this caller: you can tell them the day and time and help them confirm, cancel or move one, but never say the name an appointment is booked under. To cancel or move one, first call get_name: it asks the caller for the full name the appointment is booked under, so never ask for it yourself. Then use cancel_appointment, or find_slots and then reschedule_appointment, with the appointment's day from the list; the tools check that name. If the tool says no booking matches, do not guess or try other names or days: take a message instead.",
   },
   'booking.noChange': {
     section: 'booking',
@@ -362,11 +355,6 @@ export const PROMPT_TEXTS = {
     section: 'call',
     when: 'savedContact',
     text: "The caller is {caller} (a saved contact). {callerId} So do not ask for the caller's name to take a message.",
-  },
-  'call.keepName': {
-    section: 'call',
-    when: 'keepName',
-    text: 'Never say this name to the caller before they say it themselves: cancelling or moving an appointment checks it.',
   },
   'call.transfer': {
     section: 'call',

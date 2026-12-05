@@ -349,7 +349,7 @@ describe('extra numbers', () => {
     // As phoneNumber.setup: the check (balance locked), the number bought, its month posted, in one transaction.
     const purchase = () =>
       db.transaction(async tx => {
-        const refusal = await billingNumberRefusal(tx, owner as never, b.ws.id)
+        const refusal = await billingNumberRefusal(tx, owner as never, b.ws.id, 100)
         if (refusal) return { refusal }
         const [row] = await tx
           .insert(phone_numbers)
@@ -636,7 +636,7 @@ describe('extra numbers', () => {
     )[0]!
     const owner = { actorId: b.ws.owner.userId, permissions: ['settings:write'], role: 'owner', workspaceId: b.ws.id }
     // No balance at all: another paid number would need its first month.
-    expect(await db.transaction(tx => billingNumberRefusal(tx, owner as never, b.ws.id))).toMatchObject({
+    expect(await db.transaction(tx => billingNumberRefusal(tx, owner as never, b.ws.id, 100))).toMatchObject({
       key: 'server.api.checkout.number.extraCost',
     })
     // With a balance, the hourly run charges it next to the included US one.

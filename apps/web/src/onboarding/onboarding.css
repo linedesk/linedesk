@@ -393,3 +393,251 @@
 .ob-left li + li {
   border-top: 1px solid var(--line-soft);
 }
+
+/* The two ways a number reaches the assistant (NumberWays.tsx): import the own number, or a new one. */
+.ob .obw-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.ob .obw-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+}
+.ob .obw-card:hover {
+  background: var(--surface-hover);
+}
+.ob .obw-card.on {
+  box-shadow:
+    0 0 0 2px var(--action),
+    var(--shadow-card);
+}
+.ob .obw-card:has(.k-radio-input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ob .obw-card.on .k-radio-dot {
+  border: 5px solid var(--action);
+}
+.ob .obw-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ob .obw-head-row .k-radio-dot {
+  margin-top: 0;
+}
+.ob .obw-head-row b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ob .obw-panel {
+  display: block;
+  padding: 12px 8px 6px;
+  border-radius: var(--radius-md);
+  background: var(--highlight);
+}
+.ob .obw-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-sans);
+}
+.ob .obw-desc {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.ob .obw-foot {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.obw-icon {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.obw-assistant {
+  fill: var(--action);
+}
+.obw-icon.obw-wave {
+  stroke: var(--on-action);
+  stroke-width: 2;
+}
+.obw-pill rect {
+  fill: var(--surface);
+  stroke: var(--line-control);
+}
+.obw-pill-new rect {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.obw-pill-old rect {
+  fill: transparent;
+  stroke-dasharray: 3 3;
+}
+.obw-pill-old .obw-icon {
+  stroke: var(--ink-muted);
+}
+.obw-pill-old .obw-pill-number {
+  fill: var(--ink-muted);
+}
+.obw-pill-number {
+  font-size: 11.5px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.obw-pill-sub,
+.obw-caption {
+  font-size: 9.5px;
+  fill: var(--ink-muted);
+}
+.obw-label {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.obw-trunk {
+  stroke: var(--action);
+  stroke-width: 3;
+}
+.obw-plug {
+  fill: var(--action);
+}
+.obw-forward,
+.obw-line,
+.obw-head {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.obw-forward {
+  stroke-dasharray: 4 3;
+}
+
+/* The number choice (settings/NumberChoiceTable.tsx): one row per number type, radio in the first cell. */
+.nc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+.nc-table th {
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.nc-table td {
+  padding: 11px 12px;
+  border-top: 1px solid var(--line-soft);
+  white-space: nowrap;
+}
+.nc-table .nc-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nc-table .nc-ready {
+  color: var(--ink-muted);
+}
+.nc-table tr.nc-row {
+  cursor: pointer;
+}
+.nc-table tr.nc-row:hover td {
+  background: var(--surface-hover);
+}
+.nc-table tr.nc-row.on td {
+  background: var(--highlight);
+}
+.nc-table .nc-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: normal;
+}
+/* The sentences under the table: no paragraph margins on top of the form's own gap. */
+.nc-break-even,
+.nc-note {
+  margin: 0;
+}
+.nc-table .nc-label {
+  display: grid;
+  gap: 1px;
+}
+.nc-table .nc-where {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.nc-table .nc-name .k-radio-dot {
+  margin-top: 0;
+}
+.nc-table tr.on .k-radio-dot {
+  border: 5px solid var(--action);
+}
+.nc-table tr:has(.k-radio-input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* "Import your number" (P1, LIN-958): the values for the phone system as one bordered table, a Copy at the end of each row. */
+.ob .ob-import {
+  display: grid;
+  gap: 12px;
+}
+.ob .ob-sip-table {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ob .ob-sip-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.ob .ob-sip-row + .ob-sip-row {
+  border-top: 1px solid var(--line);
+}
+.ob .ob-sip-row dt {
+  color: var(--ink-muted);
+}
+.ob .ob-sip-row dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ob .ob-sip-row code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+.ob .ob-sip-copy:empty {
+  display: none;
+}
+.ob .obw-title-icon {
+  flex: none;
+}
+/* A label with what it names (the three ways, the number table): close together, the next block further away. */
+.ob .ob-group {
+  display: grid;
+  gap: 10px;
+}
+.ob .ob-group > p,
+.ob .ob-import > p {
+  margin: 0;
+}

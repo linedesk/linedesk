@@ -10,6 +10,7 @@ import {
   personalKeyAdminUntil,
   type PersonalKeyCreated,
   type PersonalKeyListData,
+  type PersonalKeySummary,
   type Permission,
 } from '@linedesk/actions'
 import { personal_keys, type Tx, user } from '@linedesk/db'
@@ -167,6 +168,25 @@ export function refuseNonPerson(actor: Actor): string {
   return actor.actorId
 }
 
+/** Someone's personal keys as Account settings lists them, newest first: never the key itself. */
+export async function personalKeysOf(tx: Tx, userId: string): Promise<PersonalKeySummary[]> {
+  const rows = await tx
+    .select({
+      id: personal_keys.id,
+      name: personal_keys.name,
+      prefix: personal_keys.prefix,
+      passkey_confirmed: personal_keys.passkey_confirmed,
+      oauth_client_id: personal_keys.oauth_client_id,
+      created_at: personal_keys.created_at,
+      last_used_at: personal_keys.last_used_at,
+      revoked_at: personal_keys.revoked_at,
+    })
+    .from(personal_keys)
+    .where(eq(personal_keys.user_id, userId))
+    .orderBy(desc(personal_keys.created_at))
+  return rows.map(r => ({ ...r, admin_until: personalKeyAdminUntil(r) }))
+}
+
 export const personalKeyHandlers: Record<string, Handler> = {
   'personalKey.create': async ({ tx, actor, onCommit }, input: { name: string }) => {
     const userId = refuseNonPerson(actor)
@@ -186,22 +206,7 @@ export const personalKeyHandlers: Record<string, Handler> = {
   },
 
   'personalKey.list': async ({ tx, actor }) => {
-    const userId = refuseNonPerson(actor)
-    const rows = await tx
-      .select({
-        id: personal_keys.id,
-        name: personal_keys.name,
-        prefix: personal_keys.prefix,
-        passkey_confirmed: personal_keys.passkey_confirmed,
-        oauth_client_id: personal_keys.oauth_client_id,
-        created_at: personal_keys.created_at,
-        last_used_at: personal_keys.last_used_at,
-        revoked_at: personal_keys.revoked_at,
-      })
-      .from(personal_keys)
-      .where(eq(personal_keys.user_id, userId))
-      .orderBy(desc(personal_keys.created_at))
-    const data: PersonalKeyListData = { keys: rows.map(r => ({ ...r, admin_until: personalKeyAdminUntil(r) })) }
+    const data: PersonalKeyListData = { keys: await personalKeysOf(tx, refuseNonPerson(actor)) }
     return { rows: {}, data }
   },
 

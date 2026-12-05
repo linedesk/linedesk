@@ -217,6 +217,8 @@ describe('check', () => {
 
 const livekitDown = async () => ({
   url: null,
+  cloud: false,
   server: { ok: false, message: 'Not set' },
   sip: { ok: false, message: 'Not set' },
+  allowlist: null,
 })

@@ -31,7 +31,20 @@
     "CalDAV",
     "Maya",
     "Brightwater",
-    "Mike Brennan"
+    "Mike Brennan",
+    "3CX",
+    "FreePBX",
+    "Asterisk",
+    "STARFACE",
+    "Swyx",
+    "Alcatel-Lucent OXO",
+    "innovaphone",
+    "Yeastar",
+    "Microsoft Teams",
+    "FRITZ!Box",
+    "Zadarma",
+    "easybell",
+    "peoplefone"
   ],
   "terms": {
     "Assistant": {
@@ -97,10 +110,34 @@
       "de": "Erinnern / Erinnerung",
       "ja": "リマインド / リマインダー"
     },
-    "Spam": { "es": "Spam", "pt-BR": "Spam", "fr": "Spam", "de": "Spam", "ja": "迷惑電話" },
-    "Contact": { "es": "contacto", "pt-BR": "contato", "fr": "contact", "de": "Kontakt", "ja": "連絡先" },
-    "Call": { "es": "llamada", "pt-BR": "chamada", "fr": "appel", "de": "Anruf", "ja": "通話" },
-    "Caller": { "es": "quien llama", "pt-BR": "quem ligou", "fr": "appelant", "de": "Anrufer", "ja": "発信者" },
+    "Spam": {
+      "es": "Spam",
+      "pt-BR": "Spam",
+      "fr": "Spam",
+      "de": "Spam",
+      "ja": "迷惑電話"
+    },
+    "Contact": {
+      "es": "contacto",
+      "pt-BR": "contato",
+      "fr": "contact",
+      "de": "Kontakt",
+      "ja": "連絡先"
+    },
+    "Call": {
+      "es": "llamada",
+      "pt-BR": "chamada",
+      "fr": "appel",
+      "de": "Anruf",
+      "ja": "通話"
+    },
+    "Caller": {
+      "es": "quien llama",
+      "pt-BR": "quem ligou",
+      "fr": "appelant",
+      "de": "Anrufer",
+      "ja": "発信者"
+    },
     "Call summary": {
       "es": "Resumen de la llamada",
       "pt-BR": "Resumo da chamada",
@@ -122,10 +159,34 @@
       "de": "Rufumleitung",
       "ja": "転送"
     },
-    "Number": { "es": "número", "pt-BR": "número", "fr": "numéro", "de": "Nummer", "ja": "番号" },
-    "Team": { "es": "Equipo", "pt-BR": "Equipe", "fr": "Équipe", "de": "Team", "ja": "チーム" },
-    "Owner": { "es": "Propietario", "pt-BR": "Proprietário", "fr": "Propriétaire", "de": "Inhaber", "ja": "オーナー" },
-    "Member": { "es": "Miembro", "pt-BR": "Membro", "fr": "Membre", "de": "Mitglied", "ja": "メンバー" },
+    "Number": {
+      "es": "número",
+      "pt-BR": "número",
+      "fr": "numéro",
+      "de": "Nummer",
+      "ja": "番号"
+    },
+    "Team": {
+      "es": "Equipo",
+      "pt-BR": "Equipe",
+      "fr": "Équipe",
+      "de": "Team",
+      "ja": "チーム"
+    },
+    "Owner": {
+      "es": "Propietario",
+      "pt-BR": "Proprietário",
+      "fr": "Propriétaire",
+      "de": "Inhaber",
+      "ja": "オーナー"
+    },
+    "Member": {
+      "es": "Miembro",
+      "pt-BR": "Membro",
+      "fr": "Membre",
+      "de": "Mitglied",
+      "ja": "メンバー"
+    },
     "Test call": {
       "es": "Llamada de prueba",
       "pt-BR": "Chamada de teste",

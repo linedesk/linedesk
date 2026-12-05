@@ -53,7 +53,7 @@ function englishAt(ref: string): Catalog {
 function main() {
   const argv = process.argv.slice(2)
   const at = argv.indexOf('--since')
-  // The newest release tag. Releases are merge commits on master-prod, so their tags are not in master-dev's history.
+  // The newest release tag. Releases are merge commits on production, so their tags are not in main's history.
   const since = at >= 0 ? argv[at + 1] : git('tag', '--list', 'v*', '--sort=-v:refname').split('\n')[0]
   if (!since) {
     console.error('Usage: pnpm i18n:changed [--since <git ref>]')

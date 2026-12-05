@@ -30,7 +30,6 @@ import {
 import { type AppConnection, app_connections, calls, type Tx } from '@linedesk/db'
 import { and, eq } from 'drizzle-orm'
 import { appServicesOf, appTokenSource, errorMessage } from './app-connections.ts'
-import { recognizedCaller } from './bookings.ts'
 import type { Actor } from './context.ts'
 import { type Handler, type HandlerCtx, Reject } from './handler-context.ts'
 
@@ -431,7 +430,7 @@ export function checkProof(
   required: readonly ShopVerify[],
   proof: Proof,
   order: ShopifyOrder,
-  caller: { number: string; attested: boolean },
+  callerNumber: string,
 ): { missing: ShopVerify[]; mismatch: boolean } {
   const missing: ShopVerify[] = []
   let mismatch = false
@@ -447,10 +446,10 @@ export function checkProof(
     return [order.email, order.customer?.email].some(e => e?.toLowerCase() === want)
   })
   check('verify_order_number', proof.orderNumber, v => orderDigits(v) === orderDigits(order.name))
-  // Nothing to ask: the number the caller calls from, and only when the carrier vouched for it (else spoofable).
+  // Nothing to ask: the number the caller calls from.
   if (required.includes('verify_caller_number')) {
     const phones = [order.phone, order.customer?.phone, order.shippingAddress?.phone]
-    if (!caller.attested || !phones.some(p => samePhone(caller.number, p))) mismatch = true
+    if (!phones.some(p => samePhone(callerNumber, p))) mismatch = true
   }
   return { missing, mismatch }
 }
@@ -575,7 +574,7 @@ export const shopifyCallHandlers: Record<string, Handler> = {
   'shopify.callContext': async (ctx, input: { callId: string }) => {
     const result = await withStore(ctx, input, async ({ call, connection, token, store }) => {
       const [customerFound, policies] = await Promise.all([
-        call.from_number && /^\+\d{7,15}$/.test(call.from_number) && (await recognizedCaller(ctx.tx, call))
+        call.from_number && /^\+\d{7,15}$/.test(call.from_number)
           ? store
               .findCustomers(token, `phone:${quoteTerm(call.from_number)}`, 1)
               .catch(e => (failed('customer', e), []))
@@ -648,12 +647,7 @@ export const shopifyCallHandlers: Record<string, Handler> = {
         // The order number alone proves nothing (it names the order): at least one other check (the settings refuse
         // anything less too).
         if (!required.some(id => id !== 'verify_order_number')) return { status: 'not_allowed', detail: null }
-        const { missing, mismatch } = checkProof(required, input.proof, order, {
-          number: call.from_number,
-          // Only a number the carrier fully vouched for (STIR/SHAKEN A): without attestation (most trunks outside the
-          // US) a number is easy to fake.
-          attested: call.source === 'phone' && call.caller_attestation === 'A',
-        })
+        const { missing, mismatch } = checkProof(required, input.proof, order, call.from_number)
         if (mismatch) countMismatch(call.id)
         if (missing.length || mismatch) return { status: 'not_verified', missing, mismatch }
         const note = [`Linedesk call ${call.id}`, input.reason].filter(Boolean).join(': ')

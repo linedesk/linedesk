@@ -13,6 +13,7 @@ import type {
   knowledge_questions,
   mail_connections,
   phone_numbers,
+  text_messages,
   transcript_segments,
   webhook_endpoints,
   workspace_settings,
@@ -260,6 +261,14 @@ export type WorkspaceMember = typeof workspace_members.$inferSelect
 export type CallEvent = typeof call_events.$inferSelect
 export type KnowledgeQuestion = typeof knowledge_questions.$inferSelect
 export type MailConnection = typeof mail_connections.$inferSelect
+export type TextMessage = typeof text_messages.$inferSelect
+/**
+ * A text the assistant may send a caller (assistants.text_templates, LIN-941): `fixed` sends `body` with its {variables}
+ * filled; `assistant` sends what the assistant writes from `instruction`.
+ */
+export type TextTemplate =
+  | { id: string; name: string; mode: 'fixed'; body: string; instruction?: undefined }
+  | { id: string; name: string; mode: 'assistant'; instruction: string; body?: undefined }
 
 export type Tables = {
   calls: Call
@@ -277,6 +286,7 @@ export type Tables = {
   call_events: CallEvent
   knowledge_questions: KnowledgeQuestion
   mail_connections: MailConnection
+  text_messages: TextMessage
 }
 export type TableName = keyof Tables
 /**
@@ -319,6 +329,7 @@ export const tableNames = [
   'call_events',
   'knowledge_questions',
   'mail_connections',
+  'text_messages',
 ] as const satisfies readonly TableName[]
 
 // Billing prices and rules: one module.

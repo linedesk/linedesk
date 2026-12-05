@@ -161,6 +161,7 @@ describe('agent-facing actions', () => {
     ['shopify.findOrders', { callId, callerNumber: true }],
     ['shopify.findProducts', { callId, query: 'valve' }],
     ['shopify.changeOrder', { callId, orderNumber: '#1001', change: 'cancel' }],
+    ['message.sendText', { callId, name: 'Online booking' }],
   ]
 
   // carrier.transferTrunk and carrier.provisionTransferTrunk are scoped by the workspace's numbers, not a call: apps/api/test/carrier-routing.test.ts.

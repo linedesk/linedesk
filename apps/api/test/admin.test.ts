@@ -206,6 +206,7 @@ describe('access', () => {
       'billing.recordPortOut',
       'billing.refund',
       'billing.reprocessEvent',
+      'billing.requireCheckout',
       'billing.reviewHold',
       'billing.setCap',
       'billing.setConcurrency',
@@ -219,6 +220,8 @@ describe('access', () => {
       'calendarTools.set',
       'callQuality.get',
       'callQuality.set',
+      'countryPrices.decide',
+      'countryPrices.get',
       'feedback.resend',
       'feedback.setupReports',
       'founderEmail.get',
@@ -234,6 +237,8 @@ describe('access', () => {
       'membership.add',
       'membership.remove',
       'membership.setRole',
+      'numbersWithDocuments.get',
+      'numbersWithDocuments.set',
       'outboundCountries.get',
       'outboundCountries.set',
       'partner.adminList',
@@ -282,6 +287,7 @@ describe('access', () => {
       'workspace.enable',
       'workspace.setOutboundCalls',
       'workspace.setSpendingCap',
+      'workspace.setTexts',
       'zapierApp.get',
       'zapierApp.set',
     ])
@@ -536,6 +542,7 @@ describe('provider keys', () => {
       bot_check: { provider: null, chosen: false },
       domains: { provider: null, chosen: false },
       mobile: { provider: null, chosen: false },
+      messaging: { provider: null, chosen: false },
     })
 
     // Only OpenRouter is set up: it is used although OpenAI, the default, comes first in the registry.
@@ -863,6 +870,7 @@ describe('provider keys', () => {
       'google_mail',
       'turnstile',
       'cloudflare_saas',
+      'telnyx_sms',
     ])
     process.env.LIVEKIT_URL = 'ws://livekit.env.test:7880'
     process.env.LIVEKIT_API_KEY = 'APImadeup'
@@ -878,8 +886,10 @@ describe('provider keys', () => {
     expect(system.body).toEqual({
       livekit: {
         url: 'ws://livekit.env.test:7880',
+        cloud: false,
         server: { ok: true, message: 'Reachable, 0 rooms open' },
         sip: { ok: true, message: '1 inbound trunk configured' },
+        allowlist: null,
       },
     })
     expect(JSON.stringify(system.body)).not.toContain('made-up-livekit-secret')
@@ -947,6 +957,20 @@ describe('recording storage', () => {
     expect((await agentConfig()).recording).toEqual({ provider: 'file' })
     expect(await recordingOn()).toBe(true)
     expect((await act(operator, 'provider.setActive', { category: 'recording', provider: 'openai' })).status).toBe(422)
+  })
+
+  test('LiveKit Cloud: Local disk is refused (egress cannot write to this server), S3 is not', async () => {
+    const before = process.env.LIVEKIT_URL
+    process.env.LIVEKIT_URL = 'wss://brightwater-x1y2.livekit.cloud'
+    try {
+      const refused = await act(operator, 'provider.setActive', { category: 'recording', provider: 'file' })
+      expect(refused.status).toBe(409)
+      expect(JSON.stringify(refused.body)).toContain('LiveKit Cloud')
+      expect((await act(operator, 'provider.setActive', { category: 'recording', provider: 's3' })).status).toBe(200)
+    } finally {
+      if (before === undefined) delete process.env.LIVEKIT_URL
+      else process.env.LIVEKIT_URL = before
+    }
   })
 
   test('S3 settings: the stored value wins over S3_*, the env is the fallback; a picked S3 that is not set up records nothing', async () => {
@@ -1545,10 +1569,14 @@ describe('overview', () => {
       'email',
       'installType',
       'livekit',
+      'livekitCloud',
       'livekitConfigured',
       'readSync',
       'sip',
+      'sipAllowlist',
     ])
+    // LiveKit Cloud (no ports, no local disk) and the inbound trunk's address list state, for Call audio (LIN-999).
+    expect(typeof before.livekitCloud).toBe('boolean')
     // Whether LiveKit is set in .env at all: the overview's Call audio row says "Not set up" instead of "Failing".
     expect(typeof before.livekitConfigured).toBe('boolean')
     // What starts the voice agent on this install: the overview's hint when it is not running (LIN-773).
@@ -2558,6 +2586,65 @@ describe('impersonation', () => {
     await stop(as)
   })
 
+  test("the owner's agent setup page reads as they see it; making or ending a link stays refused, also with edits", async () => {
+    const own = await createWorkspace('Support Agent Page')
+    const { as } = await start(operator, own.owner.userId, { workspaceId: own.id })
+    const page = await request(as, 'GET', '/v1/workspace/agent-setup')
+    expect(page.status).toBe(200)
+    expect(page.body.key).toBeNull()
+    expect(page.body.progress.workspace).toMatchObject({ id: own.id })
+    // In the audit log as a read during support access.
+    const logged = await db
+      .select()
+      .from(commands)
+      .where(and(eq(commands.action, 'workspace.agentSetup.read'), eq(commands.actor_id, own.owner.userId)))
+    expect(logged).toEqual([expect.objectContaining({ impersonated_by: operator.userId, workspace_id: own.id })])
+    for (const edits of [false, true]) {
+      if (edits) expect((await act(as, 'impersonation.setEdits', { on: true })).status).toBe(200)
+      expect((await act(as, 'agentSetup.createWorkspaceKey', { client: 'claude_code' })).status).toBe(403)
+      expect((await act(as, 'agentSetup.revokeWorkspace', {})).status).toBe(403)
+    }
+    await stop(as)
+  })
+
+  test("impersonation.account: the person's Account settings as they see them; no token, IP, key or password, not the support session", async () => {
+    // Not while signed in as oneself: then it is the own page's own reads.
+    expect((await act(operator, 'impersonation.account', {})).status).toBe(403)
+    await db.insert(passkey).values({
+      id: `pk_${randomBytes(6).toString('hex')}`,
+      name: 'MacBook',
+      publicKey: 'secret-public-key',
+      userId: target.userId,
+      credentialID: 'secret-credential-id',
+      counter: 0,
+      deviceType: 'multiDevice',
+      backedUp: true,
+      createdAt: new Date(),
+    })
+    const { as } = await start(operator, target.userId)
+    const res = await act(as, 'impersonation.account', {})
+    expect(res.status).toBe(200)
+    const data = res.body.data
+    expect(data.user).toMatchObject({ email: await emailOf(target) })
+    expect(data.passkeys).toEqual([
+      { id: 'p1', name: 'MacBook', deviceType: 'multiDevice', createdAt: expect.any(String) },
+    ])
+    expect(Array.isArray(data.personalKeys)).toBe(true)
+    // Their own sessions only, under ids of this answer: not the admin's support session, never a token or IP address.
+    const own = (await sessionsOf(target.userId)).filter(s => !s.impersonatedBy && s.expiresAt > new Date())
+    expect(data.sessions).toHaveLength(own.length)
+    const text = JSON.stringify(data)
+    for (const s of await sessionsOf(target.userId)) {
+      expect(text).not.toContain(s.token)
+      expect(text).not.toContain(s.id)
+      if (s.ipAddress) expect(text).not.toContain(s.ipAddress)
+    }
+    expect(text).not.toContain('secret-public-key')
+    expect(text).not.toContain('secret-credential-id')
+    expect(text).not.toMatch(/password/i)
+    await stop(as)
+  })
+
   test('what an impersonated session may run is pinned: a new read-only action or allowed write needs a look here', () => {
     const allowed = [...actions.values()]
       .filter(def => mayRunWhileImpersonating(def))
@@ -2582,6 +2669,8 @@ describe('impersonation', () => {
       'billing.adminReview',
       'billing.adminSummary',
       'billing.adminTaxAddressMissing',
+      // Settings › Billing as the owner sees it, without Stripe's invoice links.
+      'billing.overview',
       // The bill owner's banner data (PR 11), so support sees what the owner sees; port-out PINs stay refused.
       'billing.state',
       // A workspace admin's usage of this workspace (billing tour G3): read-only figures support may see too; no
@@ -2608,6 +2697,8 @@ describe('impersonation', () => {
       'callQuality.get',
       'carrier.get',
       'carrier.transferTrunk',
+      // The calling prices per country, a read.
+      'countryPrices.get',
       // Call emails (LIN-470): the rules' read (members and addresses).
       'emailRouting.get',
       // The questions of How <assistant> did, a read; marking an evaluation done or open stays refused.
@@ -2620,10 +2711,14 @@ describe('impersonation', () => {
       'germanNumbers.get',
       'germanNumbers.group',
       'holidays.lookup',
+      // Account settings as the person sees them, read-only; no token, IP address, key or password in it.
+      'impersonation.account',
       'impersonation.setEdits',
       'impersonation.stop',
       'insights.get',
       // The Zapier subscriptions in Settings › Developers, a read like apiKey.list; no hook URLs in it. Remove stays refused.
+      // Which apps and mailboxes the server has set up, so Integrations look as the user sees them.
+      'integration.available',
       'integration.list',
       'invitation.listMine',
       // About the business: try a question, help with one question and answer (LIN-724); both return text and save nothing.
@@ -2633,6 +2728,14 @@ describe('impersonation', () => {
       'mail.getAnalysis',
       'member.list',
       'notifications.get',
+      // The number request form as the user sees it: what the carrier asks for, the areas, the letter, the sent requests.
+      // Saving, copying, uploading and sending stay refused (copyProfile also refuses impersonation itself).
+      'numberRequest.areas',
+      'numberRequest.letterOfIntent',
+      'numberRequest.list',
+      'numberRequest.requirements',
+      // Read-only and instance:admin: the guard lets it through, but an impersonation never has instance:admin.
+      'numbersWithDocuments.get',
       // The go-live checklist's facts, so the inbox looks as the user sees it. Closing or reopening it stays refused.
       'onboarding.goLiveChecklist',
       // Which countries transfers may call, so the Transfers settings show what the user sees.
@@ -2704,15 +2807,35 @@ describe('impersonation', () => {
       .filter(def => !mayRunWhileImpersonating(def, { edits: true }))
       .map(d => d.name)
     expect(refused.sort()).toEqual([
+      // New terms are the person's own to accept.
+      'account.acceptTerms',
+      // The person's own profile picture, as their name and email.
+      'account.removeAvatar',
+      'account.setAvatar',
+      // Dialling out with the business's number.
+      'call.dial',
       'invitation.accept',
+      'invitation.decline',
+      // The partner area shows; what moves money or outlasts the hour does not run (its security review).
+      'partner.releaseClient',
+      'partner.setClientCallQuality',
+      'partner.setClientUsageLimit',
+      'partnerBrand.confirmSupportEmail',
+      'partnerBrand.verifySupportEmail',
+      'partnerDomain.add',
       'partnerInvitation.accept',
       'partnerInvitation.acceptMine',
+      'partnerKeys.set',
+      'partnerMember.invite',
+      'partnerSender.add',
       // Both answer with the password of the workspace's own phone system, which would outlast the session.
       'sipTrunk.connectNumber',
       'sipTrunk.newPassword',
       'sipTrunk.setOutbound',
+      'sipTrunk.setTrusted',
       'sipTrunk.testCall',
       'team.invite',
+      'workspace.createForClient',
     ])
   })
 

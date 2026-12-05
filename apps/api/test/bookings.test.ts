@@ -145,7 +145,7 @@ const endLiveCalls = (tx: Tx, workspaceId: string) =>
     .where(and(eq(calls.workspace_id, workspaceId), eq(calls.status, 'live')))
 
 describe('free slots', () => {
-  test('without business hours: Monday to Friday 9 to 5 in the business time zone, labelled as the business says them', async () => {
+  test('without business hours: Monday to Friday 8 to 5 in the business time zone, labelled as the business says them', async () => {
     const { services } = fakeCalendar()
     await inRollback(async tx => {
       const { data } = await run(tx, owner, services, 'calendar.findSlots', {
@@ -155,9 +155,9 @@ describe('free slots', () => {
       })
       const slots = data!.slots as { start: string; label: string }[]
       expect(DEFAULT_BOOKING_HOURS).toHaveLength(5)
-      expect(slots[0]!.start).toBe(at('09:00'))
+      expect(slots[0]!.start).toBe(at('08:00'))
       expect(slots.at(-1)!.start).toBe(at('16:00'))
-      expect(slots[0]!.label).toMatch(/^Monday, \w+ \d+ at 9:00 AM$/)
+      expect(slots[0]!.label).toMatch(/^Monday, \w+ \d+ at 8:00 AM$/)
       expect(data!.timeZone).toBe(ZONE)
     })
   })
@@ -182,7 +182,7 @@ describe('free slots', () => {
             })
           ).data!.slots as { start: string }[]
         ).map(s => s.start)
-      expect((await starts())[0]).toBe(at('09:00'))
+      expect((await starts())[0]).toBe(at('08:00'))
       await tx
         .update(workspace_settings)
         .set({ business_hours_on: true })
@@ -748,7 +748,7 @@ describe('booking', () => {
     })
   })
 
-  test('a caller ID the carrier did not vouch for changes no booking and gets no saved email, like an unknown number', async () => {
+  test('a caller ID names the caller: booking changes by day and name, the saved email on a new booking', async () => {
     const { services, events } = fakeCalendar()
     await inRollback(async tx => {
       await run(tx, owner, services, 'appointment.book', book(at('09:00')))
@@ -760,38 +760,17 @@ describe('booking', () => {
       const started = await run(tx, agent_(null), services, 'call.start', {
         from: ws.call.from_number,
         to: ws.number,
-        attestation: 'B',
       })
       const callId = started.data!.callId as string
-      expect(started.data!.booking).toMatchObject({ canChangeBookings: false })
+      expect(started.data!.booking).toMatchObject({ canChangeBookings: true })
+      // The day and the booked name still decide which booking changes.
       const described = { callId, bookingDate: MONDAY, bookedName: 'Sam Patel', readsRefusals: true }
-      await expect(run(tx, agent_(ws.id), services, 'appointment.cancel', described)).rejects.toThrow(
-        /cannot change bookings by phone/,
-      )
-      expect(await missesOf(tx, callId)).toBe(0)
-      expect(events.size).toBe(1)
-      // A new booking on that call: the contact's saved email is not used, so no confirmation reaches the number's owner.
-      const { rows } = await run(
-        tx,
-        agent_(ws.id),
-        services,
-        'appointment.book',
-        book(at('11:00'), { callId, callerName: 'Mallory Stone' }),
-      )
-      expect(rows.bookings).toMatchObject([{ caller_email: null }])
-      // Nor does the name the caller gave replace the contact's.
-      expect(rows.contacts).toBeUndefined()
-      expect((await tx.select().from(contacts).where(eq(contacts.id, caller!.contact_id!)))[0]).toMatchObject({
-        name: 'Sam Patel',
-        name_source: 'member',
-      })
-      // The same carrier answer with A: the booking can be changed as usual.
-      const verified = await run(tx, agent_(null), services, 'call.start', {
-        from: ws.call.from_number,
-        to: ws.number,
-        attestation: 'A',
-      })
-      expect(verified.data!.booking).toMatchObject({ canChangeBookings: true })
+      const cancelled = await run(tx, agent_(ws.id), services, 'appointment.cancel', described)
+      expect(cancelled.data).toMatchObject({ changed: true })
+      expect(events.size).toBe(0)
+      // A new booking on that call uses the contact's saved email.
+      const { rows } = await run(tx, agent_(ws.id), services, 'appointment.book', book(at('11:00'), { callId }))
+      expect(rows.bookings).toMatchObject([{ caller_email: 'sam@brightwater.example' }])
     })
   })
 
@@ -1067,7 +1046,6 @@ describe('booking', () => {
     await inRollback(async tx => {
       await run(tx, owner, services, 'appointment.book', book(at('09:00')))
       const known = await run(tx, agent_(null), services, 'call.start', {
-        attestation: 'A',
         from: ws.call.from_number,
         to: ws.number,
       })
@@ -1081,7 +1059,7 @@ describe('booking', () => {
     await inRollback(async tx => {
       for (const from of ['anonymous', 'Restricted', '12345', '+0123456789', 'sip:alice@example.test']) {
         await endLiveCalls(tx, ws.id)
-        const started = await run(tx, agent_(null), services, 'call.start', { attestation: 'A', from, to: ws.number })
+        const started = await run(tx, agent_(null), services, 'call.start', { from, to: ws.number })
         expect(started.data, from).toMatchObject({
           contact: null,
           isNewContact: false,
@@ -1107,7 +1085,6 @@ describe('booking', () => {
       expect(await tx.select().from(contacts).where(eq(contacts.phone, 'anonymous'))).toEqual([])
 
       const anonymous = await run(tx, agent_(null), services, 'call.start', {
-        attestation: 'A',
         from: 'anonymous',
         to: ws.number,
       })
@@ -1131,7 +1108,6 @@ describe('booking', () => {
       ]) {
         await endLiveCalls(tx, ws.id)
         const started = await run(tx, agent_(null), services, 'call.start', {
-          attestation: 'A',
           from,
           to: ws.number.slice(1),
         })
@@ -1157,7 +1133,7 @@ describe('booking', () => {
         .insert(phone_numbers)
         .values({ id: `pn_${crypto.randomUUID().slice(0, 8)}`, workspace_id: ws.id, e164: uk, provider: 'dev' })
       const national = ws.call.from_number.slice(2)
-      const started = await run(tx, agent_(null), services, 'call.start', { attestation: 'A', from: national, to: uk })
+      const started = await run(tx, agent_(null), services, 'call.start', { from: national, to: uk })
       const [call] = await tx
         .select()
         .from(calls)
@@ -1205,7 +1181,7 @@ const shiftDay = (date: string, days: number) =>
 const searched = () => ({ appointmentTypeId: typeId, calendarId: ws.assistantCalendar.id })
 
 async function callFrom(tx: Tx, services: CalendarServices, from: string) {
-  const started = await run(tx, agent_(null), services, 'call.start', { attestation: 'A', from, to: ws.number })
+  const started = await run(tx, agent_(null), services, 'call.start', { from, to: ws.number })
   return { callId: started.data!.callId as string, booking: started.data!.booking }
 }
 
@@ -1554,7 +1530,7 @@ describe('appointment types', () => {
 
 describe('through the API', () => {
   test('call.start tells the agent what it can book: types, calendars with their notes, today in the business time zone', async () => {
-    const started = await act(agent(), 'call.start', { attestation: 'A', from: '+15035550177', to: ws.number })
+    const started = await act(agent(), 'call.start', { from: '+15035550177', to: ws.number })
     expect(started.body.data.booking).toMatchObject({
       timeZone: ZONE,
       todayDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
@@ -1566,7 +1542,7 @@ describe('through the API', () => {
     })
     // No appointment type: nothing to book, the assistant takes messages.
     expect(
-      (await act(agent(), 'call.start', { attestation: 'A', from: '+15035550177', to: other.number })).body.data
+      (await act(agent(), 'call.start', { from: '+15035550177', to: other.number })).body.data
         .booking,
     ).toBeNull()
   })

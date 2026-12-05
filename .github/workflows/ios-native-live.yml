@@ -1,0 +1,99 @@
+name: 'iPhone app: live call test'
+
+# By hand only (Actions › iPhone app: live call test › Run workflow), never on a push or a pull request (LIN-907).
+# Runs the UI test LiveCallUITests of the native iPhone app (apps/ios-native) against a real server: it signs in with
+# the test account (secrets LIVE_TEST_EMAIL, LIVE_TEST_PASSWORD), switches to the workspace, waits for a live call
+# (start one while the step "Live call test" runs), listens, takes it over and hangs up. The screenshots are kept as
+# an artifact. The test account must be a member of the workspace; remove it again after the test.
+on:
+  workflow_dispatch:
+    inputs:
+      workspace:
+        description: Name of the workspace with the live call
+        required: true
+      wait_minutes:
+        description: How long the test waits for the live call
+        default: '10'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-native-live
+
+jobs:
+  live:
+    name: Live call test
+    runs-on: depot-macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/ios-native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: XcodeGen
+        run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Simulator and build
+        run: |
+          set -o pipefail
+          xcodegen generate
+          runtime=$(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["name"].startswith("iOS")]
+          rs.sort(key=lambda r: [int(p) for p in r["version"].split(".")])
+          print(rs[-1]["identifier"])')
+          devtype=$(xcrun simctl list devicetypes -j | python3 -c '
+          import json, sys
+          names = {d["name"]: d["identifier"] for d in json.load(sys.stdin)["devicetypes"]}
+          print(names.get("iPhone 17 Pro") or [v for k, v in sorted(names.items()) if k.startswith("iPhone") and k.endswith(" Pro")][-1])')
+          udid=$(xcrun simctl create "Linedesk live" "$devtype" "$runtime")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b >/dev/null
+          xcodebuild build-for-testing -project Linedesk.xcodeproj -scheme Linedesk -configuration Debug \
+            -destination "id=$udid" -derivedDataPath build/derived \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" | tail -5
+          xcrun simctl install "$udid" "$(ls -d build/derived/Build/Products/Debug-iphonesimulator/Linedesk.app)"
+          xcrun simctl privacy "$udid" grant microphone ai.linedesk.app
+      - name: Live call test
+        env:
+          TEST_RUNNER_LIVE_TEST_EMAIL: ${{ secrets.LIVE_TEST_EMAIL }}
+          TEST_RUNNER_LIVE_TEST_PASSWORD: ${{ secrets.LIVE_TEST_PASSWORD }}
+          TEST_RUNNER_LIVE_TEST_WORKSPACE: ${{ inputs.workspace }}
+          WAIT_MINUTES: ${{ inputs.wait_minutes }}
+        run: |
+          set -o pipefail
+          export TEST_RUNNER_LIVE_TEST_WAIT=$((WAIT_MINUTES * 60))
+          export TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/live"
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          xcodebuild test-without-building -project Linedesk.xcodeproj -scheme Linedesk -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/derived -resultBundlePath build/Live.xcresult \
+            -only-testing:LinedeskUITests/LiveCallUITests/testListenAndTakeOver 2>&1 \
+            | grep -E 'LIVE_TEST|error:|Test Case|\*\* TEST|XCTAssert|failed'
+      - name: Screenshots from the result
+        if: always()
+        run: |
+          [ -n "$(ls -A "$RUNNER_TEMP/live" 2>/dev/null)" ] || \
+            xcrun xcresulttool export attachments --path build/Live.xcresult --output-path "$RUNNER_TEMP/live" >/dev/null 2>&1 || true
+          ls "$RUNNER_TEMP/live" || true
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-live
+          path: ${{ runner.temp }}/live
+          retention-days: 3
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-live-results
+          path: apps/ios-native/build/Live.xcresult
+          retention-days: 3

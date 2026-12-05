@@ -8,6 +8,8 @@ import { english, type Words } from './words.ts'
 import { currencyDigits, fromMinorUnits, jobValueCurrencies, rescaleMinorUnits, toMinorUnits } from './insights.ts'
 import {
   assistantUpdate,
+  businessHoursSet,
+  hoursOverlap,
   CONTACT_IMPORT_MAX_ROWS,
   CONTACT_IMPORT_LIMITS,
   contactBlock,
@@ -487,4 +489,43 @@ describe('realtime voices', () => {
     expect(realtimeVoiceFor(null, '  ')).toBe(REALTIME_DEFAULT_VOICE)
     expect(realtimeVoiceFor('not-a-voice', null)).toBe('marin')
   })
+})
+
+it('businessHours.set: several spans per day, sorted or not, but none that overlap', () => {
+  const parse = (hours: { weekday: number; start: string; end: string }[]) =>
+    businessHoursSet.input.safeParse({ hours }).success
+  const lunch = [
+    { weekday: 1, start: '13:00', end: '17:00' },
+    { weekday: 1, start: '08:00', end: '12:00' },
+  ]
+  expect(parse(lunch)).toBe(true)
+  expect(hoursOverlap(lunch)).toBe(false)
+  // Touching is fine; one minute of overlap is not.
+  expect(
+    parse([
+      { weekday: 2, start: '08:00', end: '12:00' },
+      { weekday: 2, start: '12:00', end: '17:00' },
+    ]),
+  ).toBe(true)
+  expect(
+    parse([
+      { weekday: 2, start: '08:00', end: '12:01' },
+      { weekday: 2, start: '12:00', end: '17:00' },
+    ]),
+  ).toBe(false)
+  // Inside another span, and the same times on two days.
+  expect(
+    hoursOverlap([
+      { weekday: 3, start: '08:00', end: '17:00' },
+      { weekday: 3, start: '10:00', end: '11:00' },
+    ]),
+  ).toBe(true)
+  expect(
+    hoursOverlap([
+      { weekday: 3, start: '08:00', end: '17:00' },
+      { weekday: 4, start: '08:00', end: '17:00' },
+    ]),
+  ).toBe(false)
+  // A span must still end after it starts.
+  expect(parse([{ weekday: 5, start: '17:00', end: '08:00' }])).toBe(false)
 })

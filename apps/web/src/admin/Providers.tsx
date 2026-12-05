@@ -1,19 +1,27 @@
 // Server admin › Providers (LIN-158): only connecting services (LIN-693): every provider group in one place, in the same order and words as the overview's
 // "Ready for calls" card and the install walkthrough (provider-status.ts): each group with its status, why it is
-// there and its providers. Connect and Edit open the provider's dialog (ProviderDialog), the one editor. While a group
+// there and its providers. Connect and Edit open the provider's sub page (ProviderDialog), the one editor, at
+// `#admin/providers?provider=<name>` (LIN-957: Back and reload keep it). While a group
 // calls need is not set up, the agent setup leads on top; once all are, the same note offers to change them.
 // `#admin/providers/<group>` scrolls to the group, `#admin/providers/<provider>` opens its dialog; old category links
 // (`#admin/providers/stt`) land on their group. Settings that use a provider (call quality, after-call transcription,
 // calendar tools, the billing switch) are under Settings and Billing; call audio, a status, is under Server.
 // "Show all providers" at the right of the heading opens every group's short list at once (and "Show fewer" folds
 // them again); each list's own "Show more" still works, and the top button follows what the lists show.
-import { type InstallSetupState, isMultiCategory, type ProviderName, providerCategoryLabel } from '@linedesk/actions'
+import {
+  type InstallSetupState,
+  isMultiCategory,
+  type ProviderName,
+  providerCategoryLabel,
+  providers as providerSpecs,
+} from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
 import { backToInstallAgent } from '../onboarding/setup-choice.ts'
+import { useDialogValue } from '../shell/dialogAddress.ts'
 import { type InstallSetupFrom, openInstallSetup } from '../onboarding/InstallSetup.tsx'
 import { AiButton } from '../settings/AgentChange.tsx'
 import { HelpTip } from '../ui/form.tsx'
@@ -189,11 +197,15 @@ export function Providers({ data, status, id, onClearId, notify, reload, headAct
   // Back from "Connect with OpenRouter": its dialog opens and finishes the connection.
   const [oauthReturn] = useState<OpenRouterReturn | null>(() => peekOpenRouterReturn())
   useEffect(clearOpenRouterReturn, [])
-  const [open, setOpen] = useState<ProviderName | null>(oauthReturn ? 'openrouter' : null)
+  // A provider opened from its row has its own address (`?provider=<name>`, LIN-957): Back closes its page, a reload
+  // keeps it. The return from OpenRouter and an old link (`#admin/providers/<name>`) open it without one.
+  const [picked, pick, unpick] = useDialogValue('provider')
+  const [opened, setOpened] = useState<ProviderName | null>(oauthReturn ? 'openrouter' : null)
   const linked = target && 'provider' in target ? target.provider : null
   useEffect(() => {
-    if (linked) setOpen(linked)
+    if (linked) setOpened(linked)
   }, [linked])
+  const open = picked && Object.hasOwn(providerSpecs, picked) ? (picked as ProviderName) : opened
   const group = target && 'group' in target ? target.group : null
   useEffect(() => {
     if (group) document.getElementById(groupAnchor(group))?.scrollIntoView({ block: 'start' })
@@ -221,7 +233,8 @@ export function Providers({ data, status, id, onClearId, notify, reload, headAct
       }),
   }
   const close = () => {
-    setOpen(null)
+    if (picked) unpick()
+    setOpened(null)
     if (linked) onClearId()
   }
 
@@ -248,7 +261,7 @@ export function Providers({ data, status, id, onClearId, notify, reload, headAct
             data={data}
             lines={status.status!.lines}
             health={status.health}
-            onOpen={setOpen}
+            onOpen={pick}
             onOneKey={async () => {
               await reload()
               notify(t('admin.providers.oneKeyDone'))

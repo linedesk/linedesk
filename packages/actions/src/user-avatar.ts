@@ -24,7 +24,7 @@ export type UserAvatarData = { avatarUrl: string | null }
 
 // Account actions, not workspace settings: every member may change their own picture, so the permission is one
 // every team role has (as starPrompt.answer). The voice agent has none of them; an impersonating admin is refused
-// by run-action (impersonation-guard.ts allows only inbox triage).
+// by run-action, also with edits allowed (IMPERSONATION_ALWAYS_REFUSED in impersonation-guard.ts).
 export const accountSetAvatar = defineAction({
   name: 'account.setAvatar',
   description:

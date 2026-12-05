@@ -2,9 +2,10 @@
 //
 // - `billing.overview` (read): the plan, the balance, auto-recharge and the cap, this period's usage per workspace and
 //   level, a failed recharge and the latest invoices. Only for the bill's owner (the workspace owner is not always the
-//   bill owner); anyone else, and every workspace while billing is not in effect, gets `bill: null`. Like the writes,
-//   never answered to an impersonation, an API key, a personal key or a setup link (security review of #1007, M-1:
-//   the invoices' Stripe links work without a login). Every row is read through the bill's id, never the workspace's
+//   bill owner); anyone else, and every workspace while billing is not in effect, gets `bill: null`. Never answered to
+//   an API key, a personal key or a setup link. During support access it is read as the owner sees it, but without
+//   the invoices' Stripe links (security review of #1007, M-1: they work without a login); every write stays refused
+//   then (LIN-945). Every row is read through the bill's id, never the workspace's
 //   alone (tenancy).
 // - `billing.setAutoRecharge`, `billing.setRechargeCap` (raising it needs the owner step-up), `billing.openPortal`
 //   (the Stripe customer portal: card, details, invoices) and `billing.retryRecharge` (Retry after a failed recharge,
@@ -397,7 +398,9 @@ async function overview(
   { tx, actor, now }: HandlerCtx,
   input: { partnerId?: string } = {},
 ): Promise<{ rows: Record<string, never>; data: BillingOverviewData }> {
-  refuseBillingActor(actor)
+  // Read also during support access, as the owner sees it but without Stripe's invoice links (below); every
+  // change to the bill stays the owner's (refuseBillingActor in the writes).
+  if (actor.apiKeyId || actor.personalKeyId || actor.setupKeyId) refuseBillingActor(actor)
   // A partner's bill (Partner › Billing): only its owner, who owns the bill, reads it (partnerBillOf refuses others,
   // also where billing is off).
   const partnerBill = input.partnerId ? await partnerBillOf(tx as Tx, actor, input.partnerId) : null
@@ -483,7 +486,7 @@ async function overview(
     rechargePending: await pendingRecharge(tx, bill.id),
     heldForReview: !!bill.held_for_review_at,
     // A comped bill pays nothing for its numbers either.
-    extraNumberCents: bill.status === 'comped' ? 0 : rules.extraNumberCents,
+    includedNumberMaxCents: bill.status === 'comped' ? null : rules.includedNumberMaxCents,
     prices: await planPrices(tx, rules, { comped: bill.status === 'comped' }),
     canBuyMinutes: !!bill.stripe_customer_id && BUYS_MINUTES.includes(bill.status),
     hasPortal: !!bill.stripe_customer_id,
@@ -505,7 +508,9 @@ async function overview(
         totalCents: i.total_cents,
         taxCents: i.tax_cents,
         createdAt: i.created_at,
-        url: i.hosted_invoice_url,
+        // Stripe's invoice page needs no login and outlasts support access (security review of #1007, M-1): the
+        // admin signed in as the owner sees the invoices without it.
+        url: actor.impersonation ? null : i.hosted_invoice_url,
       }),
     ),
   }
@@ -542,7 +547,7 @@ async function startAgainOf(tx: Tx, bill: Bill, seatCents: number) {
 export type WorkspaceBillFacts = {
   trialDays: number | null
   plan: { interval: 'month' | 'year'; cents: number } | null
-  extraNumberCents: number | null
+  includedNumberMaxCents: number | null
   /**
    * A white-label client on its partner's bill: its people see no prices (docs/white-label.md; review of #1109, L-2),
    * so the plan and the extra number's price are null, and the app says no price instead of the carrier's.
@@ -561,7 +566,7 @@ export async function workspaceBillFacts(workspaceId: string, actorId?: string):
   const none: WorkspaceBillFacts = {
     trialDays: null,
     plan: null,
-    extraNumberCents: null,
+    includedNumberMaxCents: null,
     partnerManaged: false,
     trialEndsAt: null,
     activation: null,
@@ -590,7 +595,7 @@ export async function workspaceBillFacts(workspaceId: string, actorId?: string):
       // No trial for this bill (refused, the account had one, or a partner's plan): none promised.
       trialDays: pending && (await trialOffered(tx as Tx, found)) ? rules.trialDays : null,
       plan: price ? { interval: found.interval, cents: price.cents } : null,
-      extraNumberCents: found.status === 'comped' ? null : rules.extraNumberCents,
+      includedNumberMaxCents: found.status === 'comped' ? null : rules.includedNumberMaxCents,
       partnerManaged: false,
       trialEndsAt: found.status === 'trialing' ? found.trial_ends_at : null,
       // Only the bill's owner starts the trial, so only they are told what it charges.

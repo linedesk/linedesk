@@ -61,6 +61,8 @@ export function emptyCopy({
     return { title: t('inbox.empty.noCalls'), line, mark: 'phone' }
   }
   switch (tab) {
+    case 'all':
+      return { title: t('inbox.empty.all'), line: null }
     case 'you':
       return {
         title: t('inbox.empty.you'),

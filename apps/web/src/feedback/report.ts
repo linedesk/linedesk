@@ -19,9 +19,6 @@ export type ReportKind = 'bug' | 'feature'
 /** The keys that open a report from anywhere in the app (shell/keys.ts). */
 export const REPORT_KEYS: Record<ReportKind, string[]> = { bug: ['⇧', 'R'], feature: ['⇧', 'F'] }
 
-/** Where Help › Documentation goes: the README on GitHub (linedesk.ai/docs does not exist; as for the MCP listings). */
-export const DOCS_URL = `${STAR_REPO_URL}#readme`
-
 /** The parts that may go with the text; each has a checkbox, all on at first. */
 export type ReportPart = 'screenshot' | 'page' | 'errors' | 'system'
 export const REPORT_PARTS: ReportPart[] = ['screenshot', 'page', 'errors', 'system']

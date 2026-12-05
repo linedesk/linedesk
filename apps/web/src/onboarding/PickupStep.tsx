@@ -9,11 +9,9 @@ import { useState } from 'react'
 import { HoursGrid, TimeZoneSelect } from '../settings/BusinessHours.tsx'
 import { type DayHours, hoursProblem, spansOf } from '../settings/businessHoursModel.ts'
 import { patchWorkspaceSettings, useWorkspaceSettings, useWriteAction } from '../settings/settings-api.ts'
-import { browserTimeZone } from '../settings/timeZones.ts'
 import { useAssistantName, useRows, useRun } from '../store.tsx'
 import { RadioCard } from '../ui/controls.tsx'
 import { FormField } from '../ui/form.tsx'
-import { Note } from '../ui/kit.tsx'
 import { useClientWord } from './clientWords.tsx'
 import { Foot, StepHead, StepLoading } from './Frame.tsx'
 import {
@@ -76,7 +74,7 @@ function PickupForm({ saved, onBack, onNext, memory, onMemory }: StepProps & { s
   const name = useAssistantName()
   const numbers = useRows('phone_numbers')
   const [mode, setMode] = useState<PickupMode>(() => firstPickup(saved, numbers[0]?.mode))
-  const [first] = useState(() => firstHoursDraft(saved, browserTimeZone()))
+  const [first] = useState(() => firstHoursDraft(saved))
   const [days, setDays] = useState<DayHours[]>(first.days)
   const [timeZone, setTimeZone] = useState(first.timeZone)
   const needsHours = pickupNeedsHours(mode)
@@ -109,12 +107,10 @@ function PickupForm({ saved, onBack, onNext, memory, onMemory }: StepProps & { s
   }
   useSetupKeys({ onEnter: next, onEscape: onBack })
 
-  const set = (weekday: number, change: Partial<DayHours>) =>
-    setDays(all => all.map(d => (d.weekday === weekday ? { ...d, ...change } : d)))
   return (
     <>
       <div className="ob-body">
-        <StepHead title={t('onboarding.pickup.title', { name })} lede={t(word('onboarding.pickup.lede'))} />
+        <StepHead title={t('onboarding.pickup.title', { name })} lede={t('onboarding.pickup.lede')} />
         <div className="k-radios ob-pickup" role="radiogroup" aria-label={t('onboarding.pickup.groupLabel', { name })}>
           {pickupOrder.map(m => (
             <RadioCard
@@ -133,10 +129,9 @@ function PickupForm({ saved, onBack, onNext, memory, onMemory }: StepProps & { s
               <TimeZoneSelect id="ob-tz" value={timeZone} onChange={setTimeZone} />
             </FormField>
             <span className="ob-label">{t('onboarding.pickup.businessHours')}</span>
-            <HoursGrid days={days} set={set} canEdit />
+            <HoursGrid days={days} update={setDays} canEdit />
           </>
         )}
-        {problem && <Note tone="danger">{problem}</Note>}
       </div>
       <Foot onBack={onBack} onContinue={next} canContinue={!problem} />
     </>

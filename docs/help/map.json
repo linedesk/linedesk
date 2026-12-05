@@ -1,0 +1,492 @@
+{
+  "assign-calls": [
+    "apps/web/src/inbox/assign.ts",
+    "apps/web/src/team/members.ts",
+    "apps/api/src/assign-notifications.ts",
+    "packages/actions/src/calls.ts"
+  ],
+  "booking": [
+    "apps/web/src/settings/Calendar.tsx",
+    "apps/api/src/bookings.ts"
+  ],
+  "business-info": [
+    "apps/web/src/settings/Knowledge.tsx"
+  ],
+  "call-details": [
+    "apps/web/src/call/CallView.tsx",
+    "apps/web/src/call/SummaryCard.tsx",
+    "apps/web/src/call/RecordingPlayer.tsx",
+    "apps/web/src/call/ContactSide.tsx",
+    "apps/web/src/call/BookingCard.tsx"
+  ],
+  "call-emails": [
+    "apps/web/src/settings/CallEmails.tsx",
+    "apps/api/src/emails/**"
+  ],
+  "connect-ai-agent": [
+    "apps/web/src/integrations/connectPlan.ts",
+    "apps/web/src/integrations/catalog.ts",
+    "apps/web/src/integrations/ConnectAgent.tsx",
+    "apps/api/src/mcp.ts",
+    "apps/api/src/personal-key-scope.ts"
+  ],
+  "connect-calendar": [
+    "apps/web/src/settings/Calendar.tsx",
+    "apps/api/src/calendar-connections.ts",
+    "apps/api/src/bookings.ts",
+    "packages/actions/src/calendar.ts",
+    "packages/calendar/src/*"
+  ],
+  "contacts": [
+    "apps/web/src/contacts/*.tsx",
+    "apps/web/src/contacts/csvImport.ts"
+  ],
+  "crm-apps": [
+    "apps/web/src/integrations/ConnectedApp.tsx",
+    "packages/connectors/src/crm.ts",
+    "packages/connectors/src/hubspot.ts",
+    "packages/connectors/src/zoho.ts",
+    "packages/connectors/src/jobber.ts",
+    "packages/actions/src/apps.ts",
+    "docs/crm-sync.md"
+  ],
+  "developers/api": [
+    "apps/api/src/run-action.ts",
+    "apps/api/src/api-keys.ts",
+    "apps/api/src/integration-routes.ts",
+    "packages/actions/src/openapi.ts",
+    "apps/web/src/integrations/Developers.tsx"
+  ],
+  "developers/architecture": [
+    "packages/actions/src/define.ts",
+    "packages/sync/src/**",
+    "packages/telephony/src/**",
+    "apps/agent/src/api-client.ts"
+  ],
+  "developers/backups": [
+    "scripts/backup.sh",
+    "scripts/backup-settings.sh",
+    "scripts/restore-backup.sh",
+    "scripts/wal-*.sh",
+    "docker-compose.wal.yml"
+  ],
+  "developers/bill-your-workspaces": [
+    "packages/billing/scripts/bootstrap.ts",
+    "apps/web/src/admin/Billing.tsx",
+    "apps/web/src/admin/BillingSwitch.tsx",
+    "packages/actions/src/admin.ts"
+  ],
+  "developers/contributing": [
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "LICENSE",
+    "docs/translations.md"
+  ],
+  "developers/coolify": [
+    "docker-compose.yml",
+    "scripts/setup.sh",
+    "docker/Caddyfile"
+  ],
+  "developers/digitalocean": [
+    "scripts/install.sh"
+  ],
+  "developers/docker-compose": [
+    "docker-compose.yml",
+    "docker-compose.https.yml",
+    "scripts/setup.sh",
+    "apps/api/src/setup-check.ts"
+  ],
+  "developers/dokploy": [
+    "docker-compose.yml",
+    "scripts/setup.sh",
+    "docker/Caddyfile"
+  ],
+  "developers/domain-and-https": [
+    "scripts/install.sh",
+    "docker-compose.https.yml",
+    "scripts/setup.sh",
+    "apps/api/src/passkeys.ts"
+  ],
+  "developers/email": [
+    "packages/actions/src/admin.ts",
+    "apps/api/src/email-services.ts",
+    "apps/web/src/admin/TryOut.tsx"
+  ],
+  "developers/encrypted-calls": [
+    "docker-compose.sip-tls.yml",
+    "apps/agent/src/setup-sip.ts",
+    "ops/server/systemd/linedesk-sip-cert.service"
+  ],
+  "developers/firewall": [
+    "ops/server/setup.sh",
+    "ops/server/bin/linedesk-sip-firewall",
+    "apps/agent/src/setup-sip.ts",
+    "packages/telephony/src/signaling-addresses.ts"
+  ],
+  "developers/first-admin": [
+    "apps/web/src/Login.tsx",
+    "apps/api/src/setup.ts",
+    "apps/api/src/workspace-create.ts",
+    "apps/api/src/user-create.ts",
+    "apps/web/src/admin/route.ts"
+  ],
+  "developers/hetzner": [
+    "scripts/install.sh"
+  ],
+  "developers/install": [
+    "scripts/install.sh",
+    "scripts/setup.sh",
+    "apps/api/src/setup-code.ts",
+    "apps/api/src/setup.ts"
+  ],
+  "developers/international-calls": [
+    "apps/web/src/admin/InternationalTransfers.tsx",
+    "apps/web/src/admin/Features.tsx"
+  ],
+  "developers/local-development": [
+    "package.json",
+    "scripts/setup.sh",
+    "scripts/compose-dev.sh",
+    "apps/api/src/seed.ts",
+    "apps/agent/src/simulate.ts"
+  ],
+  "developers/mcp": [
+    "apps/api/src/mcp.ts",
+    "apps/api/src/oauth.ts",
+    "apps/web/src/integrations/connectPlan.ts",
+    "apps/web/src/agentTools.ts"
+  ],
+  "developers/other-providers": [
+    "scripts/install.sh"
+  ],
+  "developers/outbound-calls-api": [
+    "apps/api/src/outbound-call.ts",
+    "apps/api/src/outbound-retry.ts",
+    "apps/api/src/call-guide.ts",
+    "packages/actions/src/calls.ts"
+  ],
+  "developers/phone-carrier": [
+    "packages/actions/src/admin.ts",
+    "packages/telephony/src/telnyx.ts",
+    "packages/telephony/src/twilio.ts",
+    "apps/agent/src/setup-sip.ts",
+    "apps/web/src/admin/TryOut.tsx"
+  ],
+  "developers/proxy-and-cloudflare": [
+    "docker-compose.cloudflare.yml",
+    "docker/Caddyfile",
+    "ops/server/setup.sh"
+  ],
+  "developers/recordings-storage": [
+    "packages/actions/src/admin.ts",
+    "docker-compose.yml",
+    "apps/api/src/provider-settings.ts"
+  ],
+  "developers/requirements": [
+    "docker-compose.yml",
+    "scripts/install.sh",
+    "docs/hosting.md",
+    "docs/self-hosting.md"
+  ],
+  "developers/responsibilities": [
+    "docs/operator-responsibilities.md",
+    "apps/web/src/settings/AssistantSettings.tsx"
+  ],
+  "developers/settings-reference": [
+    ".env.example",
+    "docs/self-hosting.md",
+    "apps/api/src/providers-import.ts"
+  ],
+  "developers/sign-in-providers": [
+    "packages/actions/src/admin.ts",
+    "apps/web/src/admin/ProviderLogo.tsx",
+    "apps/api/src/auth.ts",
+    "apps/api/src/auth-methods.ts"
+  ],
+  "developers/speech-ai-voice": [
+    "packages/actions/src/admin.ts",
+    "packages/actions/src/provider-status.ts",
+    "apps/web/src/admin/providerList.ts",
+    "apps/web/src/admin/OneKey.tsx",
+    "apps/web/src/admin/ProviderDialog.tsx"
+  ],
+  "developers/troubleshooting": [
+    "apps/web/src/admin/StatusCard.tsx",
+    "apps/api/src/setup-code.ts",
+    "apps/api/src/user-passkeys.ts",
+    "apps/api/src/setup-check.ts",
+    "scripts/setup.sh"
+  ],
+  "developers/try-locally": [
+    "docker-compose.local.yml",
+    "scripts/local-public.sh",
+    "docs/local.md",
+    "scripts/setup.sh"
+  ],
+  "developers/update": [
+    "scripts/update.sh",
+    "scripts/deploy.sh",
+    "docs/self-hosting.md"
+  ],
+  "developers/voice-servers": [
+    "docker-compose.voice.yml",
+    "docker-compose.voice-media.yml",
+    "docker-compose.voice-link.yml",
+    "docker-compose.no-agent.yml",
+    "ops/server/bin/linedesk-voice-link-firewall"
+  ],
+  "developers/webhooks": [
+    "apps/api/src/webhooks.ts",
+    "packages/actions/src/webhooks.ts",
+    "apps/web/src/settings/Webhooks.tsx",
+    "apps/api/src/test-lookup.ts"
+  ],
+  "forward-your-number": [
+    "apps/web/src/onboarding/ForwardingGuide.tsx",
+    "apps/web/src/onboarding/ForwardingCheck.tsx"
+  ],
+  "go-live-checklist": [
+    "apps/web/src/inbox/GoLiveChecklist.tsx",
+    "apps/web/src/inbox/goLive.ts",
+    "packages/actions/src/onboarding.ts",
+    "packages/actions/src/setup-state.ts"
+  ],
+  "greeting-and-languages": [
+    "apps/web/src/settings/AssistantSettings.tsx",
+    "packages/actions/src/settings.ts"
+  ],
+  "hours-and-holidays": [
+    "apps/web/src/settings/BusinessHours.tsx",
+    "apps/web/src/settings/Holidays.tsx"
+  ],
+  "how-linedesk-answers-calls": [
+    "apps/agent/src/prompt.ts",
+    "apps/web/src/call/CallView.tsx"
+  ],
+  "in-call-sms": [
+    "apps/web/src/settings/Texts.tsx",
+    "packages/actions/src/texts.ts",
+    "apps/api/src/texts.ts",
+    "apps/web/src/call/SentTexts.tsx"
+  ],
+  "inbox": [
+    "apps/web/src/inbox-model.ts",
+    "apps/web/src/inbox/InboxHead.tsx",
+    "apps/web/src/inbox/BulkBar.tsx",
+    "apps/web/src/inbox/SampleCallsBar.tsx",
+    "apps/web/src/inbox/search.tsx"
+  ],
+  "insights": [
+    "apps/web/src/insights/Insights.tsx",
+    "apps/web/src/insights/insightsModel.ts",
+    "apps/api/src/insights.ts"
+  ],
+  "integrations": [
+    "apps/web/src/integrations/catalog.ts",
+    "apps/web/src/integrations/Integrations.tsx",
+    "apps/web/src/integrations/available.tsx"
+  ],
+  "keyboard-shortcuts": [
+    "apps/web/src/shell/HelpSheet.tsx",
+    "apps/web/src/shell/keys.ts",
+    "apps/web/src/shell/chords.ts",
+    "apps/web/src/inbox-model.ts"
+  ],
+  "leave-or-delete-workspace": [
+    "apps/web/src/settings/DangerZone.tsx",
+    "apps/web/src/settings/dangerZoneModel.ts",
+    "apps/web/src/team/TeamPage.tsx",
+    "apps/api/src/workspace-delete-own.ts"
+  ],
+  "listen-and-take-over": [
+    "apps/web/src/call/LiveCard.tsx",
+    "apps/web/src/call/liveSession.ts",
+    "packages/actions/src/live-call.ts",
+    "apps/agent/src/take-over.ts"
+  ],
+  "mobile-and-desktop-apps": [
+    "docs/apps.md",
+    "apps/web/src/native/**",
+    "apps/web/src/settings/account/Preferences.tsx",
+    "apps/desktop/README.md",
+    "apps/mobile/README.md"
+  ],
+  "more-assistants": [
+    "apps/web/src/settings/AssistantHeader.tsx",
+    "apps/api/src/assistants.ts",
+    "apps/web/src/settings/NumberCard.tsx",
+    "apps/web/src/settings/PhoneNumbers.tsx"
+  ],
+  "notifications": [
+    "apps/web/src/settings/Notifications.tsx",
+    "apps/api/src/push.ts",
+    "apps/api/src/notification-settings.ts",
+    "apps/web/src/team/MemberEdit.tsx"
+  ],
+  "outbound-calls": [
+    "apps/web/src/outbound/*",
+    "packages/actions/src/outbound-retry.ts",
+    "apps/api/src/outbound-call.ts",
+    "packages/actions/src/calls.ts"
+  ],
+  "own-phone-system": [
+    "apps/web/src/settings/OwnPhoneSystem.tsx",
+    "apps/web/src/settings/Carrier.tsx"
+  ],
+  "partners/activate": [
+    "apps/web/src/partner/PartnerSetup.tsx",
+    "apps/web/src/Signup.tsx",
+    "apps/web/src/partner/PartnerArea.tsx",
+    "packages/actions/src/partner.ts"
+  ],
+  "partners/ai-keys": [
+    "apps/web/src/partner/PartnerKeys.tsx",
+    "packages/actions/src/partner-keys.ts",
+    "apps/web/src/partner/ClientSettingsDialog.tsx"
+  ],
+  "partners/partner-bill": [
+    "apps/web/src/settings/Billing.tsx",
+    "apps/api/src/partner-billing.ts",
+    "packages/db/src/billing-config.ts"
+  ],
+  "partners/brand": [
+    "apps/web/src/partner/PartnerBrand.tsx",
+    "packages/actions/src/partner-brand.ts",
+    "apps/api/src/partner-brand.ts",
+    "apps/api/src/partner-brand-review.ts"
+  ],
+  "partners/clients": [
+    "apps/web/src/partner/PartnerArea.tsx",
+    "apps/web/src/partner/ClientTable.tsx",
+    "apps/web/src/partner/clientModel.ts",
+    "packages/actions/src/partner.ts"
+  ],
+  "partners/domain": [
+    "apps/web/src/partner/PartnerDomain.tsx",
+    "packages/actions/src/partner-domain.ts",
+    "apps/api/src/partner-domain.ts"
+  ],
+  "partners/email-sender": [
+    "apps/web/src/partner/PartnerSender.tsx",
+    "packages/actions/src/partner-sender.ts",
+    "apps/api/src/partner-sender.ts"
+  ],
+  "partners/how-it-works": [
+    "docs/white-label.md",
+    "apps/web/src/partner/PartnerArea.tsx",
+    "apps/web/src/shell/WorkspaceMenu.tsx"
+  ],
+  "partners/setup-with-ai-agent": [
+    "apps/web/src/partner/PartnerAgentSetup.tsx",
+    "apps/web/src/onboarding/AgentSetup.tsx",
+    "apps/api/src/agent-setup.ts",
+    "packages/actions/src/agent-setup.ts"
+  ],
+  "partners/support-clients": [
+    "apps/api/src/partners.ts",
+    "apps/api/src/partner-refusals.ts",
+    "apps/web/src/feedback/HelpMenu.tsx"
+  ],
+  "partners/team": [
+    "apps/web/src/partner/PartnerArea.tsx",
+    "apps/web/src/partner/PartnerInvite.tsx",
+    "packages/actions/src/partner.ts"
+  ],
+  "partners/usage-limits": [
+    "apps/web/src/partner/ClientSettingsDialog.tsx",
+    "apps/api/src/usage-limit.ts",
+    "apps/api/src/level-raise.ts"
+  ],
+  "phone-numbers": [
+    "apps/web/src/settings/PhoneNumbers.tsx",
+    "apps/web/src/settings/AssistantPhone.tsx",
+    "apps/web/src/settings/NumberRequest.tsx"
+  ],
+  "plans-and-billing": [
+    "apps/web/src/settings/Billing.tsx",
+    "apps/web/src/settings/billingModel.ts",
+    "packages/actions/src/billing*.ts"
+  ],
+  "recordings-and-export": [
+    "apps/web/src/settings/Recordings.tsx",
+    "apps/web/src/settings/ExportCalls.tsx",
+    "apps/web/src/settings/WorkspaceGeneral.tsx",
+    "apps/api/src/call-export.ts",
+    "packages/actions/src/call-export.ts"
+  ],
+  "reminders": [
+    "apps/web/src/inbox/remind.ts",
+    "apps/web/src/inbox/parseWhen.ts",
+    "apps/web/src/shell/Overlays.tsx",
+    "packages/actions/src/calls.ts"
+  ],
+  "rules-and-ai-disclosure": [
+    "apps/web/src/settings/AssistantSettings.tsx",
+    "docs/operator-responsibilities.md"
+  ],
+  "setup-with-ai-agent": [
+    "apps/web/src/onboarding/AgentSetup.tsx",
+    "packages/actions/src/agent-setup.ts",
+    "apps/api/src/setup-mcp.ts",
+    "apps/web/src/settings/AgentChange.tsx"
+  ],
+  "shopify-and-slack": [
+    "apps/web/src/integrations/ShopifySetup.tsx",
+    "apps/web/src/integrations/ConnectedApp.tsx",
+    "packages/connectors/src/shopify.ts",
+    "packages/connectors/src/slack.ts",
+    "packages/actions/src/apps.ts"
+  ],
+  "sign-in-and-security": [
+    "apps/web/src/settings/account/index.tsx",
+    "apps/web/src/Login.tsx",
+    "apps/web/src/settings/account/account-model.ts",
+    "apps/api/src/auth.ts"
+  ],
+  "sign-up-and-setup": [
+    "apps/web/src/Signup.tsx",
+    "apps/web/src/onboarding/Onboarding.tsx",
+    "apps/web/src/onboarding/flow.ts",
+    "apps/web/src/onboarding/ActivateStep.tsx",
+    "packages/actions/src/onboarding.ts"
+  ],
+  "silence-and-hanging-up": [
+    "apps/web/src/settings/AssistantSettings.tsx"
+  ],
+  "spam-and-blocking": [
+    "apps/web/src/inbox/changes.ts",
+    "packages/actions/src/settings.ts",
+    "apps/agent/src/spam-screening.ts"
+  ],
+  "support-mail": [
+    "apps/web/src/integrations/SupportEmail.tsx",
+    "apps/web/src/integrations/MailReview.tsx",
+    "apps/api/src/mail-analysis.ts",
+    "packages/actions/src/mail.ts"
+  ],
+  "team-and-roles": [
+    "apps/web/src/team/TeamPage.tsx",
+    "apps/web/src/team/team-model.ts",
+    "apps/web/src/team/MemberEdit.tsx",
+    "packages/actions/src/team.ts",
+    "packages/actions/src/define.ts"
+  ],
+  "test-call": [
+    "apps/web/src/settings/TestCall*.tsx"
+  ],
+  "transfers": [
+    "apps/web/src/settings/TransferContacts.tsx",
+    "apps/agent/src/transfer*.ts"
+  ],
+  "voice": [
+    "apps/web/src/settings/VoiceSettings.tsx",
+    "apps/web/src/settings/CallQuality.tsx"
+  ],
+  "zapier-make-n8n": [
+    "apps/web/src/settings/ZapierGuide.tsx",
+    "apps/web/src/integrations/Developers.tsx",
+    "apps/web/src/settings/Webhooks.tsx",
+    "integrations/zapier/README.md",
+    "docs/webhooks.md"
+  ]
+}

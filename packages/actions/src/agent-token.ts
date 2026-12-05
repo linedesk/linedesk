@@ -15,3 +15,21 @@ export function agentTokenProblem(token: string | undefined, { production = fals
     return `AGENT_API_TOKEN is shorter than ${MIN_AGENT_TOKEN_LENGTH} characters. ${howToSet}`
   return null
 }
+
+/**
+ * With AGENT_PUBLIC_ENTRY=on the install-wide token is the only lock on the public site: 32 random bytes in hex. The
+ * length and distinct-character check catches typos and placeholders; it cannot prove the token is random.
+ */
+export const MIN_PUBLIC_AGENT_TOKEN_LENGTH = 64
+const MIN_PUBLIC_AGENT_TOKEN_CHARACTERS = 10
+
+/** Why the API must not start with this AGENT_PUBLIC_ENTRY setting, or null when it is fine. */
+export function agentPublicEntryProblem(env: Record<string, string | undefined>): string | null {
+  const setting = env.AGENT_PUBLIC_ENTRY
+  if (setting === undefined || setting === '' || setting === 'off') return null
+  if (setting !== 'on') return `AGENT_PUBLIC_ENTRY must be on or off, not ${JSON.stringify(setting)}.`
+  const token = env.AGENT_API_TOKEN ?? ''
+  if (token.length < MIN_PUBLIC_AGENT_TOKEN_LENGTH || new Set(token).size < MIN_PUBLIC_AGENT_TOKEN_CHARACTERS)
+    return `AGENT_PUBLIC_ENTRY=on needs a random AGENT_API_TOKEN of at least ${MIN_PUBLIC_AGENT_TOKEN_LENGTH} characters, e.g. the output of: openssl rand -hex 32`
+  return null
+}

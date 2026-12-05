@@ -2,6 +2,7 @@
 
 import { useT } from '@linedesk/i18n/react'
 import { type ReactNode, useCallback, useState } from 'react'
+import type { HelpArticle } from '../help.ts'
 import { LinkButton } from '../ui/AppLink.tsx'
 import type { SelectOption } from '../ui/controls.tsx'
 import { Card, Input, Textarea } from '../ui/form.tsx'
@@ -18,13 +19,23 @@ type SectionProps = {
   description?: ReactNode
   /** Secondary detail, behind a (?) next to the title. */
   help?: HelpContent
+  /** The help article about this section (help.ts). */
+  learnMore?: HelpArticle
   actions?: ReactNode
   children: ReactNode
 }
 
-export function Section({ id, title, description, help, actions, children }: SectionProps) {
+export function Section({ id, title, description, help, learnMore, actions, children }: SectionProps) {
   return (
-    <Card id={id} className="st-sec" title={title} description={description} help={help} actions={actions}>
+    <Card
+      id={id}
+      className="st-sec"
+      title={title}
+      description={description}
+      help={help}
+      learnMore={learnMore}
+      actions={actions}
+    >
       {children}
     </Card>
   )

@@ -12,7 +12,7 @@ import {
   phonePlaceholder,
 } from '@linedesk/actions'
 import { z } from 'zod'
-import { capitalizeName, readDigits, readLetters, spokenDigits, spokenEmail, spokenLetters } from './spoken.ts'
+import { capitalizeName, readDigits, readLetters, spokenDigits, spokenEmail } from './spoken.ts'
 
 /** Not ok: `problem` says what to do; `ask` marks a question back to the caller (which of two days), not a wrong value. */
 export type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string; ask?: boolean }
@@ -38,6 +38,8 @@ export interface Collector<Args extends Record<string, unknown>, T> {
   instructions: string
   /** The first question. */
   ask: string
+  /** Taken as the caller says it: recording the value ends the step, with no read-back and no confirmation. */
+  asSaid?: true
 }
 
 const ok = <T>(value: T): Parsed<T> => ({ ok: true, value })
@@ -148,64 +150,40 @@ export function phoneCollector(what = 'callback number', country = 'US'): Collec
   }
 }
 
-// ---------- name, last name spelled ----------
+// ---------- name, taken as said ----------
 
-/** `checkSpelling`: the spelling differs from the last name as heard, so the read-back spells it (LIN-386). */
-export type FullName = { first: string; last: string; checkSpelling?: true }
+export type FullName = { first: string; last: string }
 const hasLetters = (s: string) => /\p{L}/u.test(s)
 const clean = (s: string | null | undefined) => {
   const v = s?.trim().replace(/^["']|["']$/g, '')
   return v && !/^(null|none|n\/a|unknown)$/i.test(v) ? v : ''
 }
 
-/** Whether two spellings have the same letters, case, spaces, dashes and apostrophes aside ("O'Brien", "obrien"). */
-const sameLetters = (a: string, b: string) => {
-  const letters = (s: string) => s.toLocaleLowerCase().replace(/[^\p{L}]/gu, '')
-  return letters(a) !== '' && letters(a) === letters(b)
-}
-
-export const nameCollector: Collector<
-  { first_name: string; last_name: string; last_name_spelled?: string | null },
-  FullName
-> = {
+/**
+ * The caller's name, taken exactly as they said it the first time: no read-back, no confirmation, never spelled
+ * (Tim's decision of 2026-12-02: asking every caller to spell and confirm the name annoyed them).
+ */
+export const nameCollector: Collector<{ first_name: string; last_name: string }, FullName> = {
   kind: 'name',
   label: 'name',
   parameters: z.object({
-    first_name: z.string().describe('First name as the caller said it.'),
-    last_name: z.string().describe('Last name as the caller said it.'),
-    last_name_spelled: z
-      .string()
-      .nullish()
-      .describe(
-        'The last name exactly as the caller spelled it, letter by letter or with words like "R as in Romeo"; omit until they spelled it.',
-      ),
+    first_name: z.string().describe('First name as the caller said it; empty if they gave only a last name.'),
+    last_name: z.string().describe('Last name as the caller said it; empty if they gave only one name.'),
   }),
   parse(args) {
     const first = clean(args.first_name)
-    const said = clean(args.last_name)
-    const spelled = args.last_name_spelled ? spokenLetters(args.last_name_spelled) : null
-    if (!first) return problem('The first name is missing. Ask for it.')
-    if (!said && !spelled) return problem('The last name is missing. Ask for it.')
-    if (!hasLetters(first) || (!spelled && !hasLetters(said)))
+    const last = clean(args.last_name)
+    if (!first && !last) return problem('The name is missing. Ask for it.')
+    if ((first && !hasLetters(first)) || (last && !hasLetters(last)))
       return problem('That does not sound like a name. Ask again.')
-    if (!spelled)
-      return problem(
-        `Got "${capitalizeName(first)} ${capitalizeName(said)}". Now ask the caller to spell the last name, letter by letter.`,
-      )
-    const name = { first: capitalizeName(first), last: capitalizeName(spelled) }
-    return ok(sameLetters(said, spelled) ? name : { ...name, checkSpelling: true })
+    return ok({ first: first ? capitalizeName(first) : '', last: last ? capitalizeName(last) : '' })
   },
-  display: n => `${n.first} ${n.last}`,
-  // The caller just spelled it: the letters are read back only when they differ from the name as heard (LIN-386).
-  readBack: n =>
-    n.checkSpelling ? `${n.first} ${n.last}, last name spelled ${readLetters(n.last)}` : `${n.first} ${n.last}`,
-  readBackInLanguage: n =>
-    n.checkSpelling
-      ? `Read it back to the caller in the language you are speaking, in that language's words: the name "${n.first} ${n.last}", then the last name letter by letter, "${readLetters(n.last)}", and ask if it is right.`
-      : `Read the name "${n.first} ${n.last}" back to the caller in the language you are speaking, and ask if it is right.`,
+  display: n => [n.first, n.last].filter(Boolean).join(' '),
+  readBack: n => [n.first, n.last].filter(Boolean).join(' '),
+  asSaid: true,
   instructions:
-    'You collect the caller\'s first and last name. Then ask them to spell the last name. Callers spell letter by letter ("R U I Z"), with the phonetic alphabet ("Romeo Uniform India Zulu") or "R as in Robert"; pass the spelling as they said it in last_name_spelled. Names may have dashes or apostrophes (Mary-Jane, O\'Brien). Only a name the caller said about themselves counts: the assistant\'s own name from the greeting, the owner\'s or a staff member\'s name is never the caller\'s; if you only have their last name, ask for the first name.',
-  ask: 'Ask for their first and last name (if they already said it, ask them to spell the last name).',
+    "You collect the caller's name. Take whatever name the caller gives the first time (one name alone is fine) and record it at once: never ask for a first or last name they did not give, and never ask them to repeat, spell or confirm it, and never say it back to them. Only words in which the caller says their own name count: the assistant's own name from the greeting, the owner's or a staff member's name, the name of a business or restaurant, and anything else the caller says are never the caller's name.",
+  ask: 'Ask for their name.',
 }
 
 // ---------- name, not spelled (Japanese, Chinese, Korean, Hindi) ----------

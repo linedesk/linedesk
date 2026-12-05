@@ -47,6 +47,10 @@ const OAUTH_RETURN = 'the provider (calendar, mailbox, app) sends the browser ba
 /** Routes the web app calls that a personal key does not, with the reason (or the way a key does the same). */
 export const BROWSER_ONLY_ROUTES: ReadonlyMap<string, string> = new Map([
   ['/v1/shape/:table', 'read sync streams tables to the browser; a key reads rows with the records.list action'],
+  [
+    '/v1/poll/:table',
+    'read sync without Electric polls tables for the browser; a key reads rows with the records.list action',
+  ],
   ['/v1/workspaces', 'a key makes a workspace with the workspace.create action'],
   ['/v1/workspaces/country-hint', SESSION],
   ['/v1/account/password', SESSION],
@@ -68,6 +72,7 @@ export const BROWSER_ONLY_ROUTES: ReadonlyMap<string, string> = new Map([
   ['/v1/branding/manifest.webmanifest', 'public, before sign-in'],
   ['/v1/branding/logo.png', 'public, before sign-in'],
   ['/v1/signup/config', 'public, the sign-up page before sign-in'],
+  ['/v1/countries/coverage', "public, the carrier's countries and prices for the sign-up page and the phone step"],
   ['/v1/signup/code', 'public, the sign-up page asks for an email code'],
   ['/v1/signup/provider', 'public, the sign-up page before a sign-in provider'],
   ['/v1/signup', 'the sign-up page, signed in with an email code'],

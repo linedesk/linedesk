@@ -28,6 +28,7 @@ import * as mail from './mail.ts'
 import * as membership from './membership.ts'
 import * as notifications from './notifications.ts'
 import * as numberBuy from './number-buy.ts'
+import * as numberRequests from './number-requests.ts'
 import * as oauth from './oauth.ts'
 import * as onboarding from './onboarding.ts'
 import * as outbound from './outbound.ts'
@@ -49,6 +50,7 @@ import * as signupAccess from './signup-access.ts'
 import * as star from './star.ts'
 import * as systemPrompt from './system-prompt.ts'
 import * as team from './team.ts'
+import * as texts from './texts.ts'
 import * as transfer from './transfer.ts'
 import * as userAvatar from './user-avatar.ts'
 import * as voiceFailure from './voice-failure.ts'
@@ -99,7 +101,10 @@ export * from './mail.ts'
 export * from './membership.ts'
 export * from './nearby-area-codes.ts'
 export * from './notifications.ts'
+export * from './country-coverage.ts'
 export * from './number-buy.ts'
+export * from './number-choice.ts'
+export * from './number-requests.ts'
 export * from './oauth.ts'
 export * from './onboarding.ts'
 export * from './openapi.ts'
@@ -129,6 +134,7 @@ export * from './spoken-lines.ts'
 export * from './star.ts'
 export * from './system-prompt.ts'
 export * from './team.ts'
+export * from './texts.ts'
 export * from './transfer.ts'
 export * from './trial-link.ts'
 export * from './usage-level.ts'
@@ -223,6 +229,20 @@ const all = [
   numberBuy.germanNumbersGet,
   numberBuy.germanNumbersSet,
   numberBuy.germanNumbersGroup,
+  numberRequests.numbersWithDocumentsGet,
+  numberRequests.numbersWithDocumentsSet,
+  numberRequests.numberRequestRequirements,
+  numberRequests.numberRequestAreas,
+  numberRequests.numberRequestGetProfile,
+  numberRequests.numberRequestSaveProfile,
+  numberRequests.numberRequestCopyProfile,
+  numberRequests.numberRequestUploadDocument,
+  numberRequests.numberRequestDeleteDocument,
+  numberRequests.numberRequestCreate,
+  numberRequests.numberRequestLetterOfIntent,
+  numberRequests.numberRequestList,
+  numberRequests.numberRequestRefresh,
+  numberRequests.numberRequestCancel,
   carrier.carrierSet,
   carrier.carrierGet,
   carrier.carrierTest,
@@ -232,6 +252,7 @@ const all = [
   carrier.sipTrunkConnectNumber,
   carrier.sipTrunkNewPassword,
   carrier.sipTrunkSetOutbound,
+  carrier.sipTrunkSetTrusted,
   carrier.sipTrunkTestCall,
   settings.assistantStartTestCall,
   settings.workspaceGetSettings,
@@ -281,6 +302,7 @@ const all = [
   apps.appDisconnect,
   apps.appUpdateSettings,
   apps.appPushes,
+  apps.integrationAvailable,
   shopify.shopifyCallContext,
   shopify.shopifyFindOrders,
   shopify.shopifyFindProducts,
@@ -342,6 +364,7 @@ const all = [
   admin.userImpersonate,
   admin.impersonationStop,
   admin.impersonationSetEdits,
+  admin.impersonationAccount,
   admin.setupEmailsGet,
   admin.setupEmailsSet,
   admin.founderEmailGet,
@@ -366,6 +389,7 @@ const all = [
   billingAdmin.billingSetCap,
   billingAdmin.billingSetConcurrency,
   billingAdmin.billingMoveWorkspace,
+  billingAdmin.billingRequireCheckout,
   billingAdmin.billingTransferOwner,
   billingAdmin.billingReviewHold,
   billingAdmin.billingRulesSet,
@@ -440,6 +464,8 @@ const all = [
   billingPage.billingWorkspaceUsage,
   signupAccess.signupAccessGet,
   signupAccess.signupAccessSet,
+  signupAccess.countryPricesGet,
+  signupAccess.countryPricesDecide,
   workspaceCreation.workspaceCreate,
   team.teamList,
   team.teamInvite,
@@ -497,6 +523,8 @@ const all = [
   knowledge.knowledgeQuestionDismiss,
   business.businessSearch,
   business.businessImport,
+  texts.workspaceSetTexts,
+  texts.messageSendText,
 ] as ActionDef[]
 
 /** The registry: every action by name. */

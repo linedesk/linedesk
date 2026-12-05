@@ -210,6 +210,11 @@ export const providerMeta: Record<ProviderName, Meta> = {
     blurb: msg('admin.provider.blurb.fcm'),
     keysUrl: 'https://console.firebase.google.com/',
   },
+  telnyx_sms: {
+    mark: { icon: 'phone' },
+    blurb: msg('admin.provider.blurb.telnyx_sms'),
+    keysUrl: 'https://portal.telnyx.com/#/api-keys',
+  },
 }
 
 /**

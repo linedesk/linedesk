@@ -904,3 +904,14 @@ a.as-chip:hover {
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+
+/* The recording hint under a greeting: the warning icon, one line of text and its buttons in a row. */
+.as-recording-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.as-recording-hint > .k-btn {
+  flex: none;
+}

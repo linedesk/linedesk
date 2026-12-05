@@ -15,6 +15,10 @@
 
 ## Every doc
 
+**Use it**
+
+- [help/](help/README.md): help articles for the people who use Linedesk, shown at [linedesk.ai/help](https://linedesk.ai/help) and linked from the app ("Learn more")
+
 **Run it**
 
 - [hosting.md](hosting.md): put Linedesk on a server: providers, sizes, the one-command install, your own domain, calls to other countries, billing your own workspaces

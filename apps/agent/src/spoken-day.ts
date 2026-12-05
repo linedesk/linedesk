@@ -6,7 +6,7 @@ export type Day = { date: string } | { ask: string } | { unknown: string }
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
-const addDays = (iso: string, days: number) => {
+export const addDays = (iso: string, days: number) => {
   const [y, m, d] = iso.split('-').map(Number)
   return new Date(Date.UTC(y!, m! - 1, d! + days, 12)).toISOString().slice(0, 10)
 }

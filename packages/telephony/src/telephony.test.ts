@@ -364,6 +364,18 @@ describe('telnyx adapter', () => {
     expect((await devProvider.searchNumbers({ country: 'DE', numberType: 'national', limit: 1 }))[0]!.e164).toMatch(/^\+4932/)
   })
 
+  test('a toll-free number is searched by its type without an area code, after the toll-free requirements (LIN-963)', async () => {
+    const { provider, calls } = mockTelnyx(c =>
+      c.path.startsWith('/regulatory_requirements') ? { json: { data: [] } } : telnyxAccount()(c),
+    )
+    await provider.searchNumbers({ country: 'CA', limit: 5, numberType: 'toll_free' })
+    expect(calls.map(c => c.path.split('?')[0])).toEqual(['/regulatory_requirements', '/available_phone_numbers'])
+    expect(calls[0]!.path).toContain('filter[phone_number_type]=toll_free')
+    expect(calls[1]!.path).toContain('filter[phone_number_type]=toll_free')
+    expect(calls[1]!.path).not.toContain('national_destination_code')
+    expect((await devProvider.searchNumbers({ country: 'US', numberType: 'toll_free', limit: 1 }))[0]!.e164).toBe('+18005550100')
+  })
+
   test('findNumber looks the number up and never orders', async () => {
     const owned = mockTelnyx(telnyxAccount({ owned: true }))
     expect(await owned.provider.findNumber(NUMBER)).toEqual({ e164: NUMBER, providerRef: 'num_1' })

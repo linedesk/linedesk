@@ -172,6 +172,22 @@ describe('Server admin', () => {
   })
 })
 
+describe('support access (LIN-950)', () => {
+  test('sees the ready request without the store’s install link', async () => {
+    const actor: Actor = {
+      actorId: ws.owner.userId,
+      role: 'owner',
+      workspaceId: ws.id,
+      permissions: rolePermissions.owner,
+      impersonation: { by: admin.userId, sessionId: 'imp_test', expiresAt: new Date(Date.now() + 3_600_000) },
+    }
+    const res = await db.transaction(tx =>
+      runHandler({ tx, actor, now: new Date().toISOString() }, actions.get('shopify.setupStatus')!, {}),
+    )
+    expect(res.data).toMatchObject({ request: { shop: SHOP, status: 'ready', installUrl: null } })
+  })
+})
+
 describe('the installed app opens Linedesk (GET /v1/apps/open/shopify)', () => {
   const params = () => ({
     shop: SHOP,

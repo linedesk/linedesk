@@ -13,10 +13,9 @@
 // no number or an unknown option prints the usage and changes nothing.
 // Usage: pnpm --filter @linedesk/agent setup-sip [--outbound] <+15035550142 ...> | --print-allowed-addresses
 import { countriesOfNumbers, parseCountryList } from '@linedesk/actions'
-import { transferOutboundSipFromEnv } from '@linedesk/telephony'
+import { inboundAllowlistFromEnv, transferOutboundSipFromEnv } from '@linedesk/telephony'
 import { RoomAgentDispatch, RoomConfiguration, SipClient } from 'livekit-server-sdk'
 import { AGENT_NAME, livekitHttpUrl, requireLivekitEnv, runScript } from './env.ts'
-import { inboundAllowlistFromEnv } from './inbound-allowlist.ts'
 import { parseSetupSipArgs } from './setup-args.ts'
 import {
   ensureInboundTrunk,

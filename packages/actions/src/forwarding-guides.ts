@@ -36,6 +36,7 @@ import {
   type SettingsGuide,
 } from './forwarding-guides/shared.ts'
 import { english, type Words } from './words.ts'
+import { WITH_THE } from './phone-input.ts'
 
 export type {
   DialCode,
@@ -831,7 +832,8 @@ export function abroadWarning(
   guide?: ForwardingGuide | null,
 ): { kind: 'blocked' | 'abroad'; text: string } | null {
   if (!country || country === OTHER_COUNTRY) return null
-  const where = countryName(country)
+  // English guide text: "the United Kingdom", "Germany".
+  const where = `${WITH_THE.has(country.toUpperCase()) ? 'the ' : ''}${countryName(country)}`
   // A carrier that forwards only within its country refuses a number of another country even on the same calling
   // code (a US number from a Canadian line).
   const own = phoneCountry(e164)

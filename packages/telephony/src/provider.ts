@@ -13,8 +13,9 @@ export interface NumberSearch {
    * documents is searched instead of refused (`country_requirements`).
    */
   withRequirements?: boolean
-  /** Local numbers (the default) or national ones (Germany 032: no area code). */
-  numberType?: 'local' | 'national'
+  /** Local numbers (the default), or another type without an area code: national (Germany 032), toll-free or mobile
+   *  (LIN-963: US, Canadian and Puerto Rican toll-free numbers bought at once). */
+  numberType?: RegulatedNumberType
 }
 
 /** How a number is bought: with the install's approved requirement group when the country needs one (Germany 032). */
@@ -143,8 +144,148 @@ export interface SipRouteOptions {
   secure?: boolean
 }
 
+/** The kinds of number a country with documents sells (country-coverage.ts `numberType`). */
+export type RegulatedNumberType = 'local' | 'national' | 'mobile' | 'shared_cost' | 'toll_free'
+
+/**
+ * What one requirement asks for, as the carrier names it: a text, an address (the carrier's own address object), a
+ * document, or an `action` the business takes at the carrier itself (an identity check by video): Linedesk cannot
+ * hand that in, so a country and type with one is not offered.
+ */
+export type CarrierRequirementType = 'textual' | 'address' | 'document' | 'action'
+
+/** The carrier's rules for a value (Telnyx `acceptance_criteria`); absent: none. */
+export interface RequirementAcceptance {
+  regex?: string
+  minLength?: number
+  maxLength?: number
+  /** The only values it takes (a pick list). */
+  values?: string[]
+}
+
+/**
+ * One requirement of the carrier for numbers of a country and type (Telnyx `requirement_types`). `id` is the same for
+ * the same requirement in every country, so a value given once is reused. `description` and `example` are the
+ * carrier's own words (English), shown as such.
+ */
+export interface CarrierRequirement {
+  id: string
+  name: string
+  type: CarrierRequirementType
+  description?: string
+  example?: string
+  acceptance: RequirementAcceptance
+}
+
+/** A postal address as the carrier keeps it (Telnyx: POST /addresses). */
+export interface RegulatoryAddress {
+  businessName: string
+  firstName: string
+  lastName: string
+  street: string
+  extendedAddress?: string
+  locality: string
+  administrativeArea?: string
+  postalCode: string
+  /** ISO 3166-1 alpha-2. */
+  countryCode: string
+  phoneNumber?: string
+  customerReference?: string
+}
+
+/** A file handed to the carrier for a requirement. */
+export interface RegulatoryFile {
+  filename: string
+  contentType: string
+  content: Uint8Array
+  customerReference?: string
+}
+
+/** Where the carrier's review of a requirement group stands (Telnyx's statuses, `-` written as `_`). */
+export type KycGroupStatus = 'unapproved' | 'pending_approval' | 'approved' | 'declined' | 'expired'
+
+/** A requirement group as the number request flow reads it. */
+export interface KycGroup {
+  ref: string
+  status: KycGroupStatus
+  /** Why it was declined, in the carrier's words. */
+  reason?: string
+  /** The requirements the carrier objected to, with its words when it gave some. */
+  declined?: { requirementId: string; reason?: string }[]
+}
+
+/** Where a number order stands: `pending` until every requirement is approved, then `success` (the number is on the account). */
+export type NumberOrderStatus = 'pending' | 'success' | 'failure' | 'cancelled'
+
+export interface NumberOrder {
+  ref: string
+  status: NumberOrderStatus
+  e164: string
+  requirementsMet: boolean
+  /** The number on the account, once the order succeeded. */
+  number?: OwnedNumber
+  reason?: string
+}
+
+/**
+ * A carrier webhook about a number order, verified, in one shape. It only says which order changed: the API reads it
+ * again from the carrier (`getNumberOrder`) and never takes its state from the webhook body.
+ */
+export interface RegulatoryEvent {
+  id: string
+  kind: 'number_order' | 'requirement_group'
+  /** The carrier's id of the order or group, when the event names it. */
+  ref?: string
+  /** The `customer_reference` Linedesk set (the request's id), when the event carries it. */
+  customerReference?: string
+  providerEventType: string
+}
+
+/**
+ * Numbers in countries whose carrier checks the business first (docs/numbers-kyc.md). Every write costs money or puts
+ * the business's documents at the carrier: only the number request flow (apps/api/src/number-requests.ts) calls it,
+ * never a test with a real key.
+ */
+export interface RegulatoryNumbers {
+  /** What the carrier needs before it activates a number of `type` in `country` (ordering); none: []. Reads only. */
+  requirements(country: string, type: RegulatedNumberType): Promise<CarrierRequirement[]>
+  /** The places the carrier has numbers of `type` in stock, by name (its inventory); none known: []. Reads only. */
+  localities(country: string, type: RegulatedNumberType): Promise<string[]>
+  /** Free numbers of `type` (e164), in `locality` when given. Reads only. */
+  availableNumbers(search: {
+    country: string
+    type: RegulatedNumberType
+    locality?: string
+    limit: number
+  }): Promise<string[]>
+  /** Stores an address at the carrier; its id is the value of an address requirement. */
+  createAddress(address: RegulatoryAddress): Promise<string>
+  /** Uploads a document; its id is the value of a document requirement. */
+  uploadDocument(file: RegulatoryFile): Promise<string>
+  /** A requirement group with every value, submitted for the carrier's review. */
+  submitRequirementGroup(group: {
+    country: string
+    type: RegulatedNumberType
+    customerReference: string
+    values: { requirementId: string; value: string }[]
+  }): Promise<KycGroup>
+  getRequirementGroup(ref: string): Promise<KycGroup>
+  /** Orders `e164` with the group: pending at the carrier until the group is approved. Costs money once it completes. */
+  orderNumber(order: { e164: string; requirementGroupRef: string; customerReference: string }): Promise<NumberOrder>
+  getNumberOrder(ref: string): Promise<NumberOrder>
+  /**
+   * Cancels a pending order, so no number lands on the account later. Safe to repeat. Answers the order as it stands:
+   * `cancelled` once cancelled, else what it was (`success`: the number is on the account already).
+   */
+  cancelNumberOrder(ref: string): Promise<NumberOrder>
+  /** Verifies and parses a number order webhook; null for any other event. Throws TelephonyError if not signed. */
+  parseRegulatoryWebhook(request: WebhookRequest): RegulatoryEvent | null
+}
+
 export interface TelephonyProvider {
   readonly name: ProviderName
+  /** Numbers in countries whose carrier checks the business first. Absent: such countries cannot be ordered in. */
+  readonly regulatory?: RegulatoryNumbers
   searchNumbers(search: NumberSearch): Promise<AvailableNumber[]>
   /** Numbers the account owns, at most `limit`. Only reads: "Test connection" for a workspace's own carrier. */
   listNumbers(limit: number): Promise<OwnedNumber[]>

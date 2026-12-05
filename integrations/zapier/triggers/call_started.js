@@ -23,7 +23,6 @@ module.exports = hookTrigger({
     caller_company: null,
     caller_email: 'sam@example.com',
     caller_contact_id: 'ct_sam',
-    caller_verified: true,
     caller_details: null,
   },
   outputFields: [
@@ -37,6 +36,5 @@ module.exports = hookTrigger({
     { key: 'caller_email', label: 'Caller Email' },
     { key: 'caller_contact_id', label: 'Contact ID' },
     ...nestedCaller,
-    { key: 'caller_verified', label: 'Caller Number Verified', type: 'boolean' },
   ],
 })

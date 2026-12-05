@@ -41,6 +41,7 @@ import {
   draftProblems,
   looksLikeWebsite,
   manualProposal,
+  type ProblemField,
   type ProfileDraft,
   type ProviderProblem,
   profileSave,
@@ -48,6 +49,7 @@ import {
   providerProblem,
   renameBusiness,
   savedProposal,
+  shownProblems,
   shownTimeZone,
   sourcesLine,
   switchKind,
@@ -575,6 +577,16 @@ function FindForm({
   )
 }
 
+const FIELD_SELECTOR = 'input, textarea, select, [contenteditable="true"]'
+
+/** Continue with a problem: the first field that has one gets the focus, so its line is read out and seen. */
+function focusFirstProblem(problems: Partial<Record<ProblemField, string>>) {
+  const first = (['name', 'kind', 'phone', 'website'] as const).find(f => problems[f])
+  if (!first) return
+  const id = { name: 'ob-biz-name', kind: 'ob-biz-kind', phone: 'ob-biz-phone', website: 'ob-biz-web' }[first]
+  requestAnimationFrame(() => document.getElementById(id)?.focus())
+}
+
 /** "Choose…" until the owner picks one, when the lookup did not tell the kind of business. */
 const NO_KIND = ''
 
@@ -614,7 +626,8 @@ function ReviewProfile({
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(proposal, language))
   // Another country picked (or the workspace's loaded): the default texts follow its language, during render.
   if (draft.language !== language) setDraft(draftInLanguage(draft, language, assistant.name))
-  // A workspace on a Linedesk Cloud bill is served only in the sign-up countries: a business elsewhere stops here.
+  // A workspace on a Linedesk Cloud bill is served only in the countries its owner may sign up in (every country but
+  // the excluded ones, invite-only ones for invited addresses): a business elsewhere stops here.
   const served = settings?.servedCountries ?? null
   const notServed = countryNotServed(country, served)
   // The time zone: the workspace's (set when it was made, from its country), the listing's when Google has one, until
@@ -625,16 +638,35 @@ function ReviewProfile({
   const [changingWebsite, setChangingWebsite] = useState(false)
   const zone = shownTimeZone(pickedZone, draft, savedZone)
   function pickCountry(next: string) {
+    setEdited(true)
     setPickedCountry(next)
     const followed = zoneForCountry(next, zone)
     if (followed && followed !== zone) setPickedZone(followed)
   }
   const problem = draftProblem(draft)
-  const problems = draftProblems(draft)
-  const set = (change: Partial<ProfileDraft>) => setDraft(d => ({ ...d, ...change }))
+  // A field's problem shows once the owner changed that field or tried Continue, never as the page opens (an empty
+  // kind of business is not a mistake yet).
+  const [tried, setTried] = useState(false)
+  const [touched, setTouched] = useState<ReadonlySet<ProblemField>>(() => new Set())
+  const problems = shownProblems(draftProblems(draft), touched, tried)
+  // Anything changed here: Esc no longer throws the form away (it may only close a list or a suggestion).
+  const [edited, setEdited] = useState(false)
+  const touch = (field?: ProblemField) => {
+    setEdited(true)
+    if (field && !touched.has(field)) setTouched(new Set([...touched, field]))
+  }
+  const set = (change: Partial<ProfileDraft>, field?: ProblemField) => {
+    touch(field)
+    setDraft(d => ({ ...d, ...change }))
+  }
 
   function save() {
-    if (problem || notServed) return
+    if (notServed) return
+    if (problem) {
+      setTried(true)
+      focusFirstProblem(draftProblems(draft))
+      return
+    }
     const { assistant: changes, hours, rename } = profileSave(draft, assistant.business_profile, businessName)
     void run('assistant.update', { assistantId: assistant.id, ...changes })
     // Saved as set only what the owner picked: a country left as shown stays Automatic, so a number connected later
@@ -667,7 +699,14 @@ function ReviewProfile({
     }
     onNext()
   }
-  useSetupKeys({ onEnter: save, onEscape: onBack })
+  // Esc goes back only while nothing was changed and no field has the focus: in a field it closes the browser's
+  // suggestions, and it never throws away what the owner typed (Back does that, on purpose).
+  useSetupKeys({
+    onEnter: save,
+    onEscape: () => {
+      if (!edited && !document.activeElement?.matches(FIELD_SELECTOR)) onBack()
+    },
+  })
 
   const heading = fromGoogle
     ? draft.name.trim()
@@ -677,7 +716,7 @@ function ReviewProfile({
       ? t('onboarding.business.review.about', { name: draft.name.trim() })
       : t(word('onboarding.business.review.aboutYours'))
 
-  // A business in a country not served yet: the step stops here. Only the calm "not yet" note and the country (to pick
+  // A business in a country not served: the step stops here. Only the calm "not yet" note and the country (to pick
   // the right one when the listing's is wrong); Back looks the business up again. Nothing else to fill in.
   if (notServed)
     return (
@@ -685,11 +724,9 @@ function ReviewProfile({
         <div className="ob-body">
           <StepHead title={heading} />
           <Note tone="info" title={t('auth.signup.notYetTitle')} role="status">
-            {t('onboarding.business.notServedIn', {
+            {t('onboarding.business.notServedHere', {
               brand: brandName(),
               country: phoneCountryName(country, i18n()),
-              // The countries it is served in (servedCountries), named in the reader's language.
-              countries: i18n().format.list((served ?? []).map(c => phoneCountryName(c, i18n()))),
             })}
           </Note>
           <FormField
@@ -720,7 +757,10 @@ function ReviewProfile({
           <TextInput
             id="ob-biz-name"
             value={draft.name}
-            onChange={v => setDraft(d => renameBusiness(d, v))}
+            onChange={v => {
+              touch('name')
+              setDraft(d => renameBusiness(d, v))
+            }}
             invalid={!!problems.name}
           />
         </FormField>
@@ -735,7 +775,11 @@ function ReviewProfile({
             label={t('onboarding.business.field.kind')}
             value={draft.kind ?? NO_KIND}
             options={kindOptions()}
-            onChange={kind => kind && setDraft(d => switchKind(d, kind))}
+            onChange={kind => {
+              if (!kind) return
+              touch('kind')
+              setDraft(d => switchKind(d, kind))
+            }}
           />
         </FormField>
         <div className="ob-biz-pair">
@@ -756,7 +800,7 @@ function ReviewProfile({
               value={draft.phone}
               defaultCountry={country}
               autoComplete="off"
-              onChange={v => set({ phone: v })}
+              onChange={v => set({ phone: v }, 'phone')}
               invalid={!!problems.phone}
             />
           </FormField>
@@ -767,7 +811,7 @@ function ReviewProfile({
                 value={draft.website}
                 onChange={v => {
                   setChangingWebsite(true)
-                  set({ website: v })
+                  set({ website: v }, 'website')
                 }}
                 invalid={!!problems.website}
                 placeholder={t('onboarding.business.field.websitePlaceholder')}
@@ -816,7 +860,14 @@ function ReviewProfile({
               help={t('settings.general.timeZone.tip')}
             >
               {/* Not asked before, so a plain field: the owner checks it here (the country above was given already). */}
-              <TimeZoneSelect id="ob-biz-zone" value={zone} onChange={setPickedZone} />
+              <TimeZoneSelect
+                id="ob-biz-zone"
+                value={zone}
+                onChange={z => {
+                  setEdited(true)
+                  setPickedZone(z)
+                }}
+              />
             </FormField>
           )}
         </div>
@@ -876,7 +927,7 @@ function ReviewProfile({
         {/* The greeting with the business's name is saved too; the owner hears and edits it in the next step. */}
         {fromGoogle && <GoogleMapsCredit />}
       </div>
-      <Foot onBack={onBack} onContinue={save} canContinue={!problem} />
+      <Foot onBack={onBack} onContinue={save} />
     </>
   )
 }

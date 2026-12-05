@@ -55,7 +55,21 @@ test('a slow tool with no words before it: the filler, once it runs a moment', a
   await vi.advanceTimersByTimeAsync(FILLER_AFTER_MS - 1)
   expect(say).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
-  expect(say).toHaveBeenCalledExactlyOnceWith('Let me look up order 1234.')
+  expect(say).toHaveBeenCalledExactlyOnceWith('Let me look up order 1234.', expect.any(Function))
+})
+
+// Staging 2026-12-03: the realtime filler's audio took seconds to make, the calendar answered meanwhile, and its reply
+// still waited for the filler to play.
+test('the filler asks the tool again right before it plays: one done by then is not said', async () => {
+  const { session: s } = session()
+  let done = false
+  const say = vi.fn(async (_line: string, _wanted: () => boolean) => {})
+  toolFiller(s, say)(replyOf(), () => !done, { waiting: 'Let me check the times.' })
+  await vi.advanceTimersByTimeAsync(FILLER_AFTER_MS)
+  const wanted = say.mock.calls[0]![1]
+  expect(wanted()).toBe(true)
+  done = true
+  expect(wanted()).toBe(false)
 })
 
 test('no filler when the tool answered quickly, the assistant said something, its words still play, the caller talks, or the model wrote no sentence', async () => {
@@ -133,7 +147,7 @@ test('a long wait: the caller hears once that it takes longer, never over speech
   await vi.advanceTimersByTimeAsync(STILL_AFTER_MS - 1)
   expect(say).not.toHaveBeenCalled() // the assistant spoke before the tool: no first filler
   await vi.advanceTimersByTimeAsync(1)
-  expect(say).toHaveBeenLastCalledWith('Still on it.')
+  expect(say).toHaveBeenLastCalledWith('Still on it.', expect.any(Function))
   await vi.advanceTimersByTimeAsync(20_000)
   expect(say).toHaveBeenCalledTimes(1) // once only
   running = false
@@ -189,7 +203,7 @@ test('the long-wait line is the fixed one of the call language', async () => {
     {},
   )
   await vi.advanceTimersByTimeAsync(STILL_AFTER_MS)
-  expect(say).toHaveBeenCalledWith('Das dauert etwas länger, ich bin noch dran.')
+  expect(say).toHaveBeenCalledWith('Das dauert etwas länger, ich bin noch dran.', expect.any(Function))
   running = false
 })
 

@@ -21,7 +21,6 @@ import {
   CALLER_NOTE_MAX_CHARS,
   CHANGE_BOOKING_INSTRUCTIONS,
   CHANGE_LISTED_BOOKING_INSTRUCTIONS,
-  CHANGE_LISTED_BOOKING_NAME_CHECKED,
   callerHistoryInstructions,
   callerIdInstructions,
   callerNoteOf,
@@ -717,7 +716,7 @@ test('cancel or move: the privacy core stays in the prompt, the rest is with the
   expect(CHANGE_BOOKING_INSTRUCTIONS).not.toMatch(/do not guess|the tools use the name/)
 })
 
-test('"Ask for the booking name before changing an appointment" (off by default) keeps the name back when bookings can change', () => {
+test('listed bookings: the assistant may name the caller and their appointments; a stored "ask_booking_name" is ignored', () => {
   const linda = {
     name: 'Linda Park',
     note: null,
@@ -739,19 +738,8 @@ test('"Ask for the booking name before changing an appointment" (off by default)
   const off = buildInstructions(assistant(), null, booking, [], linda)
   expect(off).not.toMatch(/Never say this name|never say the name an appointment is booked under/)
   expect(off).toContain(CHANGE_LISTED_BOOKING_INSTRUCTIONS)
-  const on = buildInstructions(assistant({ behaviours: { ask_booking_name: true } }), null, booking, [], linda)
-  expect(on).toMatch(/Never say this name to the caller before they say it themselves/)
-  expect(on).toContain(CHANGE_LISTED_BOOKING_NAME_CHECKED)
-  // No booking changes on this call: nothing to keep back.
-  expect(
-    buildInstructions(
-      assistant({ behaviours: { ask_booking_name: true } }),
-      null,
-      { ...booking, canChangeBookings: false },
-      [],
-      linda,
-    ),
-  ).not.toMatch(/Never say this name/)
+  // A switch stored by an older version is ignored.
+  expect(buildInstructions(assistant({ behaviours: { ask_booking_name: true } }), null, booking, [], linda)).toBe(off)
 })
 
 test('no business hours set: the assistant is told it does not know them, so it makes none up', () => {

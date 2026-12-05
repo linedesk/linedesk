@@ -21,6 +21,7 @@ import { useRun } from '../store.tsx'
 import { changedByLabel } from '../team/team-model.ts'
 import { appLink } from '../ui/AppLink.tsx'
 import { Switch } from '../ui/controls.tsx'
+import { LearnMore } from '../ui/form.tsx'
 import { Loading } from '../ui/LoadStates.tsx'
 import { SettingRow, SkeletonSettingRows } from '../ui/SettingRow.tsx'
 import { permissionText, useNotificationPermission } from './notificationPermission.ts'
@@ -198,7 +199,7 @@ export function Notifications() {
         {null}
       </Loading>
       <p className="help">
-        <WhoHearsLine />
+        <WhoHearsLine /> <LearnMore article="notifications" />
       </p>
     </div>
   )
@@ -317,7 +318,7 @@ function OwnNotifications({ settings }: { settings: NotificationSettingsData }) 
       {settings.changedBy && <p className="help">{changedByLabel(settings.changedBy)}</p>}
       {several && <p className="help">{t('account.notify.perWorkspace')}</p>}
       <p className="help">
-        <WhoHearsLine />
+        <WhoHearsLine /> <LearnMore article="notifications" />
       </p>
     </div>
   )

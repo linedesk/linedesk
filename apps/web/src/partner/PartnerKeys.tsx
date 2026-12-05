@@ -29,7 +29,9 @@ import { StepUpFields, StepUpSubmit, useKeyStepUp } from '../settings/account/Ke
 import { callAction } from '../settings/settings-api.ts'
 import { Select } from '../ui/controls.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
-import { Card, Dialog, FormField, SecretInput } from '../ui/form.tsx'
+import { useDialogValue } from '../shell/dialogAddress.ts'
+import { Card, FormField, SecretInput } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { Loading, SkeletonRows } from '../ui/LoadStates.tsx'
 import { List, ListRow } from '../ui/list.tsx'
@@ -185,7 +187,12 @@ export function PartnerKeys({ partnerId, toast }: { partnerId: string; toast: (t
   const t = useT()
   const query = useQuery(PARTNER_KEYS_QUERY(partnerId), () => loadKeys(partnerId))
   const data = query.data
-  const [connecting, setConnecting] = useState<PartnerKeyStage | null>(null)
+  // Connect a stage's key opens as a sub page with an address (`#partner/keys?key=<stage>`, LIN-957): Back and Esc
+  // return to the section. Only who may change the keys (the owner) gets it; a link for anyone else shows the section.
+  const [stageId, showConnecting, hideConnecting] = useDialogValue('key', !data || data.canEdit)
+  const connecting = (PARTNER_KEY_STAGES as readonly string[]).includes(stageId ?? '')
+    ? (stageId as PartnerKeyStage)
+    : null
   const [revealed, setRevealed] = useState(false)
   const shown = !!data && ownKeysShown(data, revealed)
   const [busy, setBusy] = useState<string | null>(null)
@@ -223,6 +230,7 @@ export function PartnerKeys({ partnerId, toast }: { partnerId: string; toast: (t
 
   return (
     <Card
+      learnMore="partners/ai-keys"
       title={t('team.partner.keys.title')}
       description={data && !shown ? t('team.partner.keys.serverDescription') : t('team.partner.keys.description')}
       help={t('team.partner.keys.help')}
@@ -243,7 +251,7 @@ export function PartnerKeys({ partnerId, toast }: { partnerId: string; toast: (t
             <KeyRows
               data={data}
               busy={busy}
-              onConnect={setConnecting}
+              onConnect={showConnecting}
               onTest={stage => void test(stage)}
               onClear={stage => void clear(stage)}
             />
@@ -263,10 +271,10 @@ export function PartnerKeys({ partnerId, toast }: { partnerId: string; toast: (t
           partnerId={partnerId}
           stage={connecting}
           current={data.stages.find(r => r.stage === connecting) ?? null}
-          onClose={() => setConnecting(null)}
+          onClose={hideConnecting}
           onSaved={(next, works) => {
             store(next)
-            setConnecting(null)
+            hideConnecting()
             toast(works ? t('team.partner.keys.connected') : t('team.partner.keys.savedFailing'))
           }}
         />
@@ -275,7 +283,7 @@ export function PartnerKeys({ partnerId, toast }: { partnerId: string; toast: (t
   )
 }
 
-/** Connect or change one stage's key: the provider, the key, how to get one; saved, then tested at once. */
+/** Connect or change one stage's key (a sub page): the provider, the key, how to get one; saved, then tested at once. */
 function ConnectKey({
   partnerId,
   stage,
@@ -306,7 +314,8 @@ function ConnectKey({
   const guide = providerGuide(provider, i18n())
   const name = providerCategoryLabel(stage, i18n())
   return (
-    <Dialog
+    <SubPage
+      back={t('team.partner.keys.title')}
       title={t('team.partner.keys.connectTitle', { stage: name })}
       description={t('team.partner.keys.connectDescription')}
       size="sm"
@@ -375,6 +384,6 @@ function ConnectKey({
           withPasskey: msg('team.partner.keys.confirmWithPasskey'),
         }}
       />
-    </Dialog>
+    </SubPage>
   )
 }

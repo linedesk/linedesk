@@ -593,16 +593,16 @@ describe('billing.startCheckout', () => {
     expect(stripe.requests.indexOf(update!)).toBeLessThan(stripe.requests.indexOf(checkoutsMade().at(-1)!))
   })
 
-  test('a business worked out to be abroad is refused before any card; set to the US (owner in Germany) it starts', async () => {
+  test('a business worked out to be in a country Linedesk Cloud does not serve is refused before any card; set to the US it starts', async () => {
     const { ws, owner } = await pendingSignUp()
-    // Signed up from Germany (the proxy's country): worked out as Germany until the Business step sets a country.
+    // Signed up from Belarus (excluded, EXCLUDED_COUNTRIES): worked out as Belarus until the Business step sets a country.
     await db
       .update(workspace_settings)
-      .set({ country: null, country_hint: 'DE', country_hint_source: 'sign_up_location', timezone: 'Europe/Berlin' })
+      .set({ country: null, country_hint: 'BY', country_hint_source: 'sign_up_location', timezone: 'Europe/Minsk' })
       .where(eq(workspace_settings.workspace_id, ws.id))
     // No number of its own yet (a number would name its country).
     await db.delete(phone_numbers).where(eq(phone_numbers.workspace_id, ws.id))
-    expect((await act(owner, 'workspace.getSettings', {})).body.data).toMatchObject({ resolvedCountry: 'DE' })
+    expect((await act(owner, 'workspace.getSettings', {})).body.data).toMatchObject({ resolvedCountry: 'BY' })
     expect(await act(owner, 'billing.startCheckout', {})).toMatchObject({
       status: 409,
       body: { ok: false, code: COUNTRY_NOT_SERVED },
@@ -758,7 +758,7 @@ describe('billing.confirmCheckout (security review M1)', () => {
     expect(await workspaceState(refused.ws.id)).toBe('active')
     expect(
       await db.transaction(tx =>
-        billingNumberRefusal(tx, { actorId: refused.ws.owner.userId, permissions: [] } as never, refused.ws.id),
+        billingNumberRefusal(tx, { actorId: refused.ws.owner.userId, permissions: [] } as never, refused.ws.id, 100),
       ),
     ).toBe(NUMBER_HELD_FOR_REVIEW)
   })
@@ -899,7 +899,7 @@ describe('numbers on a billed workspace', () => {
 
   test('none before Checkout, one in the trial, none while held', async () => {
     const pending = await pendingSignUp()
-    const refusal = (userId: string, ws: string) => db.transaction(tx => billingNumberRefusal(tx, ownerOf(userId), ws))
+    const refusal = (userId: string, ws: string) => db.transaction(tx => billingNumberRefusal(tx, ownerOf(userId), ws, 100))
     expect(await refusal(pending.ws.owner.userId, pending.ws.id)).toBe(NUMBER_NEEDS_CHECKOUT)
     // A bill set to trialing by anything but the confirmation (no checkout_confirmed_at) still gets no number.
     await db.update(billing_accounts).set({ status: 'trialing' }).where(eq(billing_accounts.id, pending.bill.id))
@@ -915,7 +915,7 @@ describe('numbers on a billed workspace', () => {
     // An instance admin provisions by hand.
     expect(
       await db.transaction(tx =>
-        billingNumberRefusal(tx, { actorId: operator.userId, permissions: ['instance:admin'] } as never, ws.id),
+        billingNumberRefusal(tx, { actorId: operator.userId, permissions: ["instance:admin"] } as never, ws.id, 100),
       ),
     ).toBeNull()
   })
@@ -928,7 +928,7 @@ describe('numbers on a billed workspace', () => {
       .set({ purchased: true, carrier_account: 'install' })
       .where(eq(phone_numbers.workspace_id, ws.id))
     const owner = { actorId: ws.owner.userId, permissions: ['settings:write'], role: 'owner', workspaceId: ws.id }
-    const refusal = (actor: object) => db.transaction(tx => billingNumberRefusal(tx, actor as never, ws.id))
+    const refusal = (actor: object) => db.transaction(tx => billingNumberRefusal(tx, actor as never, ws.id, 100))
     // The owner in the app passes this check (and stops at the balance).
     expect(await refusal(owner)).not.toBe(NUMBER_EXTRA_IN_APP)
     const impersonation = { adminId: operator.userId, sessionId: 'sess_x', endsAt: new Date().toISOString() }
@@ -954,11 +954,29 @@ describe('numbers on a billed workspace', () => {
     }
   })
 
+  test('numbersFree: a workspace on no bill or a comped bill pays nothing for a number, a paying one does (LIN-942)', async () => {
+    const numbersFree = async (o: typeof operator) =>
+      (await act(o, 'workspace.getSettings', {})).body.data.numbersFree as boolean
+    const { ws, bill } = await trialWith(rid('nf'))
+    expect(await numbersFree(ws.owner)).toBe(false)
+    await db.update(billing_accounts).set({ status: 'comped' }).where(eq(billing_accounts.id, bill.id))
+    expect(await numbersFree(ws.owner)).toBe(true)
+    const free = await createWorkspace('Free Workspace')
+    expect(await numbersFree(free.owner)).toBe(true)
+    // Billing off (self-hosting): the carrier's price stays, the operator pays the carrier.
+    expect((await act(operator, 'billingEnabled.set', { on: false })).status).toBe(200)
+    try {
+      expect(await numbersFree(free.owner)).toBe(false)
+    } finally {
+      expect((await act(operator, 'billingEnabled.set', { on: true })).status).toBe(200)
+    }
+  })
+
   test('a comped bill: the first number freely, an extra one only in the app by who manages the bill, no balance (LIN-505)', async () => {
     const { ws, bill } = await trialWith(rid('fp'))
     await db.update(billing_accounts).set({ status: 'comped' }).where(eq(billing_accounts.id, bill.id))
     const owner = { actorId: ws.owner.userId, permissions: ['settings:write'], role: 'owner', workspaceId: ws.id }
-    const refusal = (actor: object) => db.transaction(tx => billingNumberRefusal(tx, actor as never, ws.id))
+    const refusal = (actor: object) => db.transaction(tx => billingNumberRefusal(tx, actor as never, ws.id, 100))
     await db.update(phone_numbers).set({ purchased: false }).where(eq(phone_numbers.workspace_id, ws.id))
     expect(await refusal({ ...owner, setupKeyId: 'sk_x' })).toBeNull()
     await db
@@ -1446,7 +1464,7 @@ describe('a bill owner who is only a member: what does not come with it (securit
     await refusedAll(payer, 'disabled')
   })
 
-  test('impersonated through a real session: nothing, the admin acts as a member', async () => {
+  test('impersonated through a real session: the bill is read as the owner sees it, nothing changes', async () => {
     const { payer } = await memberOwned()
     const res = await appRequest('/v1/impersonation/start', {
       method: 'POST',
@@ -1466,7 +1484,13 @@ describe('a bill owner who is only a member: what does not come with it (securit
       actorId: payer.userId,
       impersonation: { by: { id: operator.userId } },
     })
-    await refusedAll(as, 'impersonated')
+    // Support access shows the bill as the owner sees it (LIN-945): the reads run, every change stays the owner's.
+    expect((await act(as, 'billing.state', {})).status).toBe(200)
+    expect((await act(as, 'billing.overview', {})).status).toBe(200)
+    const asked = stripe.requests.length
+    for (const [name, input] of BILL_ACTIONS.filter(([name]) => name !== 'billing.state' && name !== 'billing.overview'))
+      expect((await act(as, name, input)).status, `impersonated: ${name}`).toBe(403)
+    expect(stripe.requests.length, 'impersonated').toBe(asked)
     expect((await act(as, 'billing.handOver', { userId: payer.userId })).status).toBe(403)
   })
 
@@ -2517,7 +2541,7 @@ describe("the install's own prices, trial and name", () => {
     expect((await request(owner, 'GET', '/v1/me')).body.workspace).toMatchObject({
       trialDays: 7,
       plan: { interval: 'month', cents: 900 },
-      extraNumberCents: 300,
+      includedNumberMaxCents: 200,
     })
     const made = Object.fromEntries((await startCheckout(owner)).body)
     expect(made).toMatchObject({

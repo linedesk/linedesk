@@ -2,13 +2,7 @@
 // new ones and (the owner) manages the team and the partner bill. It needs no workspace: a new partner has no clients
 // yet. Every member of the team is an admin of every client workspace; opening one switches to it like the workspace
 // menu does. Where billing is on, client workspaces are seats on the partner bill, which must run first (S2).
-import {
-  type MyPartner,
-  type PartnerClient,
-  type PartnerClientRow,
-  type PartnerData,
-  UNPAID_PARTNER_CLIENTS,
-} from '@linedesk/actions'
+import { type MyPartner, type PartnerClient, type PartnerData, UNPAID_PARTNER_CLIENTS } from '@linedesk/actions'
 import { type MessageKey, msg } from '@linedesk/i18n'
 import { useT } from '@linedesk/i18n/react'
 import { isNativeApp } from '../native/mobile/platform.ts'
@@ -25,6 +19,7 @@ import {
   PARTNER_SETUP_HASH,
   rememberPartnerByHand,
 } from '../onboarding/setup-choice.ts'
+import { AiButton } from '../settings/AgentChange.tsx'
 import { Billing } from '../settings/Billing.tsx'
 import { purchaseKeys } from '../settings/billingModel.ts'
 import { CountrySelect } from '../settings/CountrySelect.tsx'
@@ -32,13 +27,16 @@ import { callAction } from '../settings/settings-api.ts'
 import { TimeZonePicker } from '../settings/TimeZonePicker.tsx'
 import { browserTimeZone } from '../settings/timeZones.ts'
 import { AskName } from '../shell/AskName.tsx'
+import { useImpersonating, useSupportAccess } from '../supportAccess.ts'
 import { switchToWorkspace } from '../shell/invitations.ts'
 import { Toast } from '../shell/Toast.tsx'
 import { useToast } from '../shell/useToast.ts'
 import { refreshWorkspaces } from '../shell/WorkspaceSwitcher.tsx'
 import { tabWorkspace } from '../tabWorkspace.ts'
 import { DangerConfirmDialog } from '../ui/DangerConfirmDialog.tsx'
+import { useDialogFlag, useDialogValue } from '../shell/dialogAddress.ts'
 import { Card, Dialog, FormField, Input } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { Avatar, Badge, Button, Icon, Note } from '../ui/kit.tsx'
 import { Loading, SkeletonRows } from '../ui/LoadStates.tsx'
 import { List, ListRow } from '../ui/list.tsx'
@@ -135,9 +133,81 @@ function useHashStartsWith(prefix: string) {
 /** `hash` is `prefix` or a page below it. */
 export const hashUnder = (hash: string, prefix: string) => hash === prefix || hash.startsWith(`${prefix}/`)
 
+/**
+ * The partner area on its own screen, for someone on a partner team who is in no workspace yet (NoWorkspace.tsx): the
+ * setup pages' top bar over the same page the app shows under Partner settings (PartnerSettings) once there is one.
+ */
 function PartnerConsole({ partner, onExit, onFirstWorkspace }: Props) {
   const t = useT()
+  const impersonating = useImpersonating()
   const toaster = useToast()
+  const status = partner.status
+  // Esc goes back to the inbox (not while typing in a field, and not when it closes a dialog or a menu: that Esc only
+  // closes it).
+  useEffect(() => {
+    if (!onExit) return
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return
+      if (el?.closest('[role="dialog"], [role="menu"]') || document.querySelector('[aria-modal="true"]')) return
+      // An open sub page takes Esc itself (shell/keys.ts goes back from it): it never leaves the area.
+      if (document.querySelector('.k-subpage')) return
+      onExit()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onExit])
+  return (
+    <div className="adm-mode k-install-brand">
+      {/* The setup pages' top bar (SetupTopBar): Linedesk, never a white-label brand (brand.ts), and what this page is;
+          the AI agent, the way back to the inbox where there is one (Esc too) and the account menu (another workspace or
+          partner, sign out). The partner's own name is the context line over the sections. */}
+      <SetupTopBar
+        label={t('team.partner.page')}
+        agentPath={
+          partner.role === 'owner' && status !== 'suspended' ? () => backToPartnerAgent(partner.id) : undefined
+        }
+        exit={
+          onExit
+            ? {
+                kind: 'close',
+                onExit,
+                title: t('common.withKey', { label: t('team.partner.back'), key: 'Shift+Esc' }),
+              }
+            : null
+        }
+        brand="install"
+        away
+      />
+      <PartnerSettings partner={partner} onFirstWorkspace={onFirstWorkspace} toast={text => toaster.show(text)} />
+      {toaster.toast && <Toast toast={toaster.toast} onUndo={() => {}} />}
+      {/* A team member who joined with an email code has no name yet: asked here, never in a client workspace. */}
+      <AskName impersonating={impersonating} />
+    </div>
+  )
+}
+
+/**
+ * Partner settings (`#partner/<section>`): the partner's clients, team, brand, domain, email sender, AI keys and bill,
+ * laid out like Workspace settings. In the app it is a page of the navigation, below Settings (shell/pages.tsx); for
+ * someone in no workspace yet, the partner area's own screen (PartnerConsole).
+ */
+export function PartnerSettings({
+  partner,
+  onFirstWorkspace,
+  toast,
+  agent = false,
+}: {
+  partner: MyPartner
+  onFirstWorkspace?: () => void
+  toast: (text: string) => void
+  /** In the app: Set up with AI beside the partner's name (the partner area's own screen has it in its top bar). */
+  agent?: boolean
+}) {
+  const t = useT()
+  // An instance admin signed in as this person sees the page as they do; changes wait for Allow edits.
+  const supportAccess = useSupportAccess()
   const query = useQuery(PARTNER_QUERY(partner.id), () => loadPartner(partner.id))
   const data = query.data
   const status = data?.partner.status ?? partner.status
@@ -167,97 +237,59 @@ function PartnerConsole({ partner, onExit, onFirstWorkspace }: Props) {
     const { section } = sectionParts('partner', window.location.hash)
     if (section && !sections.some(s => s.id === section)) window.history.replaceState(null, '', '#partner')
   }, [data, sections])
-  // Esc goes back to the inbox, as from Server admin (not while typing in a field, and not when it closes a dialog or
-  // a menu: that Esc only closes it).
-  useEffect(() => {
-    if (!onExit) return
-    const onKey = (e: KeyboardEvent) => {
-      const el = document.activeElement
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return
-      if (el?.closest('[role="dialog"], [role="menu"]') || document.querySelector('[aria-modal="true"]')) return
-      onExit()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onExit])
   return (
-    <div className="adm-mode k-install-brand">
-      {/* The setup pages' top bar (SetupTopBar): Linedesk, never a white-label brand (brand.ts), and what this page is;
-          the AI agent, the way back to the inbox where there is one (Esc too) and the account menu (another workspace or
-          partner, sign out). The partner's own name is the context line over the sections. */}
-      <SetupTopBar
-        label={t('team.partner.page')}
-        agentPath={
-          partner.role === 'owner' && status !== 'suspended' ? () => backToPartnerAgent(partner.id) : undefined
+    <div className="page">
+      <SettingsLayout
+        page="partner"
+        title={t('shell.page.partner')}
+        context={<span className="sl-context-text">{data?.partner.name ?? partner.name}</span>}
+        actions={
+          agent && partner.role === 'owner' && status !== 'suspended' ? (
+            <AiButton
+              label={t('onboarding.frame.agent')}
+              spark
+              title={t('onboarding.frame.agentTitle')}
+              onClick={() => backToPartnerAgent(partner.id)}
+            />
+          ) : undefined
         }
-        exit={
-          onExit
-            ? {
-                kind: 'close',
-                onExit,
-                title: t('common.withKey', { label: t('team.partner.back'), key: 'Shift+Esc' }),
-              }
-            : null
-        }
-        brand="install"
-        away
-      />
-      <div className="page">
-        <SettingsLayout
-          page="partner"
-          title={t('team.partner.page')}
-          context={<span className="sl-context-text">{data?.partner.name ?? partner.name}</span>}
-          sections={sections}
-          current={current}
+        sections={sections}
+        current={current}
+      >
+        {/* Only what stops the partner shows above every section; approval never does where billing is on (it only
+            gates the brand in emails: said in Brand), and activating is the Clients section's own card. */}
+        {supportAccess && <Note tone="info">{t('settings.readOnly.supportAccessEdits')}</Note>}
+        {status === 'suspended' && <Note tone="danger">{t('team.partner.suspended')}</Note>}
+        {data?.bill && status !== 'suspended' && !RUNNING.includes(data.bill.status) && !unpaidPartner(data) && (
+          <Note tone="danger">
+            {isNativeApp() ? t('team.partner.bill.inactiveApp') : t('team.partner.bill.inactive')}
+          </Note>
+        )}
+        <Loading
+          what={t('team.partner.page')}
+          loading={!data}
+          error={query.error}
+          onRetry={() => void query.reload()}
+          skeleton={<SkeletonRows rows={3} columns={2} />}
         >
-          {/* Only what stops the partner shows above every section; approval never does where billing is on (it only
-              gates the brand in emails: said in Brand), and activating is the Clients section's own card. */}
-          {status === 'suspended' && <Note tone="danger">{t('team.partner.suspended')}</Note>}
-          {data?.bill && status !== 'suspended' && !RUNNING.includes(data.bill.status) && !unpaidPartner(data) && (
-            <Note tone="danger">
-              {isNativeApp() ? t('team.partner.bill.inactiveApp') : t('team.partner.bill.inactive')}
-            </Note>
-          )}
-          <Loading
-            what={t('team.partner.page')}
-            loading={!data}
-            error={query.error}
-            onRetry={() => void query.reload()}
-            skeleton={<SkeletonRows rows={3} columns={2} />}
-          >
-            {data &&
-              (current === 'billing' && billMine ? (
-                <Billing toast={text => toaster.show(text)} partnerId={data.partner.id} />
-              ) : current === 'email' && data.bill ? (
-                <PartnerSender partnerId={data.partner.id} toast={text => toaster.show(text)} />
-              ) : current === 'keys' && data.bill ? (
-                <PartnerKeys partnerId={data.partner.id} toast={text => toaster.show(text)} />
-              ) : current === 'domain' ? (
-                <PartnerDomain partnerId={data.partner.id} toast={text => toaster.show(text)} />
-              ) : current === 'brand' ? (
-                <PartnerBrand partnerId={data.partner.id} partnerName={data.partner.name} />
-              ) : current === 'team' ? (
-                <Team
-                  data={data}
-                  frozen={status === 'suspended' || unpaidPartner(data)}
-                  toast={text => toaster.show(text)}
-                />
-              ) : (
-                <Clients
-                  data={data}
-                  frozen={clientsFrozen(data)}
-                  onFirstWorkspace={onFirstWorkspace}
-                  toast={text => toaster.show(text)}
-                />
-              ))}
-          </Loading>
-        </SettingsLayout>
-      </div>
-      {toaster.toast && <Toast toast={toaster.toast} onUndo={() => {}} />}
-      {/* A team member who joined with an email code has no name yet: asked here, never in a client workspace. The
-          partner area is never open while a server admin is signed in as someone (no `partner` permission then). */}
-      <AskName impersonating={false} />
+          {data &&
+            (current === 'billing' && billMine ? (
+              <Billing toast={toast} partnerId={data.partner.id} />
+            ) : current === 'email' && data.bill ? (
+              <PartnerSender partnerId={data.partner.id} toast={toast} />
+            ) : current === 'keys' && data.bill ? (
+              <PartnerKeys partnerId={data.partner.id} toast={toast} />
+            ) : current === 'domain' ? (
+              <PartnerDomain partnerId={data.partner.id} toast={toast} />
+            ) : current === 'brand' ? (
+              <PartnerBrand partnerId={data.partner.id} partnerName={data.partner.name} />
+            ) : current === 'team' ? (
+              <Team data={data} frozen={status === 'suspended' || unpaidPartner(data)} toast={toast} />
+            ) : (
+              <Clients data={data} frozen={clientsFrozen(data)} onFirstWorkspace={onFirstWorkspace} toast={toast} />
+            ))}
+        </Loading>
+      </SettingsLayout>
     </div>
   )
 }
@@ -288,7 +320,7 @@ function ActivateCard({ data, primary }: { data: PartnerData; primary: boolean }
     .filter(Boolean)
     .join(' ')
   return (
-    <Card title={t('team.partner.bill.activateTitle')}>
+    <Card learnMore="partners/activate" title={t('team.partner.bill.activateTitle')}>
       {/* The button under the words, not in the card's head: on a phone the head has no room for both. */}
       <div className="pa-activate">
         <div className="pa-activate-text">
@@ -347,13 +379,20 @@ export function Clients({
 }) {
   const t = useT()
   const owner = data.role === 'owner'
-  const [creating, setCreating] = useState(false)
+  // New client and a client's settings open as sub pages with an address (LIN-957): `#partner/clients?new`,
+  // `#partner/clients?client=<workspace id>`; Back and Esc return to the list.
+  const [creatingOn, showCreating, hideCreating] = useDialogFlag('new')
+  const [settingsId, showSettings, hideSettings] = useDialogValue('client')
   const [opening, setOpening] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [inviting, setInviting] = useState<PartnerClient | null>(null)
   const [releasing, setReleasing] = useState<PartnerClient | null>(null)
   const [deleting, setDeleting] = useState<PartnerClient | null>(null)
-  const [settings, setSettings] = useState<PartnerClientRow | null>(null)
+  // The client's row as the list has it (the same cached query as ClientList's), asked for only while its page is open.
+  const clientRows = useQuery(settingsId ? PARTNER_CLIENTS_QUERY(data.partner.id) : null, () =>
+    loadClients(data.partner.id),
+  ).data
+  const settings = settingsId ? (clientRows?.clients.find(r => r.id === settingsId) ?? null) : null
 
   /** Opens a client workspace like the workspace menu does; `hash`: the page in it (the inbox by default). */
   function open(id: string, hash?: string, busyAs = id) {
@@ -382,6 +421,8 @@ export function Clients({
   const activating = !!data.bill && unpaidPartner(data) && data.partner.status !== 'suspended'
   const block = addClientBlock(data, frozen)
   const blocked = block && t(block.key, { limit: block.limit ?? 0 })
+  // A link to New client while none can be made shows the list, as the disabled button does.
+  const creating = creatingOn && !frozen && !block
   const newClient = (
     <Button
       size="sm"
@@ -389,7 +430,7 @@ export function Clients({
       icon="plus"
       disabled={frozen || !!block}
       title={blocked || t('team.partner.clients.newTip')}
-      onClick={() => setCreating(true)}
+      onClick={showCreating}
     >
       {t('team.partner.clients.new')}
     </Button>
@@ -397,7 +438,11 @@ export function Clients({
   return (
     <>
       {activating && <ActivateCard data={data} primary={!empty} />}
-      <Card title={t('team.partner.clients.title')} actions={empty ? undefined : newClient}>
+      <Card
+        learnMore="partners/clients"
+        title={t('team.partner.clients.title')}
+        actions={empty ? undefined : newClient}
+      >
         {problem && (
           <Note tone="danger" role="alert">
             {problem}
@@ -425,7 +470,7 @@ export function Clients({
             onInvite={setInviting}
             onRelease={setReleasing}
             onDelete={setDeleting}
-            onSettings={setSettings}
+            onSettings={row => showSettings(row.id)}
           />
         )}
       </Card>
@@ -435,10 +480,10 @@ export function Clients({
           onFirstWorkspace={onFirstWorkspace}
           onOpen={(id, hash) => open(id, hash)}
           onInvite={client => {
-            setCreating(false)
+            hideCreating()
             setInviting(client)
           }}
-          onClose={() => setCreating(false)}
+          onClose={hideCreating}
         />
       )}
       {inviting && (
@@ -460,10 +505,11 @@ export function Clients({
       )}
       {settings && (
         <ClientSettingsDialog
+          key={settings.id}
           partnerId={data.partner.id}
           client={settings}
           owner={owner}
-          onClose={() => setSettings(null)}
+          onClose={hideSettings}
           onSaved={async message => {
             await reloadClients(data.partner.id)
             toast(message)
@@ -476,8 +522,9 @@ export function Clients({
 
 /**
  * New client: the business's name and, for the partner's owner, its owner's email; then the next step for the new
- * workspace (open it to get its number, or invite its owner) in the same dialog. Country and time zone start as this
- * browser's, as for a workspace of one's own.
+ * workspace (open it to get its number, or invite its owner) in the same place. Country and time zone start as this
+ * browser's, as for a workspace of one's own. In Partner › Clients a sub page (LIN-957); in the partner's setup and
+ * agent pages (no settings area there) a dialog.
  */
 export function NewClientDialog({
   data,
@@ -578,9 +625,10 @@ export function NewClientDialog({
       invitedByTeam: [],
     }
     return (
-      <Dialog
-        // A dialog of its own (not the form's, updated): it takes the focus as it opens, so Esc closes it.
+      <SubPage
+        // A page of its own (not the form's, updated): it takes the focus as it opens, so Esc closes it.
         key="made"
+        back={t('team.partner.clients.title')}
         title={t('team.partner.clients.madeTitle', { name: made.name })}
         description={
           made.ownerInvited
@@ -618,7 +666,8 @@ export function NewClientDialog({
   }
 
   return (
-    <Dialog
+    <SubPage
+      back={t('team.partner.clients.title')}
       title={t('team.partner.clients.newTitle')}
       description={unpaid ? t('team.partner.clients.newDraftDescription') : t('team.partner.clients.newDescription')}
       size="sm"
@@ -664,7 +713,7 @@ export function NewClientDialog({
           />
         </FormField>
       )}
-    </Dialog>
+    </SubPage>
   )
 }
 
@@ -885,7 +934,11 @@ function Team({ data, frozen, toast }: { data: PartnerData; frozen: boolean; toa
   }
 
   return (
-    <Card title={t('team.partner.team.title')} description={t('team.partner.team.description')}>
+    <Card
+      learnMore="partners/team"
+      title={t('team.partner.team.title')}
+      description={t('team.partner.team.description')}
+    >
       <List label={t('team.partner.team.title')}>
         {data.members.map(m => (
           <ListRow

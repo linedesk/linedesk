@@ -1,4 +1,4 @@
-import { formatStarCount, type MyInvitation, STAR_REPO, STAR_REPO_URL } from '@linedesk/actions'
+import { formatStarCount, type MyInvitation, type MyPartner, STAR_REPO, STAR_REPO_URL } from '@linedesk/actions'
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { auth } from '../auth.ts'
 import { setReportedMember } from '../errorReporting.ts'
@@ -47,6 +47,8 @@ type Props = {
   onInbox: (tab: InboxTab) => void
   onPage: (route: PageRoute, section?: string) => void
   isInstanceAdmin: boolean
+  /** The white-label partner whose team this person is on: Partner settings, below Settings. */
+  partner?: MyPartner | null
   /** Set only where POST /v1/workspaces would allow this person to create a workspace: the workspace menu offers it. */
   onNewWorkspace?: () => void
   /** Another line for it than "New workspace…" (WorkspaceMenu). */
@@ -91,8 +93,9 @@ function UnreadDot({ label }: { label: string }) {
  * icons and back. On narrow windows it slides in: opens from ☰ or M; closes with Esc, the close button, a click outside
  * or after choosing. Two parts: the workspace button on top (one
  * menu: switch workspace, your account, sign out) and one list of pages, Settings once at its end (the assistant,
- * Workspace settings and User settings are its areas). */
-export function Nav({ open, docked = false, collapsed = false, onToggleCollapsed, route, tab, unreadCount, reminderCount, mineCount, unassignedCount, reviewCount, outboundCalls = false, workspaceName, workspaceId, avatarUrl, toast, invitations, onInvitationsChanged, isInstanceAdmin, onNewWorkspace, newWorkspaceLabel, onClose, ...on }: Props) {
+ * Workspace settings and User settings are its areas), Partner settings below it for a white-label partner's team, and
+ * Server admin last, set apart. */
+export function Nav({ open, docked = false, collapsed = false, onToggleCollapsed, route, tab, unreadCount, reminderCount, mineCount, unassignedCount, reviewCount, outboundCalls = false, workspaceName, workspaceId, avatarUrl, toast, invitations, onInvitationsChanged, isInstanceAdmin, partner = null, onNewWorkspace, newWorkspaceLabel, onClose, ...on }: Props) {
   const t = useT()
   const ref = useRef<HTMLElement>(null)
   useFocusTrap(ref, open && !docked, { initial: '.nav-item[aria-current="page"]' }) // opens on the current page, gives focus back when it closes
@@ -122,7 +125,7 @@ export function Nav({ open, docked = false, collapsed = false, onToggleCollapsed
           <Button size="sm" variant="ghost" icon="left" className="nav-close" aria-label={t('shell.nav.closeMenu')} title={t('common.action.closeWithKey', { key: 'esc' })} onClick={onClose} />
         )}
       </div>
-      <NavItem tabbed label={t('shell.nav.inbox')} icon="phone" keys={['G', 'I']} current={onCalls && tab !== 'reminders' && tab !== 'done' && !assigneeTabs.includes(tab)} href={listHash({ tab: 'you', search: null })} onClick={go(() => on.onInbox('you'))}
+      <NavItem tabbed label={t('shell.nav.inbox')} icon="phone" keys={['G', 'I']} current={onCalls && tab !== 'reminders' && tab !== 'done' && !assigneeTabs.includes(tab)} href={listHash({ tab: 'all', search: null })} onClick={go(() => on.onInbox('all'))}
         title={unreadCount ? t('shell.nav.inboxUnreadTip', { count: unreadCount }) : undefined}
         badge={unreadCount ? <UnreadDot label={t('shell.nav.inboxUnreadTip', { count: unreadCount })} /> : null} />
       <NavItem sub label={t('shell.nav.reminders')} icon="clock" keys={['G', 'H']} current={onCalls && tab === 'reminders'} href={listHash({ tab: 'reminders', search: null })} onClick={go(() => on.onInbox('reminders'))}
@@ -145,6 +148,8 @@ export function Nav({ open, docked = false, collapsed = false, onToggleCollapsed
       <hr className="nav-sep" />
       <NavItem label={pages.settings.title} icon="gear" keys={['G', 'S']} current={isSettingsRoute(route)} href="#settings" onClick={go(() => on.onPage('settings'))}
         count={reviewCount} badge={reviewCount ? <span className="nav-n" title={t('shell.nav.reviewTip')}>{reviewCount}</span> : null} />
+      {partner && <NavItem label={pages.partner.title} icon="users" keys={['G', 'P']} current={route === 'partner'}
+        title={t('shell.nav.partnerTip', { partner: partner.name })} href="#partner" onClick={go(() => on.onPage('partner'))} />}
       {isInstanceAdmin && <NavItem muted label={pages.admin.title} icon="server" keys={['G', 'D']}
         title={t('shell.nav.adminTip')} href="#admin" onClick={go(() => on.onPage('admin'))} />}
       <div className="nav-foot">

@@ -1,0 +1,121 @@
+import UIKit
+import XCTest
+
+/// Signs in against the demo server inside the app (`-stubServer`), opens a call, steps to the next one, and takes the
+/// screenshots of inbox, call, contacts and settings. With SCREENSHOT_DIR set (TEST_RUNNER_SCREENSHOT_DIR for
+/// xcodebuild) they are also written there as PNG files.
+final class AppUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testSignInAndOpenACall() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "the phone layout")
+        let app = signIn()
+
+        // The inbox, with All and the live call on top.
+        let sarah = app.buttons["call-call_sarah"]
+        XCTAssertTrue(sarah.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["All"].exists)
+        sleep(1)
+        shoot(app, "inbox")
+
+        // The live call: Listen and Take over on the call page (the demo server cannot join a real room).
+        app.buttons["call-call_live"].tap()
+        XCTAssertTrue(app.buttons["listen"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["takeOver"].firstMatch.exists)
+        sleep(1)
+        shoot(app, "live")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(sarah.waitForExistence(timeout: 5))
+
+        sarah.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["callPage"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Water heater leaking in the basement"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["callBack"].exists)
+        sleep(1)
+        shoot(app, "call")
+
+        // Down steps to the next call of All.
+        let position = app.staticTexts["2 of 7"]
+        XCTAssertTrue(position.exists)
+        app.buttons["Next call"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["3 of 7"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Question about invoice #1042"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(sarah.waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Contacts"].tap()
+        XCTAssertTrue(app.staticTexts["David Chen"].waitForExistence(timeout: 10))
+        sleep(1)
+        shoot(app, "contacts")
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["profile"].waitForExistence(timeout: 10))
+        sleep(1)
+        shoot(app, "settings")
+    }
+
+    /// Starts the app on the demo server and signs in with an email code.
+    @MainActor
+    private func signIn() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-stubServer", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+
+        let email = app.textFields["email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 20))
+        email.tap()
+        email.typeText("mike@brightwaterplumbing.com")
+        app.buttons["continue"].tap()
+
+        let code = app.textFields["code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap()
+        code.typeText("123456")
+        app.buttons["signIn"].tap()
+        return app
+    }
+
+    /// A wide screen: the list on the left, the open call on the right, the tab bar kept.
+    @MainActor
+    func testWideScreen() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "a wide screen")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = signIn()
+        let sarah = app.buttons["call-call_sarah"]
+        XCTAssertTrue(sarah.waitForExistence(timeout: 20))
+        sarah.tap()
+        XCTAssertTrue(app.staticTexts["Water heater leaking in the basement"].waitForExistence(timeout: 10))
+        XCTAssertTrue(sarah.exists)
+        sleep(1)
+        shoot(app, "ipad")
+    }
+
+    @MainActor
+    private func shoot(_ app: XCUIApplication, _ name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            // A landscape screenshot comes with the portrait pixels: turned a quarter to the left, it is upright.
+            let image = shot.image
+            let sideways = XCUIDevice.shared.orientation.isLandscape && image.size.width < image.size.height
+            let size = sideways ? CGSize(width: image.size.height, height: image.size.width) : image.size
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = image.scale
+            let upright = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+                if sideways {
+                    context.cgContext.translateBy(x: 0, y: image.size.width)
+                    context.cgContext.rotate(by: -.pi / 2)
+                }
+                image.draw(at: .zero)
+            }
+            try? upright.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+    }
+}

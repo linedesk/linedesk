@@ -1,6 +1,7 @@
 // Telnyx adapter, REST API v2 with plain fetch. https://developers.telnyx.com/api
 import { createPublicKey, verify } from 'node:crypto'
-import { installCarrierName, TelephonyError, type TelephonyErrorCode, type AvailableNumber, type CallStatus, type CallStatusEvent, type LineType, type NumberLookup, type OwnedNumber, type RequirementGroup, type RequirementGroupAddress, type SipRouteOptions, type TelephonyProvider } from './provider.ts'
+import { createTelnyxRegulatory } from './telnyx-regulatory.ts'
+import { installCarrierName, TelephonyError, type TelephonyErrorCode, type AvailableNumber, type CallStatus, type CallStatusEvent, type LineType, type NumberLookup, type OwnedNumber, type RegulatedNumberType, type RequirementGroup, type RequirementGroupAddress, type SipRouteOptions, type TelephonyProvider } from './provider.ts'
 
 const API = 'https://api.telnyx.com/v2'
 /** A requirement group's page in the Telnyx portal. */
@@ -230,13 +231,13 @@ export function createTelnyxProvider(options: TelnyxOptions): TelephonyProvider 
   }
 
   /** What Telnyx needs before it activates a local number in `country` (an address, documents), by name; none: []. */
-  async function orderingRequirements(country: string): Promise<string[]> {
-    const query = new URLSearchParams({ 'filter[country_code]': country, 'filter[phone_number_type]': 'local', 'filter[action]': 'ordering' })
+  async function orderingRequirements(country: string, type: RegulatedNumberType = 'local'): Promise<string[]> {
+    const query = new URLSearchParams({ 'filter[country_code]': country, 'filter[phone_number_type]': type, 'filter[action]': 'ordering' })
     const { data } = await request('GET', `/regulatory_requirements?${query}`)
-    // Only the row for exactly this country, local numbers and ordering: porting rules (Canada asks for an LOA) are not
+    // Only the row for exactly this country, the type and ordering: porting rules (Canada asks for an LOA) are not
     // asked for a purchase.
     const rows = ((data ?? []) as Json[]).filter(r =>
-      (r.country_code ?? country) === country && (r.phone_number_type ?? 'local') === 'local' && (r.action ?? 'ordering') === 'ordering')
+      (r.country_code ?? country) === country && (r.phone_number_type ?? type) === type && (r.action ?? 'ordering') === 'ordering')
     return rows.flatMap(r => ((r.regulatory_requirements ?? []) as Json[]).map(q => String(q.name ?? q.field_type)))
   }
 
@@ -288,15 +289,16 @@ export function createTelnyxProvider(options: TelnyxOptions): TelephonyProvider 
 
   return {
     name: 'telnyx',
+    regulatory: createTelnyxRegulatory({ request, findNumberId, verifySignature }),
 
     async searchNumbers({ country, areaCode, limit = 10, withRequirements = false, numberType }) {
       // Outside the US, a country can need an address or documents before Telnyx activates a local number (a
       // requirement group). A plain purchase submits none, so such a number would stay pending: refused before
       // buying. A purchase with the install's requirement group (withRequirements) passes them with the order.
       if (country !== 'US' && !withRequirements) {
-        const needs = await orderingRequirements(country)
+        const needs = await orderingRequirements(country, numberType)
         if (needs.length)
-          throw fail(`local numbers in ${country} need ${needs.join(', ')} at Telnyx, which Linedesk cannot submit yet`, undefined, 'country_requirements')
+          throw fail(`${numberType ?? 'local'} numbers in ${country} need ${needs.join(', ')} at Telnyx, which Linedesk cannot submit yet`, undefined, 'country_requirements')
       }
       // No best-effort results (US and Canada): those are numbers near the area code, not in it.
       const query = new URLSearchParams({ 'filter[country_code]': country, 'filter[features][]': 'voice', 'filter[limit]': String(limit), 'filter[best_effort]': 'false' })

@@ -1,7 +1,14 @@
 // The sign-up page's helpers (signup.ts): the config from /v1/signup/config, and the terms the details step shows and
 // sends back as accepted (A9).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { afterSignupAddress, loadSignupConfig, type SignUpInput, signUpBusiness } from './signup.ts'
+import type { Me } from './auth.ts'
+import {
+  afterSignupAddress,
+  loadSignupConfig,
+  type SignUpInput,
+  signUpBusiness,
+  signupSessionUsable,
+} from './signup.ts'
 
 const plan = { monthlyCents: 1100, yearlyCents: 10_800, trialDays: 14 }
 
@@ -110,5 +117,21 @@ describe('after the sign-up (afterSignupAddress; setup before payment, 2026-11-1
 
   it('a business goes on to its onboarding, no Checkout', () => {
     expect(afterSignupAddress(false)).toBe('/')
+  })
+})
+
+describe('the session after the sign-up (signupSessionUsable, LIN-947)', () => {
+  const me = { actorId: 'u_new', workspace: { id: 'ws_new' } } as Me
+
+  it('the new account, answered by the server: the app opens it at once', () => {
+    expect(signupSessionUsable({ state: 'ready', me, offline: false })).toBe(true)
+    expect(signupSessionUsable({ state: 'needsWorkspace', impersonation: null, me, lostWorkspace: null })).toBe(true)
+  })
+
+  it('signed out, unreachable or only what this device remembers: the page loads fresh, never the sign-in page', () => {
+    expect(signupSessionUsable({ state: 'signedOut' })).toBe(false)
+    expect(signupSessionUsable({ state: 'unreachable' })).toBe(false)
+    // Opened offline from the remembered `me`, which may be another tab's account.
+    expect(signupSessionUsable({ state: 'ready', me, offline: true })).toBe(false)
   })
 })

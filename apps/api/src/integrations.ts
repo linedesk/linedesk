@@ -51,7 +51,6 @@ import {
   callerContact,
   callerOf,
   iso,
-  recognizedOn,
   type DeliveryOutcome,
   sendWebhook,
   urlProblemSaid,
@@ -179,9 +178,7 @@ export async function integrationCallStartedOf(
     .where(and(eq(calls.id, callId), eq(calls.workspace_id, workspaceId), isNull(calls.deleted_at)))
   if (!call) return null
   const assistant = call.assistant_id ? await assistantOf(tx, call.assistant_id) : undefined
-  // A caller ID the carrier did not vouch for may be faked: no contact then, as with the call-start webhook.
-  const recognized = assistant ? recognizedOn(call, assistant) : false
-  const caller = recognized ? callerOf(await callerContact(tx, call)) : null
+  const caller = callerOf(await callerContact(tx, call))
   return {
     id: call.id,
     event: 'call_started',
@@ -197,7 +194,6 @@ export async function integrationCallStartedOf(
     caller_company: caller?.company ?? null,
     caller_email: caller?.email ?? null,
     caller_contact_id: caller?.contact_id ?? null,
-    caller_verified: recognized,
     caller_details: (call.caller_details as IntegrationCallStarted['caller_details']) ?? null,
   }
 }

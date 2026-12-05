@@ -8,7 +8,8 @@ import { Item, useLegalLinks } from '../shell/WorkspaceMenu.tsx'
 import { useMenu } from '../shell/useMenu.ts'
 import { useAnchoredList } from '../ui/floating.ts'
 import { Icon } from '../ui/kit.tsx'
-import { appVersion, DOCS_URL, REPORT_KEYS, type ReportKind } from './report.ts'
+import { useHelpHomeUrl } from '../help.ts'
+import { appVersion, REPORT_KEYS, type ReportKind } from './report.ts'
 
 export function HelpMenu({ navOpen, onReport }: { navOpen: boolean; onReport: (kind: ReportKind) => void }) {
   const t = useT()
@@ -16,6 +17,7 @@ export function HelpMenu({ navOpen, onReport }: { navOpen: boolean; onReport: (k
   const list = useRef<HTMLDivElement>(null)
   useAnchoredList(menu.open, menu.trigger, list, { minWidth: 220 })
   const supportEmail = useLegalLinks()?.supportEmail
+  const docsUrl = useHelpHomeUrl()
   return (
     <div className="help-wrap" ref={menu.root}>
       <button
@@ -52,18 +54,20 @@ export function HelpMenu({ navOpen, onReport }: { navOpen: boolean; onReport: (k
             keys={REPORT_KEYS.feature}
             onClick={menu.choose(() => onReport('feature'))}
           />
-          <a
-            role="menuitem"
-            className="nav-item"
-            href={DOCS_URL}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => menu.setOpen(false)}
-          >
-            <Icon name="book" size={15} />
-            <span className="lbl">{t('shell.helpMenu.docs')}</span>
-            <Icon name="arrow-up-right" size={13} className="help-ext" />
-          </a>
+          {docsUrl && (
+            <a
+              role="menuitem"
+              className="nav-item"
+              href={docsUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => menu.setOpen(false)}
+            >
+              <Icon name="book" size={15} />
+              <span className="lbl">{t('shell.helpMenu.docs')}</span>
+              <Icon name="arrow-up-right" size={13} className="help-ext" />
+            </a>
+          )}
           {supportEmail && (
             <a role="menuitem" className="nav-item" href={`mailto:${supportEmail}`} onClick={() => menu.setOpen(false)}>
               <Icon name="mail" size={15} />

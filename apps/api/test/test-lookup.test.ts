@@ -23,7 +23,6 @@ const request = (lookup: string, values: Record<string, unknown>) => ({
   to_number: '+15035550100',
   started_at: new Date().toISOString(),
   test: true,
-  caller_verified: true,
   caller: null,
 })
 

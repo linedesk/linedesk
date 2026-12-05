@@ -12,7 +12,7 @@ import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { useRows } from '../store.tsx'
 import { useWorkspaceCountry } from '../workspaceLocale.ts'
 import { Select } from '../ui/controls.tsx'
-import { Dialog } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import {
   type ColumnMap,
@@ -147,7 +147,8 @@ export function ImportContacts({ onClose, toast }: Props) {
 
   const hasPhone = columns.includes('phone')
   return (
-    <Dialog
+    <SubPage
+      back={t('contacts.title')}
       title={t('contacts.import.label')}
       description={
         file ? (
@@ -171,6 +172,18 @@ export function ImportContacts({ onClose, toast }: Props) {
       onClose={onClose}
       footer={
         <>
+          {/* The file picker lives with its button, so the page's card holds only what there is to read. */}
+          <input
+            ref={input}
+            type="file"
+            accept=".csv,.tsv,.txt,text/csv"
+            hidden
+            onChange={e => {
+              const picked = e.target.files?.[0]
+              e.target.value = '' // so picking the same file again (after fixing it) reads it again
+              void read(picked).catch(err => setError((err as Error).message))
+            }}
+          />
           <Button variant="ghost" onClick={onClose}>
             {t('common.action.cancel')}
           </Button>
@@ -195,17 +208,6 @@ export function ImportContacts({ onClose, toast }: Props) {
         </>
       }
     >
-      <input
-        ref={input}
-        type="file"
-        accept=".csv,.tsv,.txt,text/csv"
-        hidden
-        onChange={e => {
-          const picked = e.target.files?.[0]
-          e.target.value = '' // so picking the same file again (after fixing it) reads it again
-          void read(picked).catch(err => setError((err as Error).message))
-        }}
-      />
       {error && <Note tone="danger">{error}</Note>}
       {file && (
         <>
@@ -268,6 +270,6 @@ export function ImportContacts({ onClose, toast }: Props) {
           )}
         </>
       )}
-    </Dialog>
+    </SubPage>
   )
 }

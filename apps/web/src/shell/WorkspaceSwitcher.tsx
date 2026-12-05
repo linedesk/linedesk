@@ -6,6 +6,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { fetchQuery, useQuery } from '../cachedQuery.ts'
 import { WORKSPACES_QUERY } from '../session.ts'
 import { Button, Icon } from '../ui/kit.tsx'
+import { useImpersonating } from '../supportAccess.ts'
 import { declineInvitation, joinWorkspace, roleLabel, switchToWorkspace } from './invitations.ts'
 import { WorkspaceMark } from './WorkspaceMark.tsx'
 import { useT } from '@linedesk/i18n/react'
@@ -61,6 +62,9 @@ export function WorkspaceSwitcher({ all, currentId, invitations, onInvitationsCh
   const t = useT()
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  // Joining and declining are the person's own, also with edits allowed (impersonation-guard.ts): shown, not offered.
+  const impersonating = useImpersonating()
+  const notYours = impersonating ? t('settings.readOnly.supportAccess') : null
   const switcher = !!all && all.length >= 1
   if (!switcher && !invitations.length) return null
   const fail = (e: unknown) => {
@@ -88,16 +92,31 @@ export function WorkspaceSwitcher({ all, currentId, invitations, onInvitationsCh
       {invitations.map(i => (
         <div key={i.invitationId} className="me-inv">
           <div className="me-inv-t">
-            <span className="lbl" title={i.workspaceName}>{i.workspaceName}</span>
-            <small>
-              {t('shell.switcher.invitedBy', { role: roleLabel(i.role), name: i.invitedBy })}
-            </small>
+            <span className="lbl" title={i.workspaceName}>
+              {i.workspaceName}
+            </span>
+            <small>{t('shell.switcher.invitedBy', { role: roleLabel(i.role), name: i.invitedBy })}</small>
           </div>
           <div className="me-inv-acts">
-            <Button busy={busy === i.invitationId} size="sm" variant="primary" role="menuitem" disabled={!!busy} onClick={join(i)} title={t('shell.switcher.joinTip', { workspace: i.workspaceName, role: roleLabel(i.role) })}>
+            <Button
+              busy={busy === i.invitationId}
+              size="sm"
+              variant="primary"
+              role="menuitem"
+              disabled={!!busy || impersonating}
+              onClick={join(i)}
+              title={notYours ?? t('shell.switcher.joinTip', { workspace: i.workspaceName, role: roleLabel(i.role) })}
+            >
               {busy === i.invitationId ? t('shell.switcher.joining') : t('shell.switcher.join')}
             </Button>
-            <Button size="sm" variant="ghost" role="menuitem" disabled={!!busy} onClick={decline(i)} title={t('shell.switcher.declineTip', { workspace: i.workspaceName })}>
+            <Button
+              size="sm"
+              variant="ghost"
+              role="menuitem"
+              disabled={!!busy || impersonating}
+              onClick={decline(i)}
+              title={notYours ?? t('shell.switcher.declineTip', { workspace: i.workspaceName })}
+            >
               {t('shell.switcher.decline')}
             </Button>
           </div>
@@ -105,7 +124,12 @@ export function WorkspaceSwitcher({ all, currentId, invitations, onInvitationsCh
       ))}
     </>
   )
-  if (!switcher) return <div className="me-ws" role="group" aria-label={t('shell.switcher.invitations')}>{invitationList}</div>
+  if (!switcher)
+    return (
+      <div className="me-ws" role="group" aria-label={t('shell.switcher.invitations')}>
+        {invitationList}
+      </div>
+    )
   const many = all.length >= WORKSPACE_FILTER_FROM
   const shown = filterWorkspaces(all, currentId, query)
 
@@ -138,7 +162,22 @@ export function WorkspaceSwitcher({ all, currentId, invitations, onInvitationsCh
       )}
       <div className={many ? 'me-ws-list is-scroll' : 'me-ws-list'}>
         {shown.map(w => (
-          <button key={w.id} type="button" role="menuitemradio" aria-checked={w.id === currentId} aria-disabled={w.disabled && w.id !== currentId ? true : undefined} className={w.disabled ? 'nav-item is-ws-disabled' : 'nav-item'} onClick={choose(w)} title={w.id === currentId ? t('shell.switcher.current') : w.disabled ? t('shell.switcher.disabledTip', { workspace: w.name }) : t('shell.tabNotice.switchTo', { workspace: w.name })}>
+          <button
+            key={w.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={w.id === currentId}
+            aria-disabled={w.disabled && w.id !== currentId ? true : undefined}
+            className={w.disabled ? 'nav-item is-ws-disabled' : 'nav-item'}
+            onClick={choose(w)}
+            title={
+              w.id === currentId
+                ? t('shell.switcher.current')
+                : w.disabled
+                  ? t('shell.switcher.disabledTip', { workspace: w.name })
+                  : t('shell.tabNotice.switchTo', { workspace: w.name })
+            }
+          >
             <WorkspaceMark name={w.name} iconUrl={w.iconUrl} size="sm" />
             <span className="lbl">{w.name}</span>
             {w.id === currentId && <Icon name="check" size={15} />}

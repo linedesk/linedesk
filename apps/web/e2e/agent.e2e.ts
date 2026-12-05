@@ -115,16 +115,18 @@ test('dialogs that start something have an address; Back closes them and stays o
   await page.goBack()
   await expect(page).toHaveURL(/#calls$/)
 
-  // A link opens the page with the dialog; closing it leaves the page's own address.
+  // A link opens the page with its sub page (LIN-957: a region of the page, named by its heading); closing it leaves
+  // the page's own address.
+  const subPage = (name: string) => page.getByRole('region', { name })
   await page.goto('/#contacts/import')
-  await expect(dialog('Import contacts')).toBeVisible()
+  await expect(subPage('Import contacts')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(dialog('Import contacts')).toHaveCount(0)
+  await expect(subPage('Import contacts')).toHaveCount(0)
   await expect(page).toHaveURL(/#contacts$/)
   await page.goto('/#workspace/phone/add')
-  await expect(dialog('Add a number')).toBeVisible()
+  await expect(subPage('Add a number')).toBeVisible()
   await page.reload()
-  await expect(dialog('Add a number')).toBeVisible()
+  await expect(subPage('Add a number')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#workspace\/phone$/)
 

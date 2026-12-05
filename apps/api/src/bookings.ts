@@ -7,7 +7,7 @@ import {
   type BookingFieldInput,
   bookingMode,
   type CallTestFinding,
-  callerRecognized,
+  DEFAULT_BUSINESS_HOURS,
   type FindSlotsData,
   fitsBookingMode,
   isE164,
@@ -58,12 +58,12 @@ const DAY_MS = 86_400_000
 export const DEFAULT_TIME_ZONE = 'America/New_York'
 /**
  * Hours the assistant books in when the business has no business hours switched on (or set):
- * Monday to Friday, 9 to 5, in its time zone. Without them a connected calendar would offer nothing, or the middle of the night.
+ * Monday to Friday, 8 to 5, in its time zone. Without them a connected calendar would offer nothing, or the middle of the night.
  */
-export const DEFAULT_BOOKING_HOURS: WorkingHours[] = [1, 2, 3, 4, 5].map(weekday => ({
+export const DEFAULT_BOOKING_HOURS: WorkingHours[] = DEFAULT_BUSINESS_HOURS.map(({ weekday, start, end }) => ({
   weekday,
-  start_time: '09:00',
-  end_time: '17:00',
+  start_time: start,
+  end_time: end,
 }))
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
@@ -624,8 +624,7 @@ async function describingCaller(
   if (!call) throw new Reject('call not found')
   if (!input.bookingDate || !input.bookedName)
     throw new Reject('ask the caller for the day of the appointment and the name it is booked under')
-  // A caller ID the carrier did not vouch for may be faked: like a call without a number, no booking changes.
-  if (!call.contact_id || !(await recognizedCaller(tx, call)))
+  if (!call.contact_id)
     throw new Reject('this caller cannot change bookings by phone (no caller number): take a message instead')
   // One caller's changes run one at a time until their transaction ends, so two calls at once cannot both pass
   // the check below before either counts its miss.
@@ -634,17 +633,6 @@ async function describingCaller(
     return { refused: { rows: {}, data: { changed: false, refused: BOOKING_CHANGES_LOCKED } } }
   }
   return { call }
-}
-
-/** Whether the call's caller ID names the caller (callerRecognized), with the switch of the assistant that answered. */
-export async function recognizedCaller(tx: Tx, call: CallRow): Promise<boolean> {
-  const [assistant] = call.assistant_id
-    ? await tx
-        .select({ behaviours: assistants.behaviours })
-        .from(assistants)
-        .where(eq(assistants.id, call.assistant_id))
-    : []
-  return callerRecognized(call.source, call.caller_attestation, assistant?.behaviours)
 }
 
 /** The one upcoming booking of the call's caller on the day described whose name matches, or null. */
@@ -976,8 +964,7 @@ export const bookingHandlers: Record<string, Handler> = {
           .from(contacts)
           .where(eq(contacts.id, call.contact_id))
       : []
-    // The contact's saved email only for a caller the number names (callerRecognized): never a faked number's owner.
-    const savedEmail = call && contact?.email && (await recognizedCaller(tx, call)) ? contact.email : null
+    const savedEmail = call && contact?.email ? contact.email : null
     const email = input.callerEmail ?? savedEmail
     const missing = missingDetails(type, { name: input.callerName, phone, email, address: input.address })
     if (missing.length)

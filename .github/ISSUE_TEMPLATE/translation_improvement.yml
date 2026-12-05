@@ -1,6 +1,6 @@
 name: Translation improvement
 description: A word or sentence in your language that is wrong, awkward or too long.
-labels: [i18n, translation]
+labels: [i18n, translation, needs-triage]
 body:
   - type: dropdown
     id: language

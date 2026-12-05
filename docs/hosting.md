@@ -1,6 +1,6 @@
 # Put Linedesk on a server
 
-Linedesk runs on your own computer for trying it out: the setup, the inbox and test calls in the browser all work there. Real phone calls need a server. The phone carrier sends each call (SIP) and its audio (RTP) over UDP to a public IP address, and a computer at home, a tunnel (ngrok, Cloudflare Tunnel) or an app platform (Render, Railway, Heroku, Vercel) cannot take them. Claude and ChatGPT on the web also reach the setup only on a public https address.
+Linedesk runs on your own computer for trying it out: the setup, the inbox and test calls in the browser all work there. Real phone calls need a server. The phone carrier sends each call (SIP) and its audio (RTP) over UDP to a public IP address, and a computer at home, a tunnel (ngrok, Cloudflare Tunnel) or an app platform (Render, Railway, Heroku, Vercel) cannot take them. On an app platform, let [LiveKit Cloud](self-hosting.md#livekit-cloud) take the calls and their audio instead; this page is for your own server. Claude and ChatGPT on the web also reach the setup only on a public https address.
 
 ## What you need
 
@@ -12,11 +12,11 @@ Linedesk runs on your own computer for trying it out: the setup, the inbox and t
 
 Any VPS provider with a public IP works. If you don't have one yet, these are simple and have US regions; pick the region closest to your callers.
 
-| Provider | What to create | 2 vCPUs, 2 GB | 2 vCPUs, 4 GB (recommended) |
-| --- | --- | --- | --- |
-| [DigitalOcean](https://www.digitalocean.com/products/droplets) | Droplet, Basic, Regular | $18/mo | $24/mo |
-| [AWS Lightsail](https://aws.amazon.com/lightsail/pricing/) | Instance, Linux, Ubuntu | $12/mo | $24/mo |
-| [Vultr](https://www.vultr.com/pricing/) | Cloud Compute, Regular Performance | $15/mo | $20/mo |
+| Provider                                                       | What to create                     | 2 vCPUs, 2 GB | 2 vCPUs, 4 GB (recommended) |
+| -------------------------------------------------------------- | ---------------------------------- | ------------- | --------------------------- |
+| [DigitalOcean](https://www.digitalocean.com/products/droplets) | Droplet, Basic, Regular            | $18/mo        | $24/mo                      |
+| [AWS Lightsail](https://aws.amazon.com/lightsail/pricing/)     | Instance, Linux, Ubuntu            | $12/mo        | $24/mo                      |
+| [Vultr](https://www.vultr.com/pricing/)                        | Cloud Compute, Regular Performance | $15/mo        | $20/mo                      |
 
 List prices in November 2026; check the provider's page.
 
@@ -65,14 +65,14 @@ Behind Cloudflare (`docker-compose.cloudflare.yml`), with `LINEDESK_PARTNER_SITE
 
 Linedesk publishes only the ports it needs. DigitalOcean and Vultr have no firewall in front of a new server. Lightsail does: under Networking, IPv4 Firewall, add these rules (and the same if you add a firewall elsewhere):
 
-| Port | For |
-| --- | --- |
-| 80 and 443 (tcp) | The web app |
-| 7881 (tcp), 7882 (udp) | Call audio in the browser |
-| 5060 (tcp) | SIP from the phone carrier |
-| 10000-10100 (udp) | Phone call audio |
+| Port                   | For                        |
+| ---------------------- | -------------------------- |
+| 80 and 443 (tcp)       | The web app                |
+| 7881 (tcp), 7882 (udp) | Call audio in the browser  |
+| 5060 (tcp)             | SIP from the phone carrier |
+| 10000-10100 (udp)      | Phone call audio           |
 
-With encrypted calls (below), the server with LiveKit SIP also needs 5061 (tcp) for SIP over TLS and 80 (tcp) for its certificate.
+With [LiveKit Cloud](self-hosting.md#livekit-cloud) only 80 and 443 are needed. With encrypted calls (below), the server with LiveKit SIP also needs 5061 (tcp) for SIP over TLS and 80 (tcp) for its certificate.
 
 ## Alerts, backups and firewall on the server
 
@@ -120,12 +120,12 @@ One server runs everything until calls at the same moment get close to what its 
 
 **What runs where**
 
-| App server | Voice server 1 | Voice servers 2, 3, … (optional) |
-| --- | --- | --- |
-| Web app, API, Postgres, Electric, Caddy | LiveKit, the SIP bridge, egress, Valkey | The voice agent only |
-| No SIP or call-audio port open | An agent worker | No published port |
-| The voice link: the API for the agents (3100) | The voice link: LiveKit for the others (7880) | |
-| `docker-compose.voice-link.yml` | `docker-compose.yml` + `docker-compose.voice-media.yml` | `docker-compose.voice.yml` |
+| App server                                    | Voice server 1                                          | Voice servers 2, 3, … (optional) |
+| --------------------------------------------- | ------------------------------------------------------- | -------------------------------- |
+| Web app, API, Postgres, Electric, Caddy       | LiveKit, the SIP bridge, egress, Valkey                 | The voice agent only             |
+| No SIP or call-audio port open                | An agent worker                                         | No published port                |
+| The voice link: the API for the agents (3100) | The voice link: LiveKit for the others (7880)           |                                  |
+| `docker-compose.voice-link.yml`               | `docker-compose.yml` + `docker-compose.voice-media.yml` | `docker-compose.voice.yml`       |
 
 The server with your customers' data opens no port to phone traffic, and a deploy or a busy database never takes CPU from a call. The carriers send calls to voice server 1 (`LIVEKIT_SIP_ENDPOINT`). Every agent worker, on any voice server, registers with voice server 1's LiveKit, which hands each new call to a worker below its load threshold, weighted by how idle it is. A worker that reaches `AGENT_LOAD_THRESHOLD` takes no new call, and the call goes to another. Hosted LiveKit keeps media servers, agents and customer data apart the same way.
 
@@ -185,7 +185,7 @@ The server with your customers' data opens no port to phone traffic, and a deplo
 
    plus the speech, model and voice keys the agent's variables name, if you keep them in `.env` rather than in Server admin › Providers. `/etc/linedesk/voice-nodes.txt`: the app server's and every further voice server's WireGuard address, one per line (private IPv4 only, a single address or at most a `/16`). `chmod 600 .env`, then `sudo ops/server/setup.sh --alert-to you@example.com --label voice-1 --ufw --harden-ssh` (the SIP firewall, the voice-link firewall, the agent check) and `scripts/deploy.sh`.
 
-4. **App server.** In `.env`: `COMPOSE_FILE` gets `:docker-compose.voice-link.yml`, `LINEDESK_VOICE_LINK_IP=10.8.0.1`, `LINEDESK_LIVEKIT_HOST=10.8.0.2` (voice server 1's WireGuard address), and `LIVEKIT_SIP_ENDPOINT` a name that points at voice server 1 (DNS only, no proxy). `/etc/linedesk/voice-nodes.txt`: every voice server's WireGuard address. Run `sudo ops/server/setup.sh` and `scripts/deploy.sh`: the API and Caddy now reach LiveKit through voice server 1's voice link. The old local call services keep running until you stop them: once the new setup answers calls, `docker compose stop agent` (it drains) and `docker compose rm -sf livekit-sip livekit-egress redis`. Change the carrier's SIP address (the FQDN of your SIP connection) to `LIVEKIT_SIP_ENDPOINT` too.
+4. **App server.** In `.env`: `COMPOSE_FILE` gets `:docker-compose.voice-link.yml`, `LINEDESK_VOICE_LINK_IP=10.8.0.1`, `LINEDESK_LIVEKIT_HOST=10.8.0.2` (voice server 1's WireGuard address), and `LIVEKIT_SIP_ENDPOINT` a name that points at voice server 1 (DNS only, no proxy). `/etc/linedesk/voice-nodes.txt`: every voice server's WireGuard address. Run `sudo ops/server/setup.sh` and `scripts/deploy.sh`: the API and Caddy now reach LiveKit through voice server 1's voice link. The old local call services keep running until you stop them: once the new setup answers calls, `docker compose stop agent` (it drains) and `docker compose rm -sf livekit-sip livekit-egress redis`. Change the carrier's SIP address (the FQDN of your SIP connection) to `LIVEKIT_SIP_ENDPOINT` too. Set `LIVEKIT_SIP_TLS` and `LIVEKIT_SIP_ALLOWED_ADDRESSES` here as on voice server 1: the API makes the inbound trunk when it is missing, with these settings.
 
    **Media server without an agent:** add `:docker-compose.no-agent.yml` to voice server 1's `COMPOSE_FILE`. It then runs LiveKit, SIP, egress and Valkey only (about 0.2 vCPU and 30 MB per call), and every call's agent runs on the further voice servers below, so calls grow those, not voice server 1. A media server with 2 vCPU takes about 8 calls at once, 4 vCPU about 16. When a voice server 1 that ran an agent becomes a media server, stop that agent once the agent servers take calls: `docker compose stop agent` (it drains), then `docker compose rm -f agent`; compose does not remove it by itself.
 

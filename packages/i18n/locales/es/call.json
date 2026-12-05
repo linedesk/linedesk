@@ -68,8 +68,6 @@
   "contact.name": "Nombre",
   "contact.nameFromCaller": "Nombre dado por quien llama · <confirm>Confirmar</confirm>",
   "contact.notLinked": "Este número no está vinculado a un contacto.",
-  "contact.notVerified": "Número no verificado",
-  "contact.notVerifiedTitle": "El operador de quien llama no verificó este número, así que podría ser falso. El asistente trató a quien llama como desconocido, salvo que esa comprobación esté desactivada en Configuración › Asistente.",
   "contact.note": "Nota",
   "contact.noteHelp": "Acerca de la nota",
   "contact.phone": "Teléfono",

@@ -1,0 +1,9 @@
+# The all-in-one image (Dockerfile target `app`): the web app's files on the container's loopback, where the entry
+# point's last route (docker/Caddyfile, WEB_HOST and LINEDESK_WEB_UPSTREAM_PORT) sends everything that is not the API.
+# Imported from /etc/caddy/sites/ like a server's own extra sites.
+import /etc/caddy/web-files.caddy
+
+:{$LINEDESK_WEB_UPSTREAM_PORT} {
+	bind 127.0.0.1
+	import web-files
+}

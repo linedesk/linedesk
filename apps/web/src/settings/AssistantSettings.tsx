@@ -3,7 +3,7 @@
 // and holidays, rules (AI disclosure, tone, behaviour checklist), transfers (transfer contacts), call emails (who gets
 // the email about which call, CallEmails.tsx), booking, voice and call quality, and Advanced (talking speed, silence on the line).
 // The assistant's own fields are one local draft: Save runs assistant.update through the outbox; a section
-// with unsaved changes keeps a dot in the nav. Hours, holidays and booking save on their own.
+// with unsaved changes keeps a dot in the nav. Hours, holidays, booking and texts save on their own.
 
 import {
   AI_DISCLOSURE_MODES,
@@ -124,15 +124,26 @@ import { MissingProviderNote } from './MissingProviderNote.tsx'
 import { TransfersSummary } from './Summaries.tsx'
 import { useWorkspaceSettings } from './settings-api.ts'
 import { TestCallButton, useTestCall } from './TestCall.tsx'
+import { Texts } from './Texts.tsx'
 import { TestCallPanel } from './TestCallPanel.tsx'
 import { TransferContacts, transferFieldId } from './TransferContacts.tsx'
 import { RealtimeVoiceSettings, useVoiceOptions, VoiceLoading, VoiceSettings } from './VoiceSettings.tsx'
 import { WEBHOOK_SECTION_ID, Webhooks } from './Webhooks.tsx'
 import { FoldOutButton } from '../ui/FoldOut.tsx'
 
-type SectionId = 'phone' | 'general' | 'business' | 'hours' | 'rules' | 'transfers' | 'emails' | 'booking' | 'advanced'
+type SectionId =
+  | 'phone'
+  | 'general'
+  | 'business'
+  | 'hours'
+  | 'rules'
+  | 'transfers'
+  | 'emails'
+  | 'booking'
+  | 'texts'
+  | 'advanced'
 /** Phone first: how calls reach the assistant (LIN-852). */
-const SECTION_IDS: readonly SectionId[] = [
+export const ASSISTANT_SECTIONS: readonly SectionId[] = [
   'phone',
   'general',
   'business',
@@ -141,12 +152,13 @@ const SECTION_IDS: readonly SectionId[] = [
   'transfers',
   'emails',
   'booking',
+  'texts',
   'advanced',
 ]
 /** Each section's name and line in the nav, in the active language. */
 // i18n-dynamic: settings.assistant.section.*
 const sectionsIn = (t: ReturnType<typeof useT>, name: string): readonly PageSection<SectionId>[] =>
-  SECTION_IDS.map(id => ({
+  ASSISTANT_SECTIONS.map(id => ({
     id,
     label: t(`settings.assistant.section.${id}.label`),
     description: t(`settings.assistant.section.${id}.description`, { name }),
@@ -204,7 +216,9 @@ function NotAnswered({ setUp }: { setUp: PipelinesSetUp | null }) {
 }
 
 /** Sections that save on their own, outside the assistant's draft. */
-type OwnSection = 'phone' | 'hours' | 'booking'
+type OwnSection = 'phone' | 'hours' | 'booking' | 'texts'
+const isOwnSection = (id: SectionId): id is OwnSection =>
+  id === 'phone' || id === 'hours' || id === 'booking' || id === 'texts'
 /** Which draft fields each section holds. */
 const sectionFields: Record<Exclude<SectionId, OwnSection>, (keyof Draft)[]> = {
   business: ['instructions', 'website'],
@@ -404,6 +418,7 @@ function Behaviours({ draft, set, change }: SectionProps & { change: SaveChange 
   const t = useT()
   return (
     <Section
+      learnMore="rules-and-ai-disclosure"
       id="as-behaviour"
       title={t('settings.assistant.rules.title')}
       help={t('settings.assistant.rules.help', { name: assistantName(draft, t) })}
@@ -450,10 +465,28 @@ function useCallsRecorded(recordCalls: boolean): boolean {
   return recordCalls && (settings?.recordingOn ?? true) && settings?.recordingRetentionDays !== RECORDINGS_NOT_KEPT
 }
 
+const RECORDING_HINT_KEY = 'linedesk.recordingHintHidden'
+
+function readRecordingHintHidden(): boolean {
+  try {
+    return localStorage.getItem(RECORDING_HINT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function rememberRecordingHintHidden() {
+  try {
+    localStorage.setItem(RECORDING_HINT_KEY, '1')
+  } catch {
+    // Private windows: hidden for this visit only.
+  }
+}
+
 /**
  * The recording notice is part of the greeting text (LIN-819): what the field says is what callers hear. While calls
  * are recorded and the greeting does not say so, a warning offers to add the sentence before its closing question
- * (legal review 2026-11-17, A4: callers must be told); while they are not and it still says so, a quiet line offers to
+ * (legal review 2026-11-17, A4: callers must be told; one line, hidden for good with its X, per browser); while they are not and it still says so, a quiet line offers to
  * take it out. An empty greeting (the outside-hours one: the same as during hours) shows nothing.
  */
 function RecordingHint({
@@ -469,26 +502,40 @@ function RecordingHint({
 }) {
   const t = useT()
   const country = useWorkspaceSettings().data?.resolvedCountry
+  const [hidden, setHidden] = useState(readRecordingHintHidden)
   if (!greeting.trim()) return null
   const says = mentionsRecording(greeting)
-  if (recorded && !says)
-    return (
-      <Note
-        tone="warning"
-        className="as-recording-hint"
-        action={
-          <Button size="sm" onClick={() => onChange(withRecordingSentence(greeting, mainOf(draft)))}>
-            {t('settings.assistant.greeting.addRecordingNotice')}
-          </Button>
-        }
-      >
-        {t(
-          inEeaOrUk(country)
-            ? 'settings.assistant.greeting.noRecordingNoticeEu'
-            : 'settings.assistant.greeting.noRecordingNotice',
-        )}
-      </Note>
+  if (recorded && !says) {
+    if (hidden) return null
+    // One line under the field; the legal reason is its tooltip. The X hides it for good in this browser.
+    const why = t(
+      inEeaOrUk(country)
+        ? 'settings.assistant.greeting.noRecordingNoticeEu'
+        : 'settings.assistant.greeting.noRecordingNotice',
     )
+    return (
+      <span className="help as-recording-hint" title={why}>
+        <span style={{ color: 'var(--warning)' }}>
+          <Icon name="warning" size={14} />
+        </span>{' '}
+        {t('settings.assistant.greeting.recordingHint')}{' '}
+        <Button size="sm" variant="ghost" onClick={() => onChange(withRecordingSentence(greeting, mainOf(draft)))}>
+          {t('settings.assistant.greeting.addRecordingNotice')}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="close"
+          title={t('settings.assistant.greeting.recordingHintHide')}
+          aria-label={t('settings.assistant.greeting.recordingHintHide')}
+          onClick={() => {
+            rememberRecordingHintHidden()
+            setHidden(true)
+          }}
+        />
+      </span>
+    )
+  }
   if (!recorded && says)
     return (
       <span className="help as-recording-hint">
@@ -507,8 +554,6 @@ const BEHAVIOUR_LABELS: Record<BehaviourId, MessageKey> = {
   offer_callback: msg('settings.assistant.behaviour.offerCallback'),
   confirm_number: msg('settings.assistant.behaviour.confirmNumber'),
   caller_history: msg('settings.assistant.behaviour.callerHistory'),
-  ask_booking_name: msg('settings.assistant.behaviour.askBookingName'),
-  verified_caller_only: msg('settings.assistant.behaviour.verifiedCallerOnly'),
 }
 const DISCLOSURE_LABELS: Record<AiDisclosure, MessageKey> = {
   never_confirm: msg('settings.assistant.disclosure.neverConfirm'),
@@ -671,6 +716,7 @@ export function Languages({
   const problem = languagesProblem(draft)
   return (
     <Section
+      learnMore="greeting-and-languages"
       id="as-languages"
       title={t('settings.assistant.languages.title')}
       description={t('settings.assistant.languages.description')}
@@ -830,6 +876,7 @@ function TalkingSpeedSection({ draft, set }: SectionProps) {
         })
   return (
     <Section
+      learnMore="silence-and-hanging-up"
       id="as-speed"
       title={t('settings.assistant.speed.title')}
       help={t('settings.assistant.speed.help')}
@@ -938,6 +985,7 @@ function Advanced({ draft, set }: SectionProps) {
     <>
       <Section
         id="as-advanced"
+        learnMore="silence-and-hanging-up"
         title={t('settings.assistant.silence.title')}
         help={t('settings.assistant.silence.help', { name })}
       >
@@ -979,6 +1027,7 @@ function Advanced({ draft, set }: SectionProps) {
       </Section>
       <Section
         id="as-hang-up"
+        learnMore="silence-and-hanging-up"
         title={t('settings.assistant.hangUp.title')}
         help={t('settings.assistant.hangUp.help', { name })}
       >
@@ -1092,6 +1141,8 @@ function sectionOf(saved: Draft, draft: Draft, section: Exclude<SectionId, OwnSe
 /** `undoable`: a toast with Undo for a change the page undoes itself (removing a call email rule). */
 type Props = {
   canEdit: boolean
+  /** The person changes the workspace's settings (settings:write), also when support access keeps this tab read-only. */
+  canManage?: boolean
   toast: (text: string) => void
   isInstanceAdmin?: boolean
   agentChange?: boolean
@@ -1099,7 +1150,7 @@ type Props = {
   /** Where numbers can be bought or connected (Assistant › Phone's Add a number). */
   phoneSetup?: PhoneSetupStatus | null
   /** On a bill: what each number beyond the included one costs a month; null otherwise. */
-  extraNumberCents?: number | null
+  includedNumberMaxCents?: number | null
 }
 
 type FormProps = Props & {
@@ -1115,12 +1166,13 @@ function Form({
   numbers,
   onPick,
   canEdit,
+  canManage = canEdit,
   toast,
   isInstanceAdmin = false,
   agentChange = false,
   undoable,
   phoneSetup = null,
-  extraNumberCents = null,
+  includedNumberMaxCents = null,
 }: FormProps) {
   const t = useT()
   const run = useRun()
@@ -1128,6 +1180,8 @@ function Form({
   const voiceOptions = useVoiceOptions().data
   const setUp = pipelinesOf(voiceOptions)
   const testCall = useTestCall(canEdit, assistant, isInstanceAdmin)
+  // In-call SMS (LIN-941): only while a server admin has it on for the workspace.
+  const textsOn = useWorkspaceSettings().data?.textsEnabled === true
   /** A save was refused over a transfer contact: its errors show from then on. */
   const [transferSaveTried, setTransferSaveTried] = useState(false)
   const [emailSaveTried, setEmailSaveTried] = useState(false)
@@ -1153,8 +1207,11 @@ function Form({
     ? t('settings.assistant.section.booking.needsCalendar', { name: assistantName(saved, t) })
     : null
   const shown = useMemo(
-    () => sectionsFor(sectionsIn(t, assistantName(saved, t)), canEdit, openItems, bookingTodo),
-    [t, canEdit, openItems, bookingTodo, saved],
+    () =>
+      sectionsFor(sectionsIn(t, assistantName(saved, t)), canEdit, openItems, bookingTodo).filter(
+        s => s.id !== 'texts' || textsOn,
+      ),
+    [t, canEdit, openItems, bookingTodo, saved, textsOn],
   )
   const current = useSection(page, shown)
   // `#assistant/<id>/advanced/webhook` (also where the old Webhook section's links land): Advanced, at the webhook.
@@ -1183,11 +1240,11 @@ function Form({
 
   /**
    * Save writes the open section's text fields (the rest of the draft stays as it is, with its dot in the nav); a
-   * switch, a select or a pick saves at once (saveNow). Hours, holidays and booking save on their own.
+   * switch, a select or a pick saves at once (saveNow). Hours, holidays, booking and texts save on their own.
    */
   function save(e: FormEvent) {
     e.preventDefault()
-    if (current === 'phone' || current === 'hours' || current === 'booking') return
+    if (isOwnSection(current)) return
     const next = sectionOf(saved, draft, current)
     // Name and greeting show their error under the field: go there instead of a toast that outlives the fix.
     if (nameProblem(next.name)) return goTo('general', 'as-name')
@@ -1257,11 +1314,11 @@ function Form({
 
   /** Cancel: the open section's fields as saved; the other sections keep their edits. */
   function cancel() {
-    if (current === 'phone' || current === 'hours' || current === 'booking') return
+    if (isOwnSection(current)) return
     setDraft(d => sectionOf(d, saved, current))
   }
   // The bar shows only for the open section's own unsaved edits; another section's keep their dot in the nav.
-  const changed = current !== 'phone' && current !== 'hours' && current !== 'booking' && unsaved.has(current)
+  const changed = !isOwnSection(current) && unsaved.has(current)
 
   // Hours and holidays have forms of their own; everything else is inside the draft's form.
   const body = (
@@ -1357,8 +1414,11 @@ function Form({
           showErrors={emailSaveTried}
         />
       )}
-      {current === 'booking' && <CalendarSettings assistant={assistant} canEdit={canEdit} toast={toast} />}
+      {current === 'booking' && (
+        <CalendarSettings assistant={assistant} canEdit={canEdit} canManage={canManage} toast={toast} />
+      )}
       {current === 'booking' && <BackToIntegrations key="booking" />}
+      {current === 'texts' && <Texts assistant={assistant} canEdit={canEdit} undoable={undoable} toast={toast} />}
       {canEdit && <SaveBar dirty={changed} onCancel={cancel} />}
     </>
   )
@@ -1399,7 +1459,7 @@ function Form({
           assistant={assistant}
           canEdit={canEdit}
           phoneSetup={phoneSetup}
-          extraNumberCents={extraNumberCents}
+          includedNumberMaxCents={includedNumberMaxCents}
         />
       ) : current === 'hours' ? (
         <>
@@ -1414,7 +1474,9 @@ function Form({
             {body}
           </form>
           {/* The webhook saves on its own, so it sits outside the draft's form, last in Advanced. */}
-          {current === 'advanced' && <Webhooks assistantId={assistant.id} canEdit={canEdit} toast={toast} />}
+          {current === 'advanced' && (
+            <Webhooks assistantId={assistant.id} canEdit={canEdit} canManage={canManage} toast={toast} />
+          )}
           {current === 'advanced' && <BackToIntegrations key="advanced" />}
         </>
       )}
@@ -1466,6 +1528,7 @@ const SECTION_CARDS: Record<SectionId, number> = {
   transfers: 1,
   emails: 3,
   booking: 3,
+  texts: 1,
   advanced: 4,
 }
 
@@ -1474,9 +1537,9 @@ function sectionInHash(): SectionId {
   const [, ...parts] = window.location.hash.replace(/^#/, '').split('?')[0]!.split('/')
   for (const part of parts.slice(0, 2)) {
     const id = OLD_SECTIONS[part] ?? part
-    if (SECTION_IDS.includes(id as SectionId)) return id as SectionId
+    if (ASSISTANT_SECTIONS.includes(id as SectionId)) return id as SectionId
   }
-  return SECTION_IDS[0]!
+  return ASSISTANT_SECTIONS[0]!
 }
 
 /**
@@ -1538,7 +1601,7 @@ export function AssistantSettings(props: Props) {
   // The skeleton stays until the gate lets it go (no flash, no blink), then the assistant's page takes its place.
   const held = useLoading(!assistant && loadState === 'loading').phase !== 'content'
   const onPick = useCallback((id: string) => {
-    window.location.hash = `#assistant/${id}/${SECTION_IDS[0]!}`
+    window.location.hash = `#assistant/${id}/${ASSISTANT_SECTIONS[0]!}`
   }, [])
   return (
     <div className="page">

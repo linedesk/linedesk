@@ -17,6 +17,8 @@ export function createDb(url: string, options: Omit<pg.PoolConfig, 'connectionSt
   pool.on('error', error => console.error(`database: an idle connection failed and was dropped: ${error.message}`))
   return { db: drizzle(pool, { schema }), pool }
 }
+/** The driver, for the few reads that need its own options (apps/api/src/poll-sync.ts: type parsers). */
+export { pg }
 export type Db = ReturnType<typeof createDb>['db']
 /** A transaction handle or the db itself; handlers accept either. */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0] | Db

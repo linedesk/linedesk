@@ -183,6 +183,7 @@ const REASONED = new Set([
   'billing.setCap',
   'billing.setConcurrency',
   'billing.moveWorkspace',
+  'billing.requireCheckout',
   'billing.transferOwner',
   'billing.reviewHold',
   'billingRules.set',
@@ -383,6 +384,8 @@ export function auditLabel(
       return t('admin.audit.sipNewPassword')
     case 'sipTrunk.setOutbound':
       return t('admin.audit.sipOutboundSet')
+    case 'sipTrunk.setTrusted':
+      return t('admin.audit.sipTrustedSet')
     // These take only a user id: the address is the subject their handlers keep; older entries have none.
     case 'user.disable':
       return t('admin.audit.userDisabled', who)
@@ -489,6 +492,8 @@ export function auditLabel(
         : t('admin.audit.billingConcurrency', { count: Number(input.concurrentCalls) })
     case 'billing.moveWorkspace':
       return t('admin.audit.billingMoveWorkspace')
+    case 'billing.requireCheckout':
+      return t('admin.audit.billingRequireCheckout')
     case 'billing.transferOwner':
       return t('admin.audit.billingTransferOwner')
     case 'billing.reviewHold':

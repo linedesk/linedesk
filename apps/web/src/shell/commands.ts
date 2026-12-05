@@ -1,6 +1,7 @@
 // ⌘K lists what can be done right now: the actions for the selected call, places to go, app commands.
 import type { Call, WorkspaceMember } from '@linedesk/db/types'
-import { DOCS_URL, openReport, REPORT_KEYS } from '../feedback/report.ts'
+import { openReport, REPORT_KEYS } from '../feedback/report.ts'
+import { helpHomeUrl } from '../help.ts'
 import { i18n } from '../i18n/index.tsx'
 import { hasReminder } from '../inbox-model.ts'
 import { memberAvatar, memberLabel } from '../team/members.ts'
@@ -46,13 +47,15 @@ export type CommandContext = {
     all: () => void
     clear: () => void
   } | null
-  goInbox: (tab: 'you' | 'done' | 'reminders' | 'mine' | 'unassigned') => void
+  goInbox: (tab: 'all' | 'you' | 'done' | 'reminders' | 'mine' | 'unassigned') => void
   /** Owners and admins: How <assistant> did, in the Assistant area (named after `assistantName`). */
   canReview?: boolean
   assistantName?: string
   /** Open a page, or one section of it (`goPage('workspace', 'team')`). */
   goPage: (route: PageRoute, section?: string) => void
   isInstanceAdmin: boolean
+  /** On a white-label partner's team: Go to Partner settings. */
+  partner?: boolean
   /** The workspace's owner, who cannot leave it (only hand it over or delete it): no "Leave workspace…" then. */
   isOwner?: boolean
   /** A calendar is added or an appointment was booked: only then is the appointment value offered. */
@@ -329,7 +332,7 @@ export function commandGroups(c: CommandContext): CommandGroup<Command>[] {
           label: t('shell.command.goToInbox'),
           icon: 'phone',
           shortcut: ['G', 'I'],
-          run: () => c.goInbox('you'),
+          run: () => c.goInbox('all'),
         },
         {
           label: t('shell.command.goToDone'),
@@ -466,6 +469,17 @@ export function commandGroups(c: CommandContext): CommandGroup<Command>[] {
               } satisfies Command,
             ]
           : []),
+        ...(c.partner
+          ? [
+              {
+                label: t('shell.command.goToPartnerSettings'),
+                keywords: 'white-label clients brand',
+                icon: 'users',
+                shortcut: ['G', 'P'],
+                run: () => c.goPage('partner'),
+              } satisfies Command,
+            ]
+          : []),
         ...(c.isInstanceAdmin
           ? [
               {
@@ -534,12 +548,16 @@ export function commandGroups(c: CommandContext): CommandGroup<Command>[] {
           shortcut: REPORT_KEYS.feature,
           run: () => openReport('feature'),
         },
-        {
-          label: t('shell.command.documentation'),
-          keywords: 'help docs guide manual readme',
-          icon: 'book',
-          run: () => void window.open(DOCS_URL, '_blank', 'noopener'),
-        },
+        ...(helpHomeUrl()
+          ? [
+              {
+                label: t('shell.command.documentation'),
+                keywords: 'help docs guide manual readme',
+                icon: 'book' as const,
+                run: () => void window.open(helpHomeUrl() ?? '', '_blank', 'noopener'),
+              },
+            ]
+          : []),
         { label: t('shell.command.signOut'), icon: 'arrow-up-right', run: c.signOut },
       ],
     },

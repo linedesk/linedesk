@@ -64,7 +64,7 @@ export function countryOfNumber(e164: string | null | undefined): string | null 
 }
 
 /** Country names said with "the" in a sentence ("for the United States"). */
-const WITH_THE = new Set('US GB NL PH AE DO BS GM CF KM MV MH SB VA CD CG'.split(' '))
+export const WITH_THE: ReadonlySet<string> = new Set('US GB NL PH AE DO BS GM CF KM MV MH SB VA CD CG'.split(' '))
 
 /** "DE" → "Germany", "Deutschland" in German words. */
 export const phoneCountryName = (country: string, words: Words = english): string =>
@@ -257,7 +257,9 @@ export function formatPhoneNumber(e164: string): string {
 export function phoneGroups(e164: string, country: string): string[] {
   const parsed = parsePhoneNumberFromString(e164)
   if (!parsed) return [e164]
-  const home = parsed.country === country.toUpperCase() || (!parsed.country && isPhoneCountry(country) && callingCodeOf(country) === parsed.countryCallingCode)
+  const home =
+    parsed.country === country.toUpperCase() ||
+    (!parsed.country && isPhoneCountry(country) && callingCodeOf(country) === parsed.countryCallingCode)
   const written = home ? parsed.formatNational() : parsed.formatInternational()
   return written
     .split(/[\s\-().]+/)

@@ -5,14 +5,15 @@ import {
   SIPMediaEncryption,
   SIPTransport,
 } from '@livekit/protocol'
-import { CARRIER_SIGNALING_ADDRESSES, sipTlsFromEnv } from '@linedesk/telephony'
-import { describe, expect, test } from 'vitest'
 import {
   ALLOWED_ADDRESSES_ENV,
+  CARRIER_SIGNALING_ADDRESSES,
   inboundAllowlistFromEnv,
   isAddressOrRange,
   parseInboundAllowlist,
-} from './inbound-allowlist.ts'
+  sipTlsFromEnv,
+} from '@linedesk/telephony'
+import { describe, expect, test } from 'vitest'
 import {
   ensureInboundTrunk,
   INBOUND_TRUNK_NAME,

@@ -1,0 +1,12 @@
+# Read sync without Electric (docs/self-hosting.md, "Without Electric"): for a Postgres without logical replication
+# (managed Postgres such as Render or Heroku). The browser then polls the API for changes instead (READ_SYNC=poll):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.no-electric.yml
+# Electric does not start; the API reads Postgres itself.
+services:
+  electric:
+    profiles: !override [electric]
+  api:
+    environment:
+      READ_SYNC: poll
+    depends_on: !override
+      postgres: { condition: service_healthy }

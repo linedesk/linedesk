@@ -6,8 +6,8 @@ const call = { id: 'c1' } as Call
 const context = (over: Partial<KeyContext> = {}) =>
   ({
     overlay: null,
-    tab: 'you',
-    views: ['you', 'ai', 'spam'],
+    tab: 'all',
+    views: ['all', 'you', 'ai', 'spam'],
     searching: false,
     target: call,
     isCallOpen: false,
@@ -117,9 +117,9 @@ describe('inbox keys', () => {
     const c = context({ tab: 'spam' })
     press('Tab', c)
     press('Tab', c, { shiftKey: true })
-    press('4', c)
     press('5', c)
-    expect(vi.mocked(c.setTab).mock.calls).toEqual([['you'], ['ai'], ['reminders'], ['done']])
+    press('6', c)
+    expect(vi.mocked(c.setTab).mock.calls).toEqual([['all'], ['ai'], ['reminders'], ['done']])
   })
   it('leaves keys alone while typing, with a modifier or under an overlay', () => {
     const c = context()
@@ -148,7 +148,7 @@ describe('inbox keys', () => {
     press('Escape', mode)
     expect(overlay.setOverlay).toHaveBeenCalledWith(null)
     expect(searching.closeSearch).toHaveBeenCalled()
-    expect(mode.setTab).toHaveBeenCalledWith('you')
+    expect(mode.setTab).toHaveBeenCalledWith('all')
   })
 })
 
@@ -209,9 +209,9 @@ describe('shell keys', () => {
     expect(c.back).toHaveBeenCalled() // one Escape, not two
   })
   it('skips Spam with Tab when it is not shown', () => {
-    const c = context({ tab: 'ai', views: ['you', 'ai'] })
+    const c = context({ tab: 'ai', views: ['all', 'you', 'ai'] })
     press('Tab', c)
-    expect(vi.mocked(c.setTab).mock.calls).toEqual([['you']])
+    expect(vi.mocked(c.setTab).mock.calls).toEqual([['all']])
   })
 
   it('switches views with Tab and ⇧Tab only while nothing has the focus (Q11)', () => {
@@ -219,7 +219,7 @@ describe('shell keys', () => {
     expect(press('Tab', c)).toBe(true)
     expect(press('Tab', c, { shiftKey: true })).toBe(true)
     expect(press('Tab', c, { tagName: 'HTML' })).toBe(true)
-    expect(vi.mocked(c.setTab).mock.calls).toEqual([['ai'], ['spam'], ['ai']])
+    expect(vi.mocked(c.setTab).mock.calls).toEqual([['you'], ['spam'], ['you']])
   })
   it('leaves Tab to the browser on a focused control in the list, so keyboard users reach every control (Q11)', () => {
     const c = context()
@@ -235,7 +235,7 @@ describe('shell keys', () => {
     const c = context({ tab: 'done' })
     handleKey({ key: 'Escape', target: { tagName: 'BUTTON', id: '', blur } } as unknown as KeyboardEvent, c)
     expect(blur).toHaveBeenCalled()
-    expect(c.setTab).toHaveBeenCalledWith('you') // and Esc still does what it does in the list
+    expect(c.setTab).toHaveBeenCalledWith('all') // and Esc still does what it does in the list
   })
   it('leaves Tab to the browser in an open call, so next steps, caller fields and previous calls are reachable', () => {
     const c = context({ isCallOpen: true })

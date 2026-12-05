@@ -10,9 +10,9 @@ import {
   readableOn,
 } from '@linedesk/actions'
 import { useFormat, useT } from '@linedesk/i18n/react'
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { ColorField, logoAsPng, nameProblem, parsedColor } from '../admin/Branding.tsx'
-import { setQueryData, useQuery } from '../cachedQuery.ts'
+import { pollWhileVisible, setQueryData, useQuery } from '../cachedQuery.ts'
 import { callAction } from '../settings/settings-api.ts'
 import { Select } from '../ui/controls.tsx'
 import { Card, FormField, FormMessage, Input, onSaveKey, SaveBar } from '../ui/form.tsx'
@@ -51,6 +51,7 @@ export const draftOf = (data: PartnerBrandData, fallbackName: string): Draft => 
 /** An https link, or empty: what the server takes for the terms and privacy links. */
 export function httpsProblem(text: string): boolean {
   if (!text.trim()) return false
+  if (/[\s\p{Cc}]/u.test(text.trim())) return true
   try {
     const url = new URL(text.trim())
     return url.protocol !== 'https:' || !url.hostname
@@ -75,9 +76,17 @@ export function inputOf(partnerId: string, draft: Draft): PartnerBrandInput {
   return input
 }
 
+/** How often the page asks again while the automatic check of a change runs (about a minute at most). */
+const CHECK_POLL_MS = 3000
+
 export function PartnerBrand({ partnerId, partnerName }: { partnerId: string; partnerName: string }) {
   const t = useT()
   const query = useQuery(BRAND_QUERY(partnerId), () => loadBrand(partnerId))
+  const checking = !!query.data?.review.checking
+  useEffect(
+    () => (checking ? pollWhileVisible(BRAND_QUERY(partnerId), CHECK_POLL_MS) : undefined),
+    [checking, partnerId],
+  )
   return (
     <Loading
       what={t('team.partner.brand.title')}
@@ -100,8 +109,9 @@ export function PartnerBrand({ partnerId, partnerName }: { partnerId: string; pa
 }
 
 /**
- * Where the brand stands, in one note (one message per fact): a server admin reviews every change of name, logo,
- * support email or links before clients and their emails get it (security review of #1111, M-2), and the note names
+ * Where the brand stands, in one note (one message per fact): every change of name, logo, support email or links is
+ * reviewed before clients and their emails get it (security review of #1111, M-2): by the automatic check, which
+ * approves it within a minute or so, else by a server admin. The note says which, names
  * what waits; then emails also wait for the partner's approval and the first invoice. While the review note shows,
  * it already says clients don't see the brand yet: the approval line would only repeat it.
  */
@@ -111,9 +121,14 @@ export function ReviewNote({ data }: { data: PartnerBrandData }) {
   if (!data.brand) return data.emails.approved ? null : <Note tone="info">{t('team.partner.approvalPending')}</Note>
   if (data.review.state === 'none') return <Note tone="info">{t('team.partner.brand.reviewNone')}</Note>
   if (data.review.state === 'pending') {
-    const fields = changedFields(data.brand, data.review.approved).map(f => t(FIELD_KEY[f]))
+    const fields = format.list(changedFields(data.brand, data.review.approved).map(f => t(FIELD_KEY[f])))
     return (
-      <Note tone="info" title={t('team.partner.brand.reviewWaiting', { fields: format.list(fields) })}>
+      <Note
+        tone="info"
+        title={t(data.review.checking ? 'team.partner.brand.reviewChecking' : 'team.partner.brand.reviewWaiting', {
+          fields,
+        })}
+      >
         {t('team.partner.brand.reviewPending', { name: data.review.approved?.name ?? data.brand.name })}
       </Note>
     )
@@ -180,6 +195,7 @@ export function BrandForm({
       {readOnly && <Note tone="neutral">{t('team.partner.brand.ownerOnly')}</Note>}
       <ReviewNote data={data} />
       <Card
+        learnMore="partners/brand"
         title={t('team.partner.brand.title')}
         description={t('team.partner.brand.description')}
         help={t('team.partner.brand.help')}

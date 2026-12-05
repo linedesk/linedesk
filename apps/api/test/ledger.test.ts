@@ -18,8 +18,10 @@ import { and, eq } from 'drizzle-orm'
 import { describe, expect, test, vi } from 'vitest'
 import { db } from '../src/db.ts'
 import {
+  callSurchargeMicrosPerMinute,
   decideRecharge,
-  extraNumbersOnBill,
+  paidNumberCentsOnBill,
+  paidNumbersOf,
   ledgerDifferences,
   type PostOutcome,
   postCallUsage,
@@ -363,7 +365,7 @@ describe('the recharge decision', () => {
     ).toMatchObject([{ kind: 'recharge_cap_reached', ref: '2026-11' }])
   })
 
-  test('extra numbers on our carrier account count beyond one per workspace', async () => {
+  test('numbers on our carrier account pay their carrier price beyond the included first one (LIN-938)', async () => {
     const b = await billFor('active')
     // e164 is unique across the install: draw three distinct numbers up front so no insert can repeat one.
     const drawn = new Set<string>()
@@ -378,7 +380,63 @@ describe('the recharge decision', () => {
     await db.update(phone_numbers).set({ purchased: true }).where(eq(phone_numbers.workspace_id, b.ws.id))
     await db.insert(phone_numbers).values([first!, second!])
     await db.insert(phone_numbers).values({ ...own!, carrier_account: 'workspace' })
-    expect(await db.transaction(tx => extraNumbersOnBill(tx, b.bill.id))).toBe(2)
+    // The two further numbers pay their stored price (1:1), the first is included (at most the cut-off).
+    // The $1 number costs the least a paid number does (NUMBER_MIN_CENTS, $3).
+    await db.update(phone_numbers).set({ monthly_cents: 100 }).where(eq(phone_numbers.id, first!.id))
+    await db.update(phone_numbers).set({ monthly_cents: 400 }).where(eq(phone_numbers.id, second!.id))
+    const paid = await db.transaction(tx => paidNumbersOf(tx, b.bill.id))
+    expect(paid.map(n => n.monthlyCents).sort()).toEqual([300, 400])
+    expect(await db.transaction(tx => paidNumberCentsOnBill(tx, b.bill.id))).toBe(700)
+    // A first number dearer than the cut-off is paid in full too.
+    const dear = await db.transaction(tx => paidNumbersOf(tx, b.bill.id, { includedNumberMaxCents: 0 }))
+    expect(dear).toHaveLength(3)
+  })
+})
+
+describe("a number's own type sets its surcharge (LIN-958)", () => {
+  test('a toll-free number pays the toll-free inbound price; one without a stored price its country default', async () => {
+    const b = await billFor('active', 50_000_000)
+    // Honduras: local numbers 1¢ a minute inbound (no surcharge), toll-free 50¢ (49¢ above the 1¢ the plan covers).
+    const drawn = new Set<string>()
+    while (drawn.size < 3) drawn.add(`+5042${String(Math.floor(Math.random() * 10_000_000)).padStart(7, '0')}`)
+    const [tollFree, local, own] = [...drawn]
+    await db.insert(phone_numbers).values([
+      {
+        id: rid('pn'),
+        workspace_id: b.ws.id,
+        e164: tollFree!,
+        provider: 'dev',
+        purchased: true,
+        monthly_cents: 2500,
+        inbound_millicents_per_min: 50_000,
+      },
+      { id: rid('pn'), workspace_id: b.ws.id, e164: local!, provider: 'dev', purchased: true },
+      {
+        id: rid('pn'),
+        workspace_id: b.ws.id,
+        e164: own!,
+        provider: 'dev',
+        carrier_account: 'workspace',
+        inbound_millicents_per_min: 50_000,
+      },
+    ])
+    const surchargeOf = async (to: string) => {
+      const call = await newCall(b.ws.id, { to_number: to })
+      return db.transaction(tx => callSurchargeMicrosPerMinute(tx, call.id))
+    }
+    expect(await surchargeOf(tollFree!)).toBe(490_000)
+    expect(await surchargeOf(local!)).toBe(0)
+    // A number on the workspace's own carrier account never pays our carrier's surcharge.
+    expect(await surchargeOf(own!)).toBe(0)
+    // The reservation holds the toll-free surcharge.
+    const call = await newCall(b.ws.id, { to_number: tollFree! })
+    expect(await reserve(b, call.id)).toMatchObject({ allow: true })
+    const [held] = await db.select().from(call_reservations).where(eq(call_reservations.call_id, call.id))
+    expect(held!.surcharge_micros_per_minute).toBe(490_000)
+    // Its stored monthly price is what the bill charges, not the country's local $60.
+    const paid = await db.transaction(tx => paidNumbersOf(tx, b.bill.id, { includedNumberMaxCents: 0 }))
+    expect(paid.find(n => n.e164 === tollFree)?.monthlyCents).toBe(2500)
+    expect(paid.find(n => n.e164 === local)?.monthlyCents).toBe(6000)
   })
 })
 

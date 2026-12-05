@@ -20,6 +20,7 @@ import {
   ownerAgentSetupDue,
   ownerChoseByHand,
   PARTNER_AGENT_HASH,
+  PARTNER_SETUP_HASH,
   partnerLanding,
   rememberOwnerByHand,
 } from './onboarding/setup-choice.ts'
@@ -54,16 +55,16 @@ import { Signup } from './Signup.tsx'
 import { TrialLink } from './onboarding/TrialLink.tsx'
 import { CheckoutReturn } from './CheckoutReturn.tsx'
 import { isCheckoutReturnPath, readCheckoutPartner } from './checkout.ts'
-import { afterSignupAddress, isSignupPath, signupCameFrom } from './signup.ts'
+import { afterSignupAddress, isSignupPath, signupCameFrom, signupSessionUsable } from './signup.ts'
 import { isInstanceAdmin, passkeySupported, type Me } from './auth.ts'
 import { setProviderAudience } from './providerAudience.ts'
 import { clearSignedIn, passkeyAsk, pausedAt, signedInJustNow } from './passkey-ask.ts'
 import { brandName, loadBrand } from './brand.ts'
 import { useMemberLocale } from './i18n/user.ts'
 import { useT } from '@linedesk/i18n/react'
-import { isPartnerHash, partnerInviteToken } from './partner/partner-api.ts'
+import { partnerInviteToken } from './partner/partner-api.ts'
 import { PartnerAgentSetup } from './partner/PartnerAgentSetup.tsx'
-import { PartnerArea } from './partner/PartnerArea.tsx'
+import { hashUnder, PartnerArea } from './partner/PartnerArea.tsx'
 import { PartnerInvite } from './partner/PartnerInvite.tsx'
 
 /** Shown when the server is unreachable and this device has nothing to open offline. It retries on its own. */
@@ -124,6 +125,8 @@ function useHashIs(hash: string | ((hash: string) => boolean)): boolean {
 }
 
 const isPartnerInviteHash = (hash: string) => partnerInviteToken(hash) !== null
+/** The partner owner's guided setup (`#partner/setup/…`): full screen; Partner settings itself is a page of the app. */
+const isPartnerSetupHash = (hash: string) => hashUnder(hash, PARTNER_SETUP_HASH)
 
 /** Whether the address is in Admin (#admin…), followed as it changes. */
 function useAdminHash(): boolean {
@@ -189,7 +192,7 @@ export function App() {
   // A store installed from Shopify's App Store, linked from its Shopify admin (#shopify/link?t=…, ShopifyLink.tsx).
   const shopifyLinkOpen = useHashIs(isShopifyLinkHash)
   // A white-label partner's area (#partner, docs/white-label.md) and its team invitation link (#partner-invite=…).
-  const partnerHash = useHashIs(isPartnerHash)
+  const partnerSetupHash = useHashIs(isPartnerSetupHash)
   const partnerAgentHash = useHashIs(PARTNER_AGENT_HASH)
   const partnerInviteHash = useHashIs(isPartnerInviteHash)
   // Workspace or Assistant settings › "Change with an AI agent" (#change-with-agent/…, agentChange.ts).
@@ -396,11 +399,23 @@ export function App() {
     // A partner sign-up goes on to its owner's agent setup (#partner/agent): the setup first, then "Activate White-label
     // Cloud" there opens the Checkout (setup before payment, 2026-11-18).
     const leaveSignup = async (partner: boolean, workspaceId: string | null) => {
+      if (fromApp && workspaceId) {
+        window.history.replaceState(null, '', afterSignupAddress(partner))
+        return switchToWorkspace(workspaceId, null)
+      }
+      // The page stays, its button busy, until the new account's session is here: leaving first showed the sign-in
+      // page (this page's session is still the signed-out one from before the code) for as long as /v1/me took (LIN-947).
+      const next = await loadSession().catch(() => null)
       window.history.replaceState(null, '', afterSignupAddress(partner))
-      if (fromApp && workspaceId) return switchToWorkspace(workspaceId, null)
+      if (!next || !signupSessionUsable(next)) {
+        // Not the new account (the server did not answer, or another tab's account is remembered here): load fresh.
+        expectSessionChange()
+        window.location.reload()
+        return new Promise<void>(() => {})
+      }
       if (partner) window.dispatchEvent(new HashChangeEvent('hashchange'))
       setSignupPage(false)
-      await refresh()
+      await showAnswer(next)
     }
     const back = () => {
       window.history.replaceState(null, '', signupCameFrom())
@@ -444,22 +459,26 @@ export function App() {
         line={t('shell.boot.opening', { name: target.kind === 'switch' ? target.workspace.name : brandName() })}
       />
     )
-  // The partner area needs no workspace; with one, Back (Esc) returns to it.
+  // The partner area needs no workspace (NoWorkspace.tsx); with one, Partner settings is a page of the app (shell/pages.tsx)
+  // and only the owner's guided setup takes the whole screen.
   const myPartner = sessionMe?.partners?.[0]
-  // Its owner's agent setup (#partner/agent): where the partner Checkout comes back to, unless chosen by hand.
-  if (partnerAgentHash && myPartner?.role === 'owner' && !sessionMe?.impersonation && session.state === 'ready')
+  // Its owner's agent setup (#partner/agent): where the partner Checkout comes back to, unless chosen by hand. Both
+  // full-screen partner pages sit in the support-access frame too: its bar, and the page read-only as the person sees it.
+  if (partnerAgentHash && myPartner?.role === 'owner' && session.state === 'ready')
     return (
-      <PartnerAgentSetup
-        partner={myPartner}
-        active={session.me.workspace ? { id: session.me.workspace.id, account: session.me.actorId } : undefined}
-      />
+      <ImpersonationFrame impersonation={session.me.impersonation ?? null} onChanged={refresh}>
+        <PartnerAgentSetup
+          partner={myPartner}
+          active={session.me.workspace ? { id: session.me.workspace.id, account: session.me.actorId } : undefined}
+        />
+      </ImpersonationFrame>
     )
-  if (partnerHash && myPartner && session.state === 'ready')
+  if (partnerSetupHash && myPartner && session.state === 'ready')
     return (
-      <>
+      <ImpersonationFrame impersonation={session.me.impersonation ?? null} onChanged={refresh}>
         <PartnerArea partner={myPartner} onExit={() => (window.location.hash = '')} />
         <TermsUpdate terms={session.me.termsUpdate ?? null} onDone={refresh} />
-      </>
+      </ImpersonationFrame>
     )
   // Back from Stripe Checkout: confirmed here, then the app opens as the bill now is. A
   // partner bill's Checkout (`&partner=`) comes back to someone who may be in no workspace yet, and on to #partner.

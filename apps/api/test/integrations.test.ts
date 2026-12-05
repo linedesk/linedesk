@@ -47,9 +47,9 @@ const subscriptionRow = async (id: string) =>
 const deliveriesOf = (subscriptionId: string) =>
   db.select().from(webhook_deliveries).where(eq(webhook_deliveries.subscription_id, subscriptionId))
 
-/** A live phone call from the workspace's contact; the carrier vouched for the number unless `attestation` says otherwise. */
-async function liveCall(attestation: string | null = 'A', extra: Record<string, unknown> = {}) {
-  const started = await act(agent(), 'call.start', { from: ws.contact.phone, to: ws.number, ...(attestation ? { attestation } : {}), ...extra })
+/** A live phone call from the workspace's contact. */
+async function liveCall(extra: Record<string, unknown> = {}) {
+  const started = await act(agent(), 'call.start', { from: ws.contact.phone, to: ws.number, ...extra })
   expect(started.status, JSON.stringify(started.body)).toBe(200)
   return (started.body.data as { callId: string }).callId
 }
@@ -68,7 +68,7 @@ async function addLookupHook() {
 
 /** A phone call from the workspace's contact, finished with a summary and a next step. */
 async function finishedCall(asTest = false) {
-  const started = await act(agent(), 'call.start', { from: ws.contact.phone, to: ws.number, attestation: 'A' })
+  const started = await act(agent(), 'call.start', { from: ws.contact.phone, to: ws.number })
   expect(started.status, JSON.stringify(started.body)).toBe(200)
   const { callId } = started.body.data as { callId: string }
   if (asTest) await db.update(calls).set({ source: 'test' }).where(eq(calls.id, callId))
@@ -439,22 +439,21 @@ describe('before and during the call', () => {
       assistant_id: ws.assistant.id,
       from_number: ws.contact.phone,
       to_number: ws.number,
-      caller_verified: true,
       caller_contact_id: ws.contact.id,
       caller: { contact_id: ws.contact.id },
     })
   })
 
-  test('call_started: a number the carrier did not vouch for names no contact; likely spam sends nothing', async () => {
+  test('call_started: names the contact of the number; likely spam sends nothing', async () => {
     const { key } = await createKey(ws.owner)
     const id = await subscribe(key, '/hook', 'call_started')
-    const unverified = await liveCall('C')
+    const first = await liveCall()
     const [queued] = await deliveriesOf(id)
     expect(await attemptAnyDelivery(db, queued!.id)).toBe('delivered')
     const body = JSON.parse(received[0]!.body)
-    expect(body).toMatchObject({ call_id: unverified, caller_verified: false, caller: null, caller_contact_id: null, from_number: ws.contact.phone })
-    await db.update(calls).set({ status: 'completed' }).where(eq(calls.id, unverified))
-    await liveCall('A', { spamLikely: true })
+    expect(body).toMatchObject({ call_id: first, caller: { contact_id: ws.contact.id }, caller_contact_id: ws.contact.id, from_number: ws.contact.phone })
+    await db.update(calls).set({ status: 'completed' }).where(eq(calls.id, first))
+    await liveCall({ spamLikely: true })
     expect(await deliveriesOf(id)).toHaveLength(1)
   })
 

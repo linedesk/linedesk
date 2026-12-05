@@ -1,6 +1,5 @@
 // One call as the agent sees it: start, append transcript segments, finish.
 import {
-  type CallerAttestation,
   BEHAVIOUR_IDS,
   type BookingContext,
   type CallerHistory,
@@ -40,6 +39,7 @@ import {
   type VoiceFailure,
   type VoicePipeline,
   type ShopifyCallSetup,
+  type TextChoice,
 } from '@linedesk/actions'
 import {
   type Assistant,
@@ -51,7 +51,7 @@ import {
 } from '@linedesk/db/types'
 import type { z } from 'zod'
 import type { ApiClient } from './api-client.ts'
-import { callerAttestation, spamLikely, warnIfNoSipHeaders } from './caller-attestation.ts'
+import { spamLikely, warnIfNoSipHeaders } from './spam-screening.ts'
 import { type SimulatedAnswer, simulatedAnswers } from './on-call-dialer.ts'
 import { type CallerContext, forHours } from './prompt.ts'
 
@@ -114,6 +114,10 @@ export interface CallSession {
   lookups: WebhookLookup[]
   /** The business's Shopify store: the changes the assistant may make and their checks; null: no store connected. */
   shopify?: ShopifyCallSetup | null
+  /** The texts the assistant may send the caller (send_text, LIN-941); none or missing: no such tool. */
+  texts?: TextChoice[]
+  /** The business the texts come from (the workspace's name), named before a text is sent; null: no texts. */
+  business?: string | null
   /** false: the workspace keeps no recordings (Settings, Recordings: Don't keep), so the call is not recorded. Missing: record. */
   keepRecording?: boolean
   /**
@@ -198,6 +202,10 @@ type StartData = Pick<CallSession, 'callId' | 'workspaceId' | 'assistant' | 'con
   lookups?: WebhookLookup[]
   /** The business's Shopify store; missing from an older API. */
   shopify?: ShopifyCallSetup | null
+  /** The texts the assistant may send the caller; missing from an older API: none. */
+  texts?: TextChoice[]
+  /** The business the texts come from; missing from an older API. */
+  business?: string | null
   /** The workspace's country and language as they apply (workspace-locale.ts); missing from an older API: US, English. */
   workspaceCountry?: string
   workspaceLanguage?: string
@@ -312,7 +320,6 @@ export type CallOrigin =
       to: string
       room?: string
       simulated?: boolean
-      attestation?: CallerAttestation
       spamLikely?: boolean
     }
   | ({ kind: 'test'; room: string } & TestMetadata)
@@ -380,7 +387,7 @@ type TestMetadata = {
   realtimeUnreachable?: boolean
   /** A returning caller this test call plays (call-test returning-caller): a saved contact with a note and history. */
   caller?: TestCaller
-  /** Behaviour switches this test call uses instead of the assistant's (call-test spoofed-cancel). */
+  /** Behaviour switches this test call uses instead of the assistant's (a call-test scenario's `behaviours`). */
   behaviours?: Record<string, boolean>
 }
 
@@ -423,7 +430,6 @@ export async function startCall(api: ApiClient, origin: CallOrigin): Promise<Cal
           to: origin.to,
           room: origin.room,
           ...(origin.simulated ? { source: 'simulated' as const } : {}),
-          ...(origin.attestation ? { attestation: origin.attestation } : {}),
           ...(origin.spamLikely ? { spamLikely: true } : {}),
         })
       : origin.kind === 'outbound'
@@ -536,6 +542,8 @@ export async function startCall(api: ApiClient, origin: CallOrigin): Promise<Cal
     keepRecording: started.keepRecording !== false,
     lookups: started.lookups ?? [],
     shopify: started.shopify ?? null,
+    texts: started.texts ?? [],
+    business: started.business ?? null,
     country: started.workspaceCountry ?? 'US',
     teamLanguage: callLanguageOf(assistant, started.workspaceLanguage),
     promptOverrides: started.promptOverrides ?? {},
@@ -609,13 +617,11 @@ export function callOrigin(jobMetadata: string, attributes: Record<string, strin
   // A withheld number may come without any caller ID: it is registered as such, never as someone's number.
   const from = attributes['sip.phoneNumber'] || 'anonymous'
   warnIfNoSipHeaders(attributes)
-  const attestation = callerAttestation(attributes)
   return {
     kind: 'phone',
     from,
     to,
     room,
-    ...(attestation ? { attestation } : {}),
     ...(spamLikely(attributes) ? { spamLikely: true } : {}),
   }
 }

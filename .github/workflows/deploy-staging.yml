@@ -1,0 +1,282 @@
+# Deploys main (the trunk) to the test server (staging) once CI passed on it, so staging runs the newest green
+# main. Production only takes merges of main (deploy-production.yml), so what reaches it ran here first.
+# The images are built here (job `images`) and pushed to GHCR, tagged with the commit; the server pulls
+# the images of the commit it is sent and builds nothing, so a deploy does not slow down calls there.
+# The build starts with the push, at the same time as CI (ci.yml), not after it; the job then waits for CI of the same
+# commit and deploys only when it passed. A red or cancelled CI run deploys nothing (the images stay unused).
+# The digests of the images go into the artifact staging-images; a release of the same files uses exactly these
+# images instead of building them again (deploy-production.yml).
+# The server accepts this key only for its deploy script (forced SSH command). With the repository variable
+# STAGING_RECEIVER=verified (scripts/receive-staging.sh on the servers) the job sends only "<commit> <run id>" and,
+# on stdin, this job's read-only token: the server fetches main itself, checks that the commit is on it and that
+# this run is deploy-staging.yml on main, and pulls the images by the digests in staging-images, as production
+# does (a leaked key must not deploy anything). Without it (the old scripts/receive-deploy.sh) the code
+# goes over as a tar archive, with deploy-images.env added (the registry and this run's read-only token, which expires
+# when the job ends); scripts/deploy.sh reads and deletes it, pulls, then updates without downtime.
+# A started run always finishes, also when newer commits land meanwhile (LIN-685): a push run builds and deploys its own
+# commit, and builds and deploys wait in line instead of cancelling each other. While one runs, GitHub keeps only the
+# newest waiting run per group, so with many merges staging skips the commits in between and catches up in order
+# (never back to an older commit). When the server runs in dev mode (docs/dev-mode.md) an update is a
+# `git merge` there, so the variable STAGING_MODE=dev turns the image build off.
+# This repository is public, and so are this workflow's logs: the secrets come from the environment `staging` (only
+# main may use it), a CI run of a pull request (also from a fork) never starts a deploy, the servers' own output stays
+# in their deploy.log, and host names and the site address are secrets (masked), never variables.
+name: Deploy staging
+
+on:
+  push:
+    branches: [main]
+  # A CI run that passed only on a re-run: the push run above saw its first attempt fail and deployed nothing.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BUILD_IMAGES: ${{ vars.STAGING_MODE == 'dev' && 'false' || 'true' }}
+  IMAGES: api web proxy agent
+  KEEP_IMAGE_VERSIONS: 20 # per image in GHCR; older ones are deleted after a deploy (release images are kept)
+
+jobs:
+  # Builds the images of the run's commit (a push) or the newest main and pushes them to GHCR as ghcr.io/<owner>/linedesk-<service>:<commit>,
+  # then waits for CI of the commit.
+  # All four at once on a Depot builder (docker-bake.hcl) with the layer cache of the Depot project linedesk-staging,
+  # so an unchanged service is rebuilt from cache into the same image and the server leaves it running.
+  # SOURCE_DATE_EPOCH fixes the image timestamps for the same reason; in api and agent it also fixes the files' times
+  # (docker-bake.hcl, rewrite-timestamp), so unchanged node_modules keep their layer after a cache miss (LIN-570).
+  # Not in web and proxy: Caddy uses the files' times for ETags.
+  # A CI re-run counts only when it is CI of a push to main in this repository (never of a pull request or a fork).
+  images:
+    if: >-
+      github.repository == 'linedesk/linedesk' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt > 1))
+    runs-on: depot-ubuntu-24.04
+    environment: staging # SENTRY_WEB_SOURCEMAPS_TOKEN; only main
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # CI's run of this commit
+      packages: write
+      id-token: write # Depot's login (OIDC; the project trusts linedesk/linedesk)
+    # One line for every start (push, CI re-run, Run workflow): a started build is never cancelled (LIN-685), a waiting
+    # one gives way to a newer waiting one, and builds (so deploys) follow each other in order. A CI re-run start in the
+    # same line cannot overtake an older push run and be rolled back by it; it builds the newest main.
+    concurrency:
+      group: deploy-staging-images
+      cancel-in-progress: false
+    outputs:
+      sha: ${{ steps.newest.outputs.sha }}
+      skip: ${{ steps.ci.outputs.skip == 'true' }}
+    steps:
+      # A push run builds its own commit (runs wait in line, so they deploy in order). A start after a CI re-run and
+      # Run workflow take the newest main at the time they start: a re-run start never skips, as it may have
+      # replaced a waiting push run of that newer commit (LIN-685); it waits for that commit's CI below.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+      - name: The commit this run builds
+        id: newest
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+        if: env.BUILD_IMAGES == 'true'
+        with:
+          version: 2.103.10 # the Depot CLI, pinned: this job has OIDC and packages: write
+      - name: Build and push the images
+        if: env.BUILD_IMAGES == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT_PROJECT_ID: ttv030fjc2 # linedesk-staging
+          # The web image's source maps go to Sentry (docs/ci.md, "Sentry source maps"); without the secret, skipped.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_WEB_SOURCEMAPS_TOKEN }}
+        run: |
+          export REGISTRY="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" TAG=$(git rev-parse --short=12 HEAD)
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          sentry=()
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            sentry=(--set web.secrets=id=sentry_auth_token,env=SENTRY_AUTH_TOKEN --set web.args.SENTRY_ORG=linedesk --set web.args.SENTRY_PROJECT=linedesk-web)
+          fi
+          depot bake -f docker-bake.hcl --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" \
+            --metadata-file "$RUNNER_TEMP/images.json" --push
+          # The digests, for a release of the same files (deploy-production.yml uses these images, not a new build).
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" > staging-images.txt
+          for service in $IMAGES; do
+            digest=$(jq -r --arg s "$service" '.[$s]."containerimage.digest"' "$RUNNER_TEMP/images.json")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $service"; exit 1; }
+            echo "$service=$digest" >> staging-images.txt
+          done
+          cat staging-images.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.BUILD_IMAGES == 'true'
+        with:
+          name: staging-images
+          path: staging-images.txt
+          retention-days: 30
+          overwrite: true # a re-run of this job
+      # The build ran beside CI; deploy only a commit whose CI run passed. Run workflow by hand deploys without it; a
+      # CI re-run start waits for the CI of the commit it built (main may have moved on since the re-run).
+      - name: Wait for CI of this commit
+        id: ci
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.newest.outputs.sha }}
+        run: |
+          for _ in $(seq 1 180); do # CI's own timeout is 10 minutes
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main&per_page=1" \
+              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' || true)
+            case "$run" in
+              "completed success") echo "CI passed"; exit 0 ;;
+              completed*) echo "CI of this commit ended with ${run#completed }: not deploying"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            esac
+            sleep 5
+          done
+          echo "CI of this commit did not finish within 15 minutes" && exit 1
+
+  deploy:
+    needs: images
+    if: github.repository == 'linedesk/linedesk' && needs.images.outputs.skip != 'true'
+    runs-on: depot-ubuntu-24.04
+    environment: staging # the deploy key, the hosts and the site address; only main
+    # The pull, the update and, when LiveKit, SIP, Redis or Postgres changed and calls are running, up to 30 minutes
+    # for a moment without calls (the old voice agent finishes its calls in the background).
+    timeout-minutes: 50
+    permissions:
+      contents: read # the checkout (the server fetches the public repository without a token)
+      actions: read # the server reads this run and its artifact staging-images
+      packages: read # the token the server pulls the images with
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    steps:
+      # The commit the images were built from. Builds and deploys wait in line (cancel-in-progress: false), so a run
+      # deploys its commit even when main moved on meanwhile; the newer commit's run follows, in order (LIN-685).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.images.outputs.sha }}
+      # The servers' output (scripts/deploy.sh, container logs on a failure) is not shown: this log is public. It is in
+      # deploy.log on each server. The checks of receive-staging.sh (on stderr) show here.
+      - name: Send the commit to the test server
+        env:
+          DEPLOY_KEY: ${{ secrets.STAGING_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          HOST: ${{ secrets.STAGING_HOST }}
+          GH_TOKEN: ${{ github.token }}
+          RECEIVER: ${{ vars.STAGING_RECEIVER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          status=0
+          if [ "$RECEIVER" = verified ]; then
+            [ "$BUILD_IMAGES" = true ] || { echo "STAGING_RECEIVER=verified needs images (not dev mode)"; exit 1; }
+            printf 'user=%s\ntoken=%s\n' "$GITHUB_ACTOR" "$GH_TOKEN" |
+              ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 "root@$HOST" \
+                "$(git rev-parse HEAD) $GITHUB_RUN_ID" > /dev/null || status=$?
+          else
+            # The same tag as the images job; the server pulls the images of exactly this commit.
+            rev=$(git rev-parse --short=12 HEAD)
+            extra=()
+            if [ "$BUILD_IMAGES" = true ]; then
+              images_env="$RUNNER_TEMP/deploy-images.env"
+              install -m 600 /dev/null "$images_env"
+              printf 'registry=ghcr.io/%s\nservices=%s\nuser=%s\ntoken=%s\n' \
+                "${GITHUB_REPOSITORY_OWNER,,}" "$IMAGES" "$GITHUB_ACTOR" "$GH_TOKEN" > "$images_env"
+              extra=(--add-file="$images_env")
+            fi
+            git archive "${extra[@]}" HEAD |
+              ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 "root@$HOST" "$rev" \
+              > /dev/null || status=$?
+          fi
+          [ "$status" = 0 ] || { echo "the server ended with exit $status (its deploy.log has the details)"; exit "$status"; }
+      # Voice servers (docs/hosting.md, "Separate voice servers"): after the app server, so a new agent meets the new
+      # API. The same deploy key and receiver (receive-staging.sh, or receive-deploy.sh before) as the app server;
+      # STAGING_VOICE_HOSTS (a secret, so the addresses are masked in this public log) lists their addresses
+      # (space-separated, empty or unset: none), STAGING_VOICE_KNOWN_HOSTS their host keys.
+      - name: Send the commit to the voice servers
+        env:
+          VOICE_HOSTS: ${{ secrets.STAGING_VOICE_HOSTS }}
+          VOICE_KNOWN_HOSTS: ${{ secrets.STAGING_VOICE_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+          RECEIVER: ${{ vars.STAGING_RECEIVER }}
+        run: |
+          [ -n "$VOICE_HOSTS" ] || { echo "no voice servers (STAGING_VOICE_HOSTS is empty)"; exit 0; }
+          printf '%s\n' "$VOICE_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          set -f # no file name expansion of the variable
+          for host in $VOICE_HOSTS; do echo "::add-mask::$host"; done
+          rev=$(git rev-parse --short=12 HEAD)
+          extra=()
+          if [ "$RECEIVER" != verified ] && [ "$BUILD_IMAGES" = true ]; then
+            images_env="$RUNNER_TEMP/deploy-images.env"
+            install -m 600 /dev/null "$images_env"
+            printf 'registry=ghcr.io/%s\nservices=%s\nuser=%s\ntoken=%s\n' \
+              "${GITHUB_REPOSITORY_OWNER,,}" agent "$GITHUB_ACTOR" "$GH_TOKEN" > "$images_env"
+            extra=(--add-file="$images_env")
+          fi
+          status=0 i=0
+          for host in $VOICE_HOSTS; do
+            i=$((i + 1))
+            [[ "$host" =~ ^[A-Za-z0-9.:-]+$ ]] || { echo "voice server $i: not an address"; status=1; continue; }
+            echo "::group::voice server $i"
+            if [ "$RECEIVER" = verified ]; then
+              printf 'user=%s\ntoken=%s\n' "$GITHUB_ACTOR" "$GH_TOKEN" |
+                ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 -- "root@$host" \
+                  "$(git rev-parse HEAD) $GITHUB_RUN_ID" > /dev/null || { echo "voice server $i: exit $? (its deploy.log has the details)"; status=1; }
+            else
+              git archive "${extra[@]}" HEAD |
+                ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 -- "root@$host" "$rev" \
+                > /dev/null || { echo "voice server $i: exit $? (its deploy.log has the details)"; status=1; }
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
+      # STAGING_URL: the staging site's address (https://..., a secret of the environment, so it stays out of the log).
+      - name: Check the site answers
+        env:
+          SITE: ${{ secrets.STAGING_URL }}
+        run: |
+          [ -n "$SITE" ] || { echo "STAGING_URL is not set (environment staging)"; exit 1; }
+          for _ in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/v1/auth-methods" || true)
+            [ "$code" = 200 ] && { echo "up"; exit 0; }
+            sleep 5
+          done
+          echo "site did not answer 200 after the deploy" && exit 1
+
+  # Keeps GHCR from growing without bound: the newest KEEP_IMAGE_VERSIONS of each image, and every version with a
+  # release tag (v...), which production pulls by digest and a re-run of an older release needs. After the deploy, so
+  # it does not delay it; a failure here does not fail the run.
+  cleanup:
+    needs: [images, deploy]
+    if: always() && needs.images.result == 'success' && needs.images.outputs.skip != 'true' && vars.STAGING_MODE != 'dev'
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    concurrency:
+      group: deploy-staging-cleanup
+      cancel-in-progress: true
+    steps:
+      - name: Delete old image versions
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          packages="orgs/${GITHUB_REPOSITORY_OWNER}/packages/container"
+          delete_versions() { # <package> <jq filter that prints the ids to delete>
+            gh api --paginate "$packages/$1/versions?per_page=100" | jq -s 'add' | jq -r "$2" |
+              while read -r id; do gh api -X DELETE "$packages/$1/versions/$id" --silent; done
+          }
+          for service in $IMAGES; do
+            delete_versions "linedesk-$service" "sort_by(.created_at) | reverse | .[$KEEP_IMAGE_VERSIONS:][]
+              | select(any(.metadata.container.tags[]?; startswith(\"v\")) | not) | .id"
+          done

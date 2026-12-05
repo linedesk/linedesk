@@ -22,7 +22,7 @@ const stateTone = (state: NonNullable<LineState>) =>
 
 type HeadProps = {
   title: string
-  summary: string
+  summary: ReactNode
   help?: HelpContent
   /** `undefined`: a line with no state of its own (no badge, no skeleton). */
   state: LineState | undefined
@@ -54,7 +54,7 @@ function LineHead({ title, summary, help, state, action }: HeadProps) {
 
 type LineProps = {
   title: string
-  summary: string
+  summary: ReactNode
   help?: HelpContent
   /** `undefined`: a line with no state of its own (Export calls). */
   state: LineState | undefined

@@ -1,6 +1,6 @@
 name: Language request
 description: Ask for Linedesk in a language it doesn't speak yet.
-labels: [language-request]
+labels: [language-request, needs-triage]
 body:
   - type: markdown
     attributes:

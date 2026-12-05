@@ -165,13 +165,33 @@ function sameToken(given: string, expected: string) {
  */
 export const ENTRY_HEADER = 'x-linedesk-entry'
 
+/** The scheme the request came in with, as Caddy passes it on (its own, or a trusted proxy's in front of it). */
+export const FORWARDED_PROTO_HEADER = 'x-forwarded-proto'
+
 /**
- * Whether the agent token may be used on a request with this entry header: only through the internal
- * listener. A request without the header (straight to the API, as `pnpm dev` runs it) counts only
- * outside production; in production it reached the API around the proxy.
+ * AGENT_PUBLIC_ENTRY=on (off by default): the voice agent's tokens also count on the public site, over HTTPS only, for
+ * hosts where the agent cannot reach the internal listener (Heroku, docs/self-hosting.md). The API refuses to start
+ * with it on and a weak AGENT_API_TOKEN (agentPublicEntryProblem in @linedesk/actions).
  */
-export function agentEntryAllowed(entry: string | null, production = process.env.NODE_ENV === 'production') {
-  return entry === 'internal' || (entry === null && !production)
+export const agentPublicEntry = (env: Record<string, string | undefined> = process.env) =>
+  env.AGENT_PUBLIC_ENTRY === 'on'
+
+/**
+ * Whether the agent's tokens may be used on a request with this entry header: through the internal listener; through
+ * the public site only with AGENT_PUBLIC_ENTRY=on and over HTTPS. A request without the header (straight to the API,
+ * as `pnpm dev` runs it) counts only outside production; in production it reached the API around the proxy.
+ */
+export function agentEntryAllowed(
+  entry: string | null,
+  {
+    production = process.env.NODE_ENV === 'production',
+    publicEntry = agentPublicEntry(),
+    proto = null,
+  }: { production?: boolean; publicEntry?: boolean; proto?: string | null } = {},
+) {
+  if (entry === 'internal') return true
+  if (entry === null) return !production
+  return publicEntry && entry === 'public' && proto === 'https'
 }
 
 /**
@@ -194,7 +214,7 @@ export function agentTokenBucket(headers: Headers, clientIp: string | null): str
   return node && isIP(node) === 4 ? `${bucket} voice ${node}` : bucket
 }
 
-/** Refused agent tokens per client address (and voice server) in a window; then it is refused at once until they age out. */
+/** Refused agent tokens per client address (and voice server) in a window; then wrong tokens are refused at once (429) until they age out. A valid token still works. */
 export const INVALID_AGENT_TOKENS_PER_IP = 10
 const invalidAgentTokens = createFailureLimiter({ max: INVALID_AGENT_TOKENS_PER_IP, windowMs: 10 * 60_000 })
 export const tooManyInvalidAgentTokens = (headers: Headers, ip: string | null) =>
@@ -281,19 +301,22 @@ export async function resolveCaller(
       const actor = await actorForPersonalKey(bearer, clientIp, headers.get(WORKSPACE_HEADER))
       return actor ? { actor: { ...actor, locale } } : signedOut
     }
-    // The agent reaches the API through the internal listener only; anywhere else its tokens (install-wide
-    // and per call) count for nothing. Checked before either token, so a call token never works through the public site.
-    if (!agentEntryAllowed(headers.get(ENTRY_HEADER)) || tooManyInvalidAgentTokens(headers, clientIp)) return signedOut
+    // The agent reaches the API through the internal listener (or, with AGENT_PUBLIC_ENTRY=on, the public site over
+    // HTTPS); anywhere else its tokens (install-wide and per call) count for nothing. Checked before either token, so
+    // a call token never works where the install-wide one does not.
+    if (!agentEntryAllowed(headers.get(ENTRY_HEADER), { proto: headers.get(FORWARDED_PROTO_HEADER) })) return signedOut
+    // A valid token always works, also from an address that is locked out: someone sharing the agent's address (a
+    // platform's router, a NAT) cannot lock the agent out with wrong tokens. The lock-out only refuses wrong ones, and
+    // a locked-out address adds no more to its count. Guessing stays hopeless: the token has at least 32 characters.
+    const bucket = agentTokenBucket(headers, clientIp)
     if (isCallToken(bearer)) {
       const claims = verifyCallToken(bearer)
-      if (!claims) invalidAgentTokens.fail(agentTokenBucket(headers, clientIp))
-      return claims ? { actor: await agentActor(claims.workspaceId, claims.callId) } : signedOut
+      if (claims) return { actor: await agentActor(claims.workspaceId, claims.callId) }
+    } else if (process.env.AGENT_API_TOKEN && sameToken(bearer, process.env.AGENT_API_TOKEN)) {
+      return { actor: await agentActor(headers.get(WORKSPACE_HEADER)) }
     }
-    if (!process.env.AGENT_API_TOKEN || !sameToken(bearer, process.env.AGENT_API_TOKEN)) {
-      invalidAgentTokens.fail(agentTokenBucket(headers, clientIp))
-      return signedOut
-    }
-    return { actor: await agentActor(headers.get(WORKSPACE_HEADER)) }
+    if (!invalidAgentTokens.blocked(bucket)) invalidAgentTokens.fail(bucket)
+    return signedOut
   }
   const session = await auth.api.getSession({ headers })
   if (!session) return signedOut
@@ -320,12 +343,13 @@ export async function resolveCaller(
         : ['instance:admin', 'setupLink:end', 'secondFactor:own']
       : []
   // On a white-label partner's team (docs/white-label.md): the partner area, also before any client workspace exists;
-  // or invited to one, so a new account can open the invitation link and join. Only signed in as themselves: never
-  // while impersonated, never with a key. Each partner action checks the caller is on that partner's team.
+  // or invited to one, so a new account can open the invitation link and join. Also while an instance admin is signed
+  // in as them (support access shows what the person sees; impersonation-guard.ts decides what may change),
+  // never with a key. Each partner action checks the caller is on that partner's team.
   // A partner's owner also owns the partner bill: billing:manage in a client workspace on that bill, where they are an
   // admin (below, ownsBillOf), never account-wide (security review of #1109, M-1). Partner › Billing names the partner instead
   // (`partnerId`, run-action.ts), where partnerBillOf is the gate.
-  const partnerAccess = impersonation || partnerHost ? null : await partnerCaller(account.id, account.email)
+  const partnerAccess = partnerHost ? null : await partnerCaller(account.id, account.email)
   if (partnerAccess) extraPermissions.push('partner')
   const extra = {
     sessionId: session.session.id,
@@ -363,15 +387,16 @@ export async function resolveCaller(
         partnerHost.partnerId,
       )
     : await personActor(account.id, session.session.activeOrganizationId ?? null, extraPermissions, own, extra)
-  if (actor && !impersonation && (await ownsBillOf(actor))) actor.permissions = [...actor.permissions, 'billing:manage']
+  // Also while an admin is signed in as them: the bill's page as they see it; its writes follow the guard.
+  if (actor && (await ownsBillOf(actor))) actor.permissions = [...actor.permissions, 'billing:manage']
   return actor ? { actor } : { missing: 'no_workspace' }
 }
 
 /**
  * Whether the bill of the actor's workspace (not disabled) is theirs: then they hold billing:manage there whatever their
  * workspace role, since the rights come from the bill (LIN-400). A member
- * who owns the bill reaches the billing actions, and each handler still asks managesBill. Only signed in as themselves
- * (never an impersonation; API keys, personal keys and setup links never come through here). A partner bill counts only
+ * who owns the bill reaches the billing actions, and each handler still asks managesBill. A session of theirs,
+ * also an instance admin's support access (API keys, personal keys and setup links never come through here). A partner bill counts only
  * for the owner of that bill's partner (`partners.billing_account_id`), in a client workspace on that bill: nowhere
  * else, and never for the owner of another partner (security review of #1109, M-1; of #1235).
  */

@@ -172,6 +172,7 @@ export function PartnerDomain({ partnerId, toast }: { partnerId: string; toast: 
 
   return (
     <Card
+      learnMore="partners/domain"
       title={t('team.partner.domain.title')}
       description={t('team.partner.domain.description')}
       help={t('team.partner.domain.help')}

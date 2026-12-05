@@ -5,30 +5,24 @@
 import {
   ListUpdate,
   type SIPDispatchRuleInfo,
-  SIPHeaderOptions,
   SIPInboundTrunkInfo,
   SIPMediaConfig,
   SIPMediaEncryption,
   SIPTransport,
 } from '@livekit/protocol'
 import { CALL_MAX_MINUTES } from '@linedesk/actions'
-import { sipTlsFromEnv, srtpRequiredFromEnv, TRANSFER_OUTBOUND_NAME, type OutboundSip } from '@linedesk/telephony'
+import {
+  INBOUND_TRUNK_NAME,
+  inboundTrunkSettings,
+  type OutboundSip,
+  type SrtpPolicy,
+  TRANSFER_OUTBOUND_NAME,
+} from '@linedesk/telephony'
 import { SipClient } from 'livekit-server-sdk'
 import { livekitHttpUrl, requireLivekitEnv } from './env.ts'
 
-/** The inbound trunk's audio encryption: off (plain RTP), on (SRTP when the carrier offers it), require (SRTP only). */
-export type SrtpPolicy = 'off' | 'on' | 'require'
-const SRTP_SETTING = {
-  off: 'SIP_MEDIA_ENCRYPT_DISABLE',
-  on: 'SIP_MEDIA_ENCRYPT_ALLOW',
-  require: 'SIP_MEDIA_ENCRYPT_REQUIRE',
-} as const
-
-/** What LIVEKIT_SIP_TLS asks of the inbound trunk (packages/telephony sipTlsFromEnv). */
-export const srtpPolicyFromEnv = (env: Record<string, string | undefined> = process.env): SrtpPolicy =>
-  srtpRequiredFromEnv(env) ? 'require' : sipTlsFromEnv(env) ? 'on' : 'off'
-
-export const INBOUND_TRUNK_NAME = 'linedesk-inbound'
+// The inbound trunk's settings are shared with the API, which makes the trunk when it is missing (@linedesk/telephony).
+export { INBOUND_TRUNK_NAME, type SrtpPolicy, srtpPolicyFromEnv } from '@linedesk/telephony'
 export const OUTBOUND_TRUNK_NAME = 'linedesk-test-caller'
 export const TRANSFER_TRUNK_NAME = TRANSFER_OUTBOUND_NAME
 
@@ -109,7 +103,7 @@ export async function ensureInboundTrunk(
 
 /**
  * Sets what only a whole new trunk (a replace) takes: every SIP header of the INVITE copied into the caller's
- * attributes (`sip.h.*`: the carrier's caller-ID attestation and spam flag, caller-attestation.ts), and the maximum
+ * attributes (`sip.h.*`: the carrier's spam flag, spam-screening.ts), and the maximum
  * call length when given, and the audio encryption (LIVEKIT_SIP_TLS): SRTP allowed (`on`), required (`require`) or off.
  * The trunk as it is now is written back with them, carrying exactly the numbers and
  * addresses just set: a replace with fewer numbers would take the missing ones offline, so it is refused before
@@ -125,13 +119,12 @@ async function writeTrunkSettings(
 ) {
   const current = (await sip.listSipInboundTrunk()).find(trunk => trunk.sipTrunkId === trunkId)
   if (!current) throw new Error(`inbound trunk ${trunkId} is gone: its settings were not written`)
+  const json = current.toJson() as Record<string, unknown> & { media?: object }
+  const settings = inboundTrunkSettings({ numbers, allowedAddresses, maxCallMinutes: minutes, encryption })
   const replacement = SIPInboundTrunkInfo.fromJson({
-    ...(current.toJson() as Record<string, unknown>),
-    numbers,
-    allowedAddresses,
-    includeHeaders: SIPHeaderOptions[SIPHeaderOptions.SIP_ALL_HEADERS],
-    ...(minutes ? { maxCallDuration: `${minutes * 60}s` } : {}),
-    media: { ...((current.toJson() as { media?: object }).media ?? {}), encryption: SRTP_SETTING[encryption] },
+    ...json,
+    ...settings,
+    media: { ...(json.media ?? {}), ...settings.media },
   })
   const same = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i])

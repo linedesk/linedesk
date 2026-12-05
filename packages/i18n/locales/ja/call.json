@@ -68,8 +68,6 @@
   "contact.name": "名前",
   "contact.nameFromCaller": "発信者が名乗った名前 · <confirm>確認</confirm>",
   "contact.notLinked": "この番号は連絡先に登録されていません。",
-  "contact.notVerified": "番号未確認",
-  "contact.notVerifiedTitle": "発信者の通信事業者がこの番号を確認していないため、偽装されている可能性があります。設定 › アシスタントでこの確認をオフにしていない限り、アシスタントは不明な発信者として扱いました。",
   "contact.note": "メモ",
   "contact.noteHelp": "メモについて",
   "contact.phone": "電話番号",

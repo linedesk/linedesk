@@ -10,9 +10,14 @@ import { type Handler, Reject } from './handler-context.ts'
 
 /** Which rows of a table a member receives: their workspace's; webhook URLs (they can carry a token) only for owners and admins. */
 export function shapeFilter(table: TableName, permissions: readonly string[]) {
+  if (shapeShowsNothing(table, permissions)) return 'workspace_id = $1 AND false'
   if (table === 'calls') return 'workspace_id = $1 AND deleted_at IS NULL'
-  if (table === 'webhook_endpoints' && !permissions.includes('settings:write')) return 'workspace_id = $1 AND false'
   return 'workspace_id = $1'
+}
+
+/** No row of this table reaches this member (shapeFilter's `AND false`): webhook URLs without settings:write. */
+export function shapeShowsNothing(table: TableName, permissions: readonly string[]) {
+  return table === 'webhook_endpoints' && !permissions.includes('settings:write')
 }
 
 /** shapeFilter as a query condition (kept in step with it by records.test.ts). */
@@ -20,7 +25,7 @@ function rowFilter(table: TableName, actor: Actor & { workspaceId: string }): SQ
   const t = syncedTables[table] as unknown as Record<string, never>
   const inWorkspace = eq(t.workspace_id!, actor.workspaceId)
   if (table === 'calls') return and(inWorkspace, isNull(t.deleted_at!))
-  if (table === 'webhook_endpoints' && !actor.permissions.includes('settings:write')) return sql`false`
+  if (shapeShowsNothing(table, actor.permissions)) return sql`false`
   return inWorkspace
 }
 

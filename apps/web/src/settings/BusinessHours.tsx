@@ -4,24 +4,34 @@
 // Assistant › Hours & holidays shows them in one line.
 import { T, useT } from '@linedesk/i18n/react'
 import { appLink } from '../ui/AppLink.tsx'
-import { useState } from 'react'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { useRun } from '../store.tsx'
-import { Select, Switch } from '../ui/controls.tsx'
+import { Checkbox, Select } from '../ui/controls.tsx'
+import { useAnchoredList } from '../ui/floating.ts'
+import { Button } from '../ui/kit.tsx'
 import { Loading, Skeleton } from '../ui/LoadStates.tsx'
 import { Section } from './fields.tsx'
 import {
+  addSpan,
+  canAddSpan,
+  changeSpan,
+  closeDay,
+  copyDay,
   type DayHours,
+  dayProblem,
   dayRows,
-  DEFAULT_SPAN,
   endTimeOptions,
   hoursChanged,
   hoursProblem,
+  openDay,
+  removeSpan,
   spansOf,
   startTimeOptions,
   WEEK_ORDER,
   weekdayName,
   weekSummary,
 } from './businessHoursModel.ts'
+import './hoursGrid.css'
 import { EditBusinessHours } from './BusinessHoursDialog.tsx'
 import { patchWorkspaceSettings, useWorkspaceSettings } from './settings-api.ts'
 import { TimeZonePicker } from './TimeZonePicker.tsx'
@@ -38,7 +48,9 @@ export function useBusinessHours() {
   const [draft, setDraft] = useState<DayHours[] | null>(null)
   const days = draft ?? dayRows(saved ?? [])
   const dirty = draft !== null && saved !== null && hoursChanged(saved, draft)
-  const edit = (change: (current: DayHours[]) => DayHours[]) => setDraft(change(days))
+  // From the latest draft, so several changes in one event all count.
+  const edit = (change: (current: DayHours[]) => DayHours[]) =>
+    setDraft(current => change(current ?? dayRows(saved ?? [])))
   return {
     saved,
     days,
@@ -53,9 +65,8 @@ export function useBusinessHours() {
     retry: settings.reload,
     dirty,
     problem: dirty ? hoursProblem(days) : null,
-    set: (weekday: number, change: Partial<DayHours>) =>
-      edit(all => all.map(d => (d.weekday === weekday ? { ...d, ...change } : d))),
-    clear: () => edit(() => dayRows([])),
+    /** Changes the week (a day opened, a range added, hours copied). */
+    update: edit,
     discard: () => setDraft(null),
     /** Runs businessHours.set when the hours changed; call only when `problem` is null. */
     save: () => {
@@ -68,65 +79,242 @@ export function useBusinessHours() {
   }
 }
 
-/** Opens or closes a day. A day that opens takes the hours of the day before it, else 8:00 AM–5:00 PM. */
-function openChange(days: readonly DayHours[], weekday: number, open: boolean): Partial<DayHours> {
-  if (!open) return { open }
-  const before = [...days].reverse().find(d => d.open && d.weekday !== weekday)
-  return { open, start: before?.start ?? DEFAULT_SPAN.start, end: before?.end ?? DEFAULT_SPAN.end }
-}
-
 type GridProps = {
   days: readonly DayHours[]
-  set: (weekday: number, change: Partial<DayHours>) => void
+  /** Changes the week from the latest state (several changes in one event all count). */
+  update: (change: (days: DayHours[]) => DayHours[]) => void
   canEdit: boolean
 }
 
-/** The week, Monday first: a switch per day and its opening and closing time. Used in Settings and onboarding. */
-export function HoursGrid({ days, set, canEdit }: GridProps) {
+/**
+ * The week, Monday first, like a calendar's weekly availability: a closed day says Closed with a + that opens it
+ * (8:00 AM–5:00 PM); an open day lists its time ranges. The first range has Close day, Add hours and Copy to
+ * other days; every further range has its own remove. A day whose ranges end before they start or overlap shows
+ * why under it. Used in Settings (BusinessHoursDialog) and onboarding (PickupStep).
+ */
+export function HoursGrid({ days, update, canEdit }: GridProps) {
   const t = useT()
   const startOptions = startTimeOptions()
   const endOptions = endTimeOptions()
+  const changeDay = (weekday: number, change: (day: DayHours) => DayHours) =>
+    update(all => all.map(d => (d.weekday === weekday ? change(d) : d)))
   return (
-    <div className="st-list" role="group" aria-label={t('settings.hours.byDay')}>
+    <div className="st-list bhg" role="group" aria-label={t('settings.hours.byDay')}>
       {WEEK_ORDER.map(weekday => {
         const day = days.find(d => d.weekday === weekday)!
         const name = weekdayName(weekday)
+        const problem = dayProblem(day)
+        const problemId = `bhg-problem-${weekday}`
+        if (!day.spans.length)
+          return (
+            <div key={weekday} className="st-li bhg-day is-closed">
+              <b>{name}</b>
+              <div className="bhg-ranges">
+                <div className="bhg-range">
+                  <span className="bhg-closed">{t('settings.hours.closed')}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="plus"
+                    title={t('settings.hours.openOn', { day: name })}
+                    aria-label={t('settings.hours.openOn', { day: name })}
+                    disabled={!canEdit}
+                    onClick={() => changeDay(weekday, openDay)}
+                  />
+                </div>
+              </div>
+            </div>
+          )
         return (
-          <div key={weekday} className="st-li st-day">
+          <div key={weekday} className="st-li bhg-day">
             <b>{name}</b>
-            <Switch
-              on={day.open}
-              onChange={open => set(weekday, openChange(days, weekday, open))}
-              label={t('settings.hours.openOn', { day: name })}
-              disabled={!canEdit}
-            />
-            {day.open ? (
-              <span className="st-times">
-                <Select
-                  size="sm"
-                  value={day.start}
-                  options={startOptions}
-                  onChange={start => set(weekday, { start })}
-                  label={t('settings.hours.dayOpens', { day: name })}
-                  disabled={!canEdit}
-                />
-                <span className="help">{t('settings.hours.to')}</span>
-                <Select
-                  size="sm"
-                  value={day.end}
-                  options={endOptions}
-                  onChange={end => set(weekday, { end })}
-                  label={t('settings.hours.dayCloses', { day: name })}
-                  disabled={!canEdit}
-                />
-              </span>
-            ) : (
-              <span className="help">{t('settings.hours.closed')}</span>
-            )}
+            <div className="bhg-ranges">
+              {day.spans.map((span, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a range has no id; its place in the day is what the controls change
+                <div key={i} className="bhg-range">
+                  <span className="bhg-times" aria-describedby={problem ? problemId : undefined}>
+                    <Select
+                      size="sm"
+                      value={span.start}
+                      options={startOptions}
+                      onChange={start => changeDay(weekday, d => changeSpan(d, i, { start }))}
+                      label={
+                        i === 0
+                          ? t('settings.hours.dayOpens', { day: name })
+                          : t('settings.hours.rangeOpens', { day: name, n: i + 1 })
+                      }
+                      disabled={!canEdit}
+                    />
+                    <span className="bhg-dash" aria-hidden="true">
+                      –
+                    </span>
+                    <Select
+                      size="sm"
+                      value={span.end}
+                      options={endOptions}
+                      onChange={end => changeDay(weekday, d => changeSpan(d, i, { end }))}
+                      label={
+                        i === 0
+                          ? t('settings.hours.dayCloses', { day: name })
+                          : t('settings.hours.rangeCloses', { day: name, n: i + 1 })
+                      }
+                      disabled={!canEdit}
+                    />
+                  </span>
+                  {i === 0 ? (
+                    <span className="bhg-actions">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="ban"
+                        title={t('settings.hours.closeOn', { day: name })}
+                        aria-label={t('settings.hours.closeOn', { day: name })}
+                        disabled={!canEdit}
+                        onClick={() => changeDay(weekday, closeDay)}
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="plus"
+                        title={t('settings.hours.addRange', { day: name })}
+                        aria-label={t('settings.hours.addRange', { day: name })}
+                        disabled={!canEdit || !canAddSpan(day)}
+                        onClick={() => changeDay(weekday, addSpan)}
+                      />
+                      <CopyDays
+                        from={weekday}
+                        days={days}
+                        disabled={!canEdit}
+                        onCopy={to => update(all => copyDay(all, weekday, to))}
+                      />
+                    </span>
+                  ) : (
+                    <span className="bhg-actions">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="close"
+                        title={t('settings.hours.removeRange')}
+                        aria-label={t('settings.hours.removeRangeOf', { day: name, n: i + 1 })}
+                        disabled={!canEdit}
+                        onClick={() => changeDay(weekday, d => removeSpan(d, i))}
+                      />
+                    </span>
+                  )}
+                </div>
+              ))}
+              {problem && (
+                <p id={problemId} className="k-field-msg bhg-problem" role="alert">
+                  {problem}
+                </p>
+              )}
+            </div>
           </div>
         )
       })}
     </div>
+  )
+}
+
+/**
+ * Copy one day's hours to other days: a small list of the other weekdays with checkboxes (the open ones ticked
+ * first) and Copy. Esc or a click outside closes it; the focus goes back to the button.
+ */
+function CopyDays({
+  from,
+  days,
+  disabled,
+  onCopy,
+}: {
+  from: number
+  days: readonly DayHours[]
+  disabled?: boolean
+  onCopy: (to: number[]) => void
+}) {
+  const t = useT()
+  const name = weekdayName(from)
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState<number[]>([])
+  const root = useRef<HTMLSpanElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const headingId = useId()
+  useAnchoredList(open, root, panel, { minWidth: 200, align: 'end' })
+  const others = WEEK_ORDER.filter(w => w !== from)
+
+  useEffect(() => {
+    if (!open) return
+    panel.current?.querySelector<HTMLElement>('input, button')?.focus()
+    const outside = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', outside)
+    return () => document.removeEventListener('mousedown', outside)
+  }, [open])
+
+  const close = () => {
+    setOpen(false)
+    root.current?.querySelector<HTMLElement>('.bhg-copy-btn')?.focus()
+  }
+  const toggle = () => {
+    if (!open) setPicked(others.filter(w => days.find(d => d.weekday === w)?.spans.length))
+    setOpen(o => !o)
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (open && e.key === 'Escape') {
+      e.stopPropagation()
+      close()
+    }
+  }
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc for the list inside
+    <span className="bhg-copy" ref={root} onKeyDown={onKeyDown}>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="copy"
+        className="bhg-copy-btn"
+        title={t('settings.hours.copyTip', { day: name })}
+        aria-label={t('settings.hours.copyTip', { day: name })}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={toggle}
+      />
+      {open && (
+        <div
+          ref={panel}
+          popover="manual"
+          className="k-menu k-menu-end k-float bhg-copy-panel"
+          role="dialog"
+          aria-labelledby={headingId}
+        >
+          <p id={headingId} className="bhg-copy-head">
+            {t('settings.hours.copyTo')}
+          </p>
+          {others.map(w => (
+            <Checkbox
+              key={w}
+              checked={picked.includes(w)}
+              onChange={on => setPicked(p => (on ? [...p, w] : p.filter(x => x !== w)))}
+            >
+              {weekdayName(w)}
+            </Checkbox>
+          ))}
+          <Button
+            size="sm"
+            variant="primary"
+            className="bhg-copy-go"
+            disabled={!picked.length}
+            onClick={() => {
+              onCopy(picked)
+              close()
+            }}
+          >
+            {t('settings.hours.copy')}
+          </Button>
+        </div>
+      )}
+    </span>
   )
 }
 
@@ -160,6 +348,7 @@ export function BusinessHours({ canEdit }: { canEdit: boolean }) {
   const { saved, days, timeZone, loadError, on } = hours
   return (
     <Section
+      learnMore="hours-and-holidays"
       id="st-hours"
       title={t('settings.hours.title')}
       description={on ? undefined : t('settings.hours.off')}

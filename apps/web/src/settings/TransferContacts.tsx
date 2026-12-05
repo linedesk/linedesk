@@ -132,6 +132,7 @@ export function TransferContacts({ transfers, onChange, hoursOn, assistantName, 
   }
   return (
     <Section
+      learnMore="transfers"
       id="as-transfer"
       title={t('settings.transfer.title')}
       description={t('settings.transfer.description')}

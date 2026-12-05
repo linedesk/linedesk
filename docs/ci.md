@@ -2,20 +2,31 @@
 
 What runs on a pull request and on the trunk (`main`), and how to reproduce it locally. Every job runs on GitHub-hosted
 runners (`ubuntu-24.04`) unless the repository variable `CI_RUNNER` names other runners; a pull request from a fork
-always runs GitHub-hosted. Deploys to the hosted service are not part of the public repository.
+always runs GitHub-hosted, never on our runners or Depot. The deploys of the hosted service (Linedesk Cloud) run here too
+("Deploys").
 
 | Workflow | Trigger | Jobs |
 | --- | --- | --- |
-| `ci.yml` | every pull request, every push to `main`, by hand (Actions → CI → Run workflow) | `check`: install, typecheck, lint, `pnpm i18n:check` (missing translations allowed), the scrub tests, `pnpm db:check-journal` (the migrations journal's `idx` and `when` strictly increase) and the Zapier app's checks. `images`: builds the api, web and proxy images (self-hosting must work at every commit). `secrets`: gitleaks over the history of the tested commit. The maintainers' release pull requests run two more checks in their own copy (see "Branches"). |
+| `ci.yml` | every pull request, every push to `main`, by hand (Actions → CI → Run workflow) | `check`: install, typecheck, lint, `pnpm i18n:check` (missing translations allowed), the scrub tests, `pnpm db:check-journal` (the migrations journal's `idx` and `when` strictly increase) and the Zapier app's checks. `images`: builds the api, web and proxy images (self-hosting must work at every commit). `secrets`: gitleaks over the history of the tested commit. |
 | `tests.yml` | every push to `main`, pull requests from `autopilot/` branches (automated updates, which merge only when it passed), by hand (Actions → Tests → Run workflow) | `test`: the full test suite with Postgres, in four parallel parts. `agent ui`: the web app driven like a browser agent drives it. `report`: a red run on the default branch comments on the merged pull request (or the commit). |
-| `dco.yml` | every pull request (public repository) | `sign-off`: every commit of the pull request has a `Signed-off-by:` line (CONTRIBUTING.md, "Developer Certificate of Origin"). |
+| `release-checks.yml` | pull requests into `production` | `release-source`: the head must be `main` of this repository. `release-translations`: `pnpm i18n:check --complete` (docs/translations.md; a release labelled `hotfix` skips it). |
+| `deploy-staging.yml` | every push to `main` (deploys once `ci.yml` of the commit passed), by hand | builds the images, then the staging server checks and deploys the commit ("Deploys"). |
+| `deploy-production.yml` | a push to `production` (merging the release pull request), by hand with an existing tag | images (staging's of the same files when there are any), the release tag, then the production server checks and deploys it ("Production deploys"). |
+| `zapier.yml` | after a production deploy, by hand with a tag | pushes the Zapier app when the release changed it ("Zapier"). |
+| `depot-cache-reset.yml` | weekly, by hand | empties the Depot build caches ("Build cache"). |
+| `mobile.yml`, `desktop.yml`, `ios-native.yml` | pull requests and pushes to `main` that change the apps | build and test the apps; on `main`, `mobile.yml` also uploads the store builds. |
 
 ## Branches
 
-- `main` is the trunk. Work on a short-lived branch and open a pull request against `main`
-  (CONTRIBUTING.md, "Pull requests").
-- Each release reaches `main` as a merge of the maintainers' history since the last release. The maintainers develop
-  and release in their own copy of the repository; before each release, the release translation pass (docs/translations.md) brings every language up to date.
+| Branch | What it is | How it moves |
+| --- | --- | --- |
+| `main` | the trunk; staging runs it | pull requests, squash-merged (the maintainers' merge queue merges them); every green commit deploys staging |
+| `production` | what Linedesk Cloud runs | only a pull request `main` → `production`, merged with a merge commit; merging it deploys production |
+
+Work on a short-lived branch and open a pull request against `main` (CONTRIBUTING.md, "Pull requests"). Before a
+release, the release translation pass (docs/translations.md) brings every language up to date. The production server
+deploys a commit only when it is on `production` and its files are exactly those of a commit on `main`
+(`scripts/receive-release.sh`), so a release was on the trunk and ran on staging first.
 
 ## Tests
 
@@ -36,6 +47,57 @@ The `agent ui` job starts the dev stack with the demo data and runs `apps/web/e2
 calls and contacts, runs row actions and reads their result, only by roles, names and addresses, the way a browser
 agent or a screen reader finds them (docs/design-principles.md, rule 20), and checks the page's WebMCP tools. Locally:
 docs/commands.md, "Agent-style browser test".
+
+## Deploys
+
+Staging and production run the images the workflows build (`depot bake -f docker-bake.hcl` on Depot runners, pushed
+to GHCR). The servers trust nothing the workflow sends: each deploy key's only command is a receiver that fetches this
+repository itself, checks the commit, the workflow run and the image digests, and pulls the images by digest
+(`scripts/receive-staging.sh`, `scripts/receive-release.sh`; their tests run in `ci.yml`).
+
+The secrets live in GitHub environments, never in the files, and only the branch named below can use each one:
+
+| Environment | Branch | Used by | Secrets (S) and variables (V) |
+| --- | --- | --- | --- |
+| `staging` | `main` | `deploy-staging.yml` (`images`, `deploy`) | S: `STAGING_DEPLOY_KEY`, `STAGING_HOST`, `STAGING_KNOWN_HOSTS`, `STAGING_VOICE_HOSTS`, `STAGING_VOICE_KNOWN_HOSTS`, `STAGING_URL`, `SENTRY_WEB_SOURCEMAPS_TOKEN`; V: `STAGING_RECEIVER` |
+| `production` | `production` | `deploy-production.yml` (`images`, `deploy`) | S: `PRODUCTION_DEPLOY_KEY`, `PRODUCTION_HOST`, `PRODUCTION_KNOWN_HOSTS`, `PRODUCTION_VOICE_HOSTS`, `PRODUCTION_VOICE_KNOWN_HOSTS`, `SENTRY_WEB_SOURCEMAPS_TOKEN` |
+| `zapier` | `main` | `zapier.yml` | S: `ZAPIER_DEPLOY_KEY`; V: `ZAPIER_APP_ID` |
+| `build-cache` | `main` | `depot-cache-reset.yml` | S: `DEPOT_PRODUCTION_CACHE_TOKEN`, `DEPOT_STAGING_CACHE_TOKEN` |
+
+Repository variables: `CI_RUNNER` (our runners for pushes and pull requests from this repository's branches),
+`STAGING_MODE` (`dev`: no images). The app workflows keep their signing keys as repository secrets (pull requests
+from forks never get them).
+
+The logs of this repository are public: host lists and the staging address are secrets (masked), each voice server is
+named by its number only, and the servers' own output (deploy.sh, container logs) stays in their `deploy.log`; only the
+receivers' checks show in the job log.
+
+### Production deploys
+
+Merging the pull request `main` → `production` deploys production. The workflow picks the next patch tag (`v0.3.0` →
+`v0.3.1`; a new minor or major: tag the `production` commit by hand and Run workflow with that tag), reuses staging's
+images of the same files or builds them, creates the tag and sends `"<tag> <run id>"` to the server with the job's
+read-only token. The server checks that the tag is on `production` with the files of a `main` commit, that the run is
+`deploy-production.yml` on `production`, and waits for a maintainer's passkey OK before it pulls anything. Rollback:
+Run workflow (from `production`) with an earlier tag. Exit 75: everything was updated except the call services, which
+waited for a moment without calls; exit 2: refused.
+
+### Sentry source maps
+
+The `web` image builds of the two deploy workflows upload the web app's source maps to Sentry when
+`SENTRY_WEB_SOURCEMAPS_TOKEN` is set (a BuildKit secret for that one step; the image never contains a `.map` file).
+Pull request builds and self-hosted builds never get it.
+
+### Build cache
+
+Each deploy workflow builds with the layer cache of its own Depot project (OIDC login, `id-token: write`; the projects
+trust this repository). `depot-cache-reset.yml` empties both caches every Monday, so a poisoned layer lives at most a
+week; Run workflow of `deploy-production.yml` with **rebuild** builds a release without staging's images.
+
+### Zapier
+
+`zapier.yml` pushes `integrations/zapier` after a production deploy whose release changed it, as version
+`1.<minor>.<patch>` of the tag, promotes it and migrates the older versions' users. The tag must be on `production`.
 
 ## Secret scanning
 
@@ -58,4 +120,6 @@ release's `checksums.txt`.
 - Every `actions/checkout` sets `persist-credentials: false`, so the job token is not left in `.git/config`. No
   job pushes or fetches after the checkout; a job that needs to must pass a token explicitly.
 - No workflow uses `pull_request_target`, and pull request jobs get no secrets, so a pull request from a fork runs
-  with read-only access.
+  with read-only access, on GitHub's runners only. A CI run of a pull request never starts a deploy
+  (`deploy-staging.yml` takes only CI runs of pushes to `main` of this repository), and the deploy, Zapier and cache
+  jobs run only in `linedesk/linedesk`.

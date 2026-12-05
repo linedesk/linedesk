@@ -1,0 +1,45 @@
+name: Help center check
+
+# Lists the help articles (docs/help/map.json) that describe code a pull request changes, when the pull request does
+# not change them: a note in the job summary and one comment on the pull request, kept up to date. Fails only on a stale
+# map.json (an article or a path that no longer exists). scripts/help-check.mjs does the work.
+on:
+  pull_request:
+
+concurrency:
+  group: help-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - run: node scripts/help-check.mjs "origin/${{ github.base_ref }}"
+      # A pull request from a fork gets a read-only token: the job summary then carries the list alone.
+      - name: Comment on the pull request
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          old="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- help-check -->")) | .id' | head -n1)"
+          if [ -s help-check.md ]; then
+            if [ -n "$old" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$old" -F body=@help-check.md >/dev/null
+            else gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@help-check.md >/dev/null; fi
+          elif [ -n "$old" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$old"
+          fi

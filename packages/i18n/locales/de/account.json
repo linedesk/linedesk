@@ -269,8 +269,8 @@
   "signInAgain.toChangeEmail": "Melde dich erneut an, um deine E-Mail-Adresse zu ändern.",
   "signInAgain.toDoThis": "Melde dich erneut an, um das zu tun.",
   "signInAgain.toSetPassword": "Melde dich erneut an, um ein Passwort festzulegen.",
-  "supportAccess.text": "Profil, Anmeldemethoden, Sitzungen, Einstellungen und Benachrichtigungen gehören dieser Person. Nur sie selbst sieht und ändert sie.",
-  "supportAccess.title": "Nicht verfügbar, solange du als anderer Nutzer angemeldet bist",
+  "supportAccess.text": "Du siehst diese Seite so wie diese Person. Profil, Anmeldemethoden, Sitzungen und Schlüssel gehören nur ihr, deshalb kann nur sie sie ändern.",
+  "supportAccess.title": "Nur lesen, solange du als anderer Nutzer angemeldet bist",
   "title": "Benutzereinstellungen",
   "yourAccount": "Dein Konto"
 }

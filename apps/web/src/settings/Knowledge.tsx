@@ -83,6 +83,7 @@ export function Knowledge(props: Props) {
   }
   return (
     <Section
+      learnMore="business-info"
       id="as-instructions"
       title={t('settings.knowledge.title')}
       description={empty ? t('settings.knowledge.emptyDescription') : t('settings.knowledge.aboutHint', { name })}

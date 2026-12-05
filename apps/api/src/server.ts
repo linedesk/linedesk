@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server'
 import type { Server } from 'node:http'
 import { initErrorReporting } from './error-reporting.ts'
-import { agentTokenProblem } from '@linedesk/actions'
+import { agentPublicEntryProblem, agentTokenProblem } from '@linedesk/actions'
 import { authSecretProblem } from './auth-secret.ts'
 import { db } from './db.ts'
 import { configureKeepAlive } from './keep-alive.ts'
@@ -43,6 +43,8 @@ await (await import('./ledger-guards.ts'))
 // White-label partners' own addresses (request-host.ts, S5): loaded now and every 30 s.
 const { watchHosts } = await import('./request-host.ts')
 watchHosts()
+// The carrier's countries and prices as the nightly refresh stored them (country-coverage-refresh.ts): now and every 10 min.
+;(await import('./country-coverage-refresh.ts')).watchCountryCoverage()
 const { app } = await import('./app.ts')
 // Every email's result goes into the provider failure record (provider-failures.ts).
 const { watchEmailFailures } = await import('./provider-failures.ts')
@@ -60,7 +62,20 @@ if (agentTokenRefused) {
   process.exit(1)
 }
 
+// AGENT_PUBLIC_ENTRY=on (the agent over the public site, docs/self-hosting.md) only with a strong agent token.
+const publicEntryRefused = agentPublicEntryProblem(process.env)
+if (publicEntryRefused) {
+  console.error(publicEntryRefused)
+  process.exit(1)
+}
+if (process.env.AGENT_PUBLIC_ENTRY === 'on')
+  console.warn(
+    'AGENT_PUBLIC_ENTRY is on: the voice agent token is accepted on the public site (HTTPS only). Keep AGENT_API_TOKEN secret; anyone with it can read the provider keys.',
+  )
+
 const port = Number(process.env.PORT ?? 3000)
+// Unset: every interface. The all-in-one image (docker/app-entrypoint.sh) sets 127.0.0.1, so only its Caddy reaches the API.
+const hostname = process.env.API_LISTEN_HOST || undefined
 const offWarning = secondFactorOffWarning() ?? passkeysOffWarning()
 if (offWarning) console.warn(offWarning)
 const signUpWarning = (await import('./auth-methods.ts')).signUpSettingRemovedWarning()
@@ -72,7 +87,9 @@ startStaleCallSweep(db)
 // Recording files the agent never reported are linked to their calls (orphan-recordings.ts).
 startOrphanRecordingSweep(db)
 
-const server = serve({ fetch: app.fetch, port }, () => console.log(`api on http://localhost:${port}`)) as Server
+const server = serve({ fetch: app.fetch, port, ...(hostname ? { hostname } : {}) }, () =>
+  console.log(`api on http://${hostname ?? 'localhost'}:${port}`),
+) as Server
 // Idle connections stay open longer than the proxy keeps them, so it never sends a request on one the API just closed
 // (keep-alive.ts).
 const { stopKeepingAlive } = configureKeepAlive(server)
@@ -93,6 +110,14 @@ async function startJobsUntilRunning() {
   }
 }
 void startJobsUntilRunning()
+// Read sync without Electric: the index each poll reads by, built concurrently in the background (poll-sync.ts).
+{
+  const { ensurePollIndexes, pollDbPool, readSyncMode } = await import('./poll-sync.ts')
+  if (readSyncMode() === 'poll')
+    void ensurePollIndexes(pollDbPool()).catch(error =>
+      console.error(`read sync (poll): could not build the poll indexes (polls work, but read more): ${error}`),
+    )
+}
 // Linedesk's Telnyx voice profiles get the allowed countries and the spend limits again (outbound-policy.ts), so an
 // update brings older profiles to them. In the background, never blocking the start: it retries with backoff, logs
 // ALERT lines and records unconfirmed profiles for Server admin › Features; it never throws.

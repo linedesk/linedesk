@@ -6,6 +6,7 @@ import { isRecordingPrefix } from './calls.ts'
 import { defineAction } from './define.ts'
 import { type MembershipRole, membershipRoles } from './membership.ts'
 import type { ProviderCheckStatus, ProviderFailureReason } from './provider-health.ts'
+import type { PersonalKeySummary } from './personal-keys.ts'
 import { isShopifyAppStoreUrl } from './shopify-app.ts'
 import { SUMMARY_MODEL_DEFAULTS } from './usage-level.ts'
 import { english, type Words } from './words.ts'
@@ -25,6 +26,7 @@ export type ProviderCategory =
   | 'bot_check'
   | 'domains'
   | 'mobile'
+  | 'messaging'
 export const providerCategoryKeys: Record<ProviderCategory, MessageKey> = {
   telephony: msg('admin.provider.category.telephony'),
   stt: msg('admin.provider.category.stt'),
@@ -40,6 +42,7 @@ export const providerCategoryKeys: Record<ProviderCategory, MessageKey> = {
   bot_check: msg('admin.provider.category.botCheck'),
   domains: msg('admin.provider.category.domains'),
   mobile: msg('admin.provider.category.mobile'),
+  messaging: msg('admin.provider.category.messaging'),
 }
 /** A category's name ("Speech to text") in the reader's words; English for the setup MCP and the CLI. */
 export const providerCategoryLabel = (category: ProviderCategory, words: Words = english) =>
@@ -91,6 +94,8 @@ type ProviderField = ({ label: string } | { labelKey: MessageKey }) & {
   secret: boolean
   optional?: true
   hint?: string
+  /** A line under the field (a key in admin.json): what the value must be. */
+  helpKey?: MessageKey
   switch?: true
   defaultOff?: true
   phone?: true
@@ -501,6 +506,16 @@ const guides = {
     ],
     cost: 'Free.',
   },
+  telnyx_sms: {
+    url: 'https://portal.telnyx.com/#/messaging',
+    stepKeys: [
+      msg('admin.provider.guide.telnyx_sms.step1'),
+      msg('admin.provider.guide.telnyx_sms.step2'),
+      msg('admin.provider.guide.telnyx_sms.step3'),
+      msg('admin.provider.guide.telnyx_sms.step4'),
+    ],
+    costKey: msg('admin.provider.guide.telnyx_sms.cost'),
+  },
   cloudflare_saas: {
     url: 'https://dash.cloudflare.com/profile/api-tokens',
     stepKeys: [
@@ -532,6 +547,7 @@ export const recommendedProviders: Record<ProviderCategory, ProviderName> = {
   bot_check: 'turnstile',
   domains: 'cloudflare_saas',
   mobile: 'apns',
+  messaging: 'telnyx_sms',
 }
 
 /**
@@ -1273,7 +1289,42 @@ export const providers = {
     },
     helpKey: msg('admin.provider.help.cloudflare_saas'),
   },
+  // In-call SMS (LIN-941, texts.ts): the install texts callers the texts their business set up, from its own
+  // numbers on a registered messaging profile. Without it the assistant offers no texts.
+  telnyx_sms: {
+    label: 'Telnyx',
+    category: 'messaging',
+    guide: guides.telnyx_sms,
+    fields: {
+      api_key: { labelKey: msg('admin.provider.field.apiKey'), env: 'TELNYX_SMS_API_KEY', secret: true },
+      messaging_profile_id: {
+        labelKey: msg('admin.provider.field.messagingProfileId'),
+        env: 'TELNYX_SMS_MESSAGING_PROFILE_ID',
+        secret: false,
+      },
+      sender_numbers: {
+        labelKey: msg('admin.provider.field.senderNumbers'),
+        env: 'TELNYX_SMS_SENDER_NUMBERS',
+        secret: false,
+        hint: '+15035550100, +15035550101',
+        helpKey: msg('admin.provider.fieldHelp.senderNumbers'),
+      },
+    },
+    helpKey: msg('admin.provider.help.telnyx_sms'),
+  },
 } as const satisfies Record<string, ProviderSpec>
+
+/**
+ * The numbers registered for SMS of a text message provider (comma separated E.164), in order; [] when one is not
+ * E.164. Only these send texts, each from the calls it took or made.
+ */
+export function senderNumbersOf(value: string | null | undefined): string[] {
+  const numbers = (value ?? '')
+    .split(',')
+    .map(n => n.trim())
+    .filter(Boolean)
+  return numbers.every(n => /^\+[1-9]\d{7,14}$/.test(n)) ? numbers : []
+}
 
 export type ProviderName = keyof typeof providers
 export const providerNames = Object.keys(providers) as [ProviderName, ...ProviderName[]]
@@ -1298,6 +1349,11 @@ export function providerFieldLabel(name: ProviderName, field: string, words: Wor
   const spec = providerSpec(name).fields[field]
   if (!spec) return field
   return 'labelKey' in spec ? words.t(spec.labelKey) : spec.label
+}
+/** The line under a field in the reader's words; null when it has none. */
+export function providerFieldHelp(name: ProviderName, field: string, words: Words = english): string | null {
+  const spec: ProviderField | undefined = providerSpec(name).fields[field]
+  return spec?.helpKey ? words.t(spec.helpKey) : null
 }
 export const providersIn = (category: ProviderCategory) =>
   providerNames.filter(name => providers[name].category === category)
@@ -1341,6 +1397,12 @@ export const providerSetKeys = defineAction({
         ctx.addIssue({ code: 'custom', message: msg('server.input.provider.smtpUrl') })
       if (provider === 'oidc' && values.discovery_url !== undefined && !/^https:\/\/\S+$/i.test(values.discovery_url))
         ctx.addIssue({ code: 'custom', message: msg('server.input.provider.discoveryUrl') })
+      if (
+        provider === 'telnyx_sms' &&
+        values.sender_numbers !== undefined &&
+        !senderNumbersOf(values.sender_numbers).length
+      )
+        ctx.addIssue({ code: 'custom', message: msg('server.input.provider.senderNumbers') })
       if (provider === 'shopify' && values.app_store_url !== undefined && !isShopifyAppStoreUrl(values.app_store_url))
         ctx.addIssue({ code: 'custom', message: msg('server.input.provider.shopifyAppStoreUrl') })
       if (provider === 's3' && values.prefix !== undefined && !isRecordingPrefix(values.prefix))
@@ -1616,6 +1678,32 @@ export const impersonationSetEdits = defineAction({
   input: z.object({ on: z.boolean() }).strict(),
   permission: 'impersonation:stop',
 })
+
+/**
+ * Account settings as the person sees them, for the admin signed in as them (support access shows what the user sees):
+ * the profile, the ways they sign in, their sessions, passkeys and personal API keys. Read-only and only in an
+ * impersonated session (`impersonation:stop`). Never a token, a password, an IP address or a key itself: sessions and
+ * passkeys come with a running number as id, not theirs, so nothing here signs anyone out or names a credential.
+ */
+export const impersonationAccount = defineAction({
+  name: 'impersonation.account',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    'While signed in as another user: their Account settings as they see them (profile, sign-in methods, sessions, passkeys, personal API keys), read-only. Never a token, password, IP address or key.',
+  input: z.object({}).strict(),
+  permission: 'impersonation:stop',
+  readOnly: true,
+})
+
+export type ImpersonationAccountData = {
+  user: { name: string; email: string; emailVerified: boolean; locale: string | null }
+  /** The sign-in methods linked to the account: `credential` is a password, else the provider (google, …). */
+  accounts: { providerId: string }[]
+  /** Their sessions, newest first; the admin's own support session is not one of them. */
+  sessions: { id: string; userAgent: string | null; updatedAt: string }[]
+  passkeys: { id: string; name: string | null; deviceType: string; createdAt: string | null }[]
+  personalKeys: PersonalKeySummary[]
+}
 
 /**
  * Setup emails (day 0, 1 and 3 until the first real call, the first call, the first week's summary) to the owners of

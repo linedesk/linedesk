@@ -30,6 +30,8 @@ const expectedRights: Record<Right, readonly string[]> = {
     'contact.block',
     // Whether the store is being set up for Shopify (LIN-719): every member sees the status.
     'shopify.setupStatus',
+    // Which apps and mailboxes the server can connect: every member sees the catalog (LIN-946).
+    'integration.available',
     // What a link from the Shopify app is for: shown to whoever opens it, refused to link by members.
     'shopify.describeLink',
     'contact.unblock',
@@ -91,6 +93,19 @@ const expectedRights: Record<Right, readonly string[]> = {
     'assistant.restoreVersion',
     'voice.clone',
     'phoneNumber.setup',
+    // A local number where the carrier checks the business first (number-requests.ts): settings:write.
+    'numberRequest.requirements',
+    'numberRequest.areas',
+    'numberRequest.getProfile',
+    'numberRequest.saveProfile',
+    'numberRequest.copyProfile',
+    'numberRequest.uploadDocument',
+    'numberRequest.deleteDocument',
+    'numberRequest.create',
+    'numberRequest.letterOfIntent',
+    'numberRequest.list',
+    'numberRequest.refresh',
+    'numberRequest.cancel',
     'phoneNumber.listCarrierNumbers',
     'phoneNumber.searchNearby',
     'phoneNumber.update',
@@ -105,6 +120,7 @@ const expectedRights: Record<Right, readonly string[]> = {
     'sipTrunk.connectNumber',
     'sipTrunk.newPassword',
     'sipTrunk.setOutbound',
+    'sipTrunk.setTrusted',
     'sipTrunk.testCall',
     'assistant.startTestCall',
     // Also the workspace country and language (LIN-258): settings like the time zone, admins and the owner only.
@@ -239,16 +255,26 @@ const expectedRights: Record<Right, readonly string[]> = {
     'shopify.findOrders',
     'shopify.findProducts',
     'shopify.changeOrder',
+    // Texting the caller a link the business set up (LIN-941).
+    'message.sendText',
   ],
   'server-admin': [
     // Outbound AI calls per workspace (LIN-873).
     'workspace.setOutboundCalls',
+    // Text links per workspace (LIN-941).
+    'workspace.setTexts',
     'voiceCloning.get',
     'voiceCloning.set',
     // German numbers held in the install's name (number-buy.ts).
     'germanNumbers.get',
     'germanNumbers.group',
     'germanNumbers.set',
+    // Numbers with documents on or off for the server (number-requests.ts).
+    'numbersWithDocuments.get',
+    'numbersWithDocuments.set',
+    // Carrier prices per country, approved by an admin (LIN-938).
+    'countryPrices.get',
+    'countryPrices.decide',
     'callQuality.get',
     'callQuality.set',
     // The fixed parts of the assistant's system prompt, for the whole install (LIN-346).
@@ -329,6 +355,7 @@ const expectedRights: Record<Right, readonly string[]> = {
     'billing.setCap',
     'billing.setConcurrency',
     'billing.moveWorkspace',
+    'billing.requireCheckout',
     'billing.transferOwner',
     'billing.reviewHold',
     // Bill ownership and port-outs, by an instance admin.
@@ -364,7 +391,7 @@ const expectedRights: Record<Right, readonly string[]> = {
     // Removing the workspace's white-label partner (docs/white-label.md): the owner takes over what it pays.
     'workspace.removePartner',
   ],
-  impersonation: ['impersonation.setEdits', 'impersonation.stop'],
+  impersonation: ['impersonation.account', 'impersonation.setEdits', 'impersonation.stop'],
   // The Stripe webhook's processor: the API's billing jobs only.
   system: ['billing.processStripeEvent', 'billing.settleInvoice'],
   // A person's own invitations and personal API keys (personal-keys.ts, LIN-339), and the keys MCP clients get by

@@ -30,10 +30,13 @@ import {
   instance_settings,
   ledger_entries,
   organization,
+  partners,
   personal_keys,
+  phone_numbers,
   provider_settings,
   stripe_events,
   user,
+  workspace_settings,
 } from '@linedesk/db'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest'
@@ -1348,6 +1351,165 @@ describe('moving a workspace', () => {
         })
       ).status,
     ).toBe(409)
+  })
+})
+
+describe('requiring Checkout for a free workspace (LIN-914)', () => {
+  const requireCheckout = (workspaceId: string, who: User = operator) =>
+    act(who, 'billing.requireCheckout', { workspaceId, reason, requestId: rid('req') })
+  const orgOf = async (id: string) => (await db.select().from(organization).where(eq(organization.id, id)))[0]!
+  const stripeOn = () => {
+    cloud.on = true
+    onTestFinished(() => {
+      cloud.on = false
+    })
+  }
+
+  test('a new bill of the owner waits for Checkout: calls are refused, the number stays, the app opens on the card step', async () => {
+    stripeOn()
+    const free = await createWorkspace('Cedar Street Dental')
+    // In use for a while: its setup is done.
+    await db
+      .update(workspace_settings)
+      .set({ onboarding_step: 'done' })
+      .where(eq(workspace_settings.workspace_id, free.id))
+    const answer = await requireCheckout(free.id)
+    expect(answer.status).toBe(200)
+    const billId = answer.body.data.billId as string
+    expect(answer.body.data).toMatchObject({ owner: free.owner.userId, trial: true })
+    expect(await billRow(billId)).toMatchObject({
+      kind: 'cloud',
+      status: 'pending_payment',
+      owner_user_id: free.owner.userId,
+      trial_refused: null,
+      stripe_subscription_id: null,
+    })
+    expect(await orgOf(free.id)).toMatchObject({ billingAccountId: billId, billingState: 'pending_payment' })
+    // The number is kept; the call gate refuses: a bill waiting for Checkout has no period.
+    expect(await db.select().from(phone_numbers).where(eq(phone_numbers.workspace_id, free.id))).toHaveLength(1)
+    const gate = await db.transaction(tx =>
+      reserveCall(tx, {
+        callId: free.call.id,
+        billId,
+        workspaceId: free.id,
+        level: 'standard',
+        ownKeys: false,
+        limitSeconds: 600,
+        now: new Date().toISOString(),
+      }),
+    )
+    expect(gate).toMatchObject({ allow: false, reason: 'billing_inactive' })
+    // The owner's app: the onboarding's last step, the card, also when the setup was done before.
+    const me = (await request(free.owner, 'GET', '/v1/me')).body
+    expect(me.workspace.billingState).toBe('pending_payment')
+    expect(me.onboarding).toMatchObject({ step: 'activate', onlyCard: true })
+    // Kept in the audit log with its reason.
+    const [logged] = await db
+      .select({ input: commands.input })
+      .from(commands)
+      .where(eq(commands.action, 'billing.requireCheckout'))
+      .orderBy(desc(commands.created_at))
+      .limit(1)
+    expect(logged?.input).toMatchObject({ workspaceId: free.id, reason })
+  })
+
+  test('an owner who had a trial on another bill gets the plan, no second trial', async () => {
+    stripeOn()
+    const free = await createWorkspace('Cedar Street Dental')
+    await db.insert(billing_accounts).values({
+      id: rid('bill'),
+      kind: 'cloud',
+      owner_user_id: free.owner.userId,
+      status: 'canceled',
+      trial_ends_at: new Date(Date.now() - 30 * day).toISOString(),
+    })
+    const answer = await requireCheckout(free.id)
+    expect(answer.status).toBe(200)
+    expect(answer.body.data.trial).toBe(false)
+    expect((await billRow(answer.body.data.billId)).trial_refused).toBe('account_used')
+  })
+
+  test('no trial when the admin says so: the free time was given already, Checkout sells the plan', async () => {
+    stripeOn()
+    const free = await createWorkspace('Cedar Street Dental')
+    const answer = await act(operator, 'billing.requireCheckout', {
+      workspaceId: free.id,
+      noTrial: true,
+      reason,
+      requestId: rid('req'),
+    })
+    expect(answer.status).toBe(200)
+    expect(answer.body.data.trial).toBe(false)
+    expect((await billRow(answer.body.data.billId)).trial_refused).toBe('account_used')
+  })
+
+  test('refused: a workspace on a bill already, a partner client, calls running, billing through Stripe not in effect', async () => {
+    const free = await createWorkspace('Cedar Street Dental')
+    // Billing through Stripe not in effect: its calls would run unbilled, so nothing changes.
+    const off = await requireCheckout(free.id)
+    expect(off.status).toBe(409)
+    expect(off.body.error).toMatch(/Stripe in effect/)
+    expect((await orgOf(free.id)).billingAccountId).toBeNull()
+    stripeOn()
+    const billed = await billWith()
+    const onBill = await requireCheckout(billed.ws.id)
+    expect(onBill.status).toBe(409)
+    expect(onBill.body.error).toMatch(/on a bill already/)
+    expect((await orgOf(billed.ws.id)).billingAccountId).toBe(billed.billId)
+    const client = await createWorkspace('Harbor Dental Group')
+    const partnerId = rid('ptn')
+    await db.insert(partners).values({ id: partnerId, name: 'Northwest IT', created_by: operator.userId })
+    await db.update(organization).set({ partnerId }).where(eq(organization.id, client.id))
+    expect((await requireCheckout(client.id)).status).toBe(409)
+    expect((await orgOf(client.id)).billingAccountId).toBeNull()
+    const busy = await createWorkspace('Rose City Vets')
+    const holder = await billWith()
+    await db.insert(billing_balances).values({ billing_account_id: holder.billId }).onConflictDoNothing()
+    await db
+      .insert(call_reservations)
+      .values({ call_id: busy.call.id, billing_account_id: holder.billId, reserved_micros: 0 })
+    const running = await requireCheckout(busy.id)
+    expect(running.status).toBe(409)
+    expect(running.body.error).toMatch(/calls running/)
+    expect((await orgOf(busy.id)).billingAccountId).toBeNull()
+    // An owner who never confirmed their address (review of #2092, L2): the bill's emails would go to it.
+    const unproven = await createWorkspace('Pearl District Optics')
+    await db.update(user).set({ emailVerified: false }).where(eq(user.id, unproven.owner.userId))
+    const unconfirmed = await requireCheckout(unproven.id)
+    expect(unconfirmed.status).toBe(409)
+    expect(unconfirmed.body.error).toMatch(/not confirmed their email/)
+    expect((await orgOf(unproven.id)).billingAccountId).toBeNull()
+    // No bill was left behind by a refusal.
+    for (const ws of [free, client, busy, unproven])
+      expect(
+        await db.select().from(billing_accounts).where(eq(billing_accounts.owner_user_id, ws.owner.userId)),
+      ).toEqual([])
+  })
+
+  test('only an instance admin, signed in as themselves with the passkey', async () => {
+    stripeOn()
+    const free = await createWorkspace('Cedar Street Dental')
+    expect((await requireCheckout(free.id, free.owner)).status).toBe(403)
+    const me: Actor = {
+      actorId: operator.userId,
+      role: 'owner',
+      workspaceId: null,
+      permissions: ['instance:admin'],
+      passkeyConfirmed: true,
+    }
+    process.env.ADMIN_SECOND_FACTOR = 'on'
+    const input = { workspaceId: free.id, reason, requestId: rid('req') }
+    for (const actor of [
+      { ...me, apiKeyId: 'key_1' },
+      { ...me, impersonation: { by: 'admin_1', sessionId: 's0', expiresAt: new Date(Date.now() + 60_000) } },
+      { ...me, passkeyConfirmed: undefined },
+    ] as Actor[])
+      await expect(
+        db.transaction(tx =>
+          billingAdminHandlers['billing.requireCheckout']!({ tx, actor, now: new Date().toISOString() }, input),
+        ),
+      ).rejects.toThrow(/signed in as themselves|confirm with your passkey/)
+    expect((await orgOf(free.id)).billingAccountId).toBeNull()
   })
 })
 

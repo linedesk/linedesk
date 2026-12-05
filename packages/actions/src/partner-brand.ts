@@ -18,6 +18,8 @@ const httpsUrl = z
   .trim()
   .max(500, URL_TOO_LONG)
   .refine(value => {
+    // No spaces or control characters: the URL parser drops tabs and line breaks, so they would be stored as typed.
+    if (/[\s\p{Cc}]/u.test(value)) return false
     try {
       const url = new URL(value)
       return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password
@@ -64,9 +66,26 @@ export type PartnerBrandReviewState = 'none' | 'pending' | 'approved'
  */
 export type PartnerBrandData = {
   brand: PartnerBrand | null
-  review: { state: PartnerBrandReviewState; approved: PartnerBrand | null; approvedAt: string | null }
+  /** `checking`: the automatic check of a change still runs; the page asks again until it ends. */
+  review: {
+    state: PartnerBrandReviewState
+    approved: PartnerBrand | null
+    approvedAt: string | null
+    checking: boolean
+  }
   emails: { active: boolean; approved: boolean; paid: boolean }
   canEdit: boolean
+}
+
+/**
+ * The language model's check of the brand's current revision: `checking` (it still runs), `approved` (it
+ * approved this version, no person did), `flagged` (serious concerns: waits for an instance admin), `failed` (no model,
+ * or the check failed: waits for an instance admin), `held` (the partner is not approved yet: checked once it is). Null for a version an instance admin approved.
+ */
+export type PartnerBrandAiReview = {
+  state: 'checking' | 'approved' | 'flagged' | 'failed' | 'held'
+  /** The model's concerns, in English, for the admin; [] unless `flagged`. */
+  concerns: string[]
 }
 
 /** One partner's brand as Server admin › Partners › Brands reviews it (`partnerBrand.reviews`). */
@@ -83,6 +102,7 @@ export type PartnerBrandReview = {
   approved: PartnerBrand | null
   updatedAt: string
   approvedAt: string | null
+  aiReview: PartnerBrandAiReview | null
 }
 export type PartnerBrandReviewList = { brands: PartnerBrandReview[] }
 
@@ -111,10 +131,8 @@ export const partnerBrandSet = defineAction({
   sensitive: ['logo'],
 })
 
-// i18n-ignore: the API's validation message for API clients; the admin dialog checks first (admin.bills.reason.missing)
-const REASON_MISSING = 'Say why, in a few words.'
-/** Why an admin approved or reset a brand: kept in the audit log with the action. */
-const reason = z.string().trim().min(3, REASON_MISSING).max(500)
+/** Why an admin approved or reset a brand, kept in the audit log with the action: optional (Janik, 2026-12-04). */
+const reason = z.string().trim().max(500).optional()
 
 export const partnerBrandReviews = defineAction({
   name: 'partnerBrand.reviews',
@@ -130,7 +148,7 @@ export const partnerBrandApprove = defineAction({
   name: 'partnerBrand.approve',
   // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
   description:
-    "Approve a partner's brand: its clients and their emails get this revision (name, logo, support email, links) from now on. Names the `revision` and `contentHash` from partnerBrand.reviews; refused when the draft is not exactly that version any more (brand_changed). Instance admins only, with a reason for the audit log.",
+    "Approve a partner's brand: its clients and their emails get this revision (name, logo, support email, links) from now on. Names the `revision` and `contentHash` from partnerBrand.reviews; refused when the draft is not exactly that version any more (brand_changed). Instance admins only, optionally with a reason for the audit log.",
   input: z.object({
     partnerId,
     revision: z.number().int().min(1),
@@ -144,7 +162,7 @@ export const partnerBrandReset = defineAction({
   name: 'partnerBrand.reset',
   // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
   description:
-    "Remove a partner's brand, draft and approved version: its clients and their emails get the install's brand again at once. The partner may set a new one, which waits for review. Instance admins only, with a reason for the audit log.",
+    "Remove a partner's brand, draft and approved version: its clients and their emails get the install's brand again at once. The partner may set a new one, which is checked again. Instance admins only, optionally with a reason for the audit log.",
   input: z.object({ partnerId, reason }),
   permission: 'instance:admin',
 })

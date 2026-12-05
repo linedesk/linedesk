@@ -1,0 +1,122 @@
+name: Android app
+
+# The native Android app (apps/android-native, LIN-907): checks its text, builds it, runs its unit tests (models, read
+# sync, outbox, sign-in flow against the demo server inside the tests) and keeps the screenshots of the real screens
+# (inbox, call, contacts, settings, a tablet with two panes; demo data) as an artifact. On main (a push, or by
+# hand on main: Actions › Android app › Run workflow) it also builds the release bundle (.aab), signed with the
+# upload key, with Firebase's config for push, and keeps it as an artifact for Google Play (uploaded there by hand for
+# now). A pull request or a run on another branch signs nothing. Same application id and upload key as the Capacitor
+# app (apps/mobile), which this app replaces in Play.
+# Secrets: ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_UPLOAD_KEYSTORE_PASSWORD (the upload key), GOOGLE_SERVICES_JSON_B64.
+on:
+  pull_request:
+    paths: ['apps/android-native/**', '.github/workflows/android-native.yml']
+  push:
+    branches: [main]
+    paths: ['apps/android-native/**', '.github/workflows/android-native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The version in the store.
+  LINEDESK_VERSION: '2.0.0'
+  # Sign only on main, never for a pull request or another branch.
+  RELEASE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Build, test, screenshots
+    # The repository's own runners (CI_RUNNER, as in ci.yml), else GitHub-hosted; a pull request from a fork always
+    # runs GitHub-hosted.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/android-native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Build numbers only go up: 2000 + this workflow's run number (above the Capacitor app's 100 + run number).
+      - name: Build number
+        run: echo "LINEDESK_BUILD_NUMBER=$((2000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Text
+        run: python3 scripts/check-strings.py
+      # The Gradle wrapper jar is the one Gradle published (its distribution is pinned by distributionSha256Sum).
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK" ] || [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDK="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$SDK/cmdline-tools"
+            curl -fsSL -o "$RUNNER_TEMP/tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+            unzip -q "$RUNNER_TEMP/tools.zip" -d "$SDK/cmdline-tools"
+            mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+          fi
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" > /dev/null
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK" > local.properties
+      - name: Build
+        run: ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleRelease
+      - name: Unit tests
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest
+      - name: Screenshots
+        run: ./gradlew --no-daemon --console=plain :app:recordRoborazziDebug --tests '*ScreenshotTest*'
+      - name: Firebase config
+        if: env.RELEASE == 'true'
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
+          fi
+      - name: Upload key
+        if: env.RELEASE == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - name: Release bundle
+        if: env.RELEASE == 'true'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon --console=plain :app:bundleRelease
+          echo "Signed bundle $LINEDESK_VERSION ($LINEDESK_BUILD_NUMBER) for Google Play: artifact linedesk-android-native-$LINEDESK_BUILD_NUMBER." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the bundle
+        if: env.RELEASE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linedesk-android-native-${{ env.LINEDESK_BUILD_NUMBER }}
+          path: apps/android-native/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 3
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" app/google-services.json
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-app
+          path: apps/android-native/app/screenshots
+          retention-days: 3
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-app-results
+          path: apps/android-native/app/build/reports/tests
+          retention-days: 3

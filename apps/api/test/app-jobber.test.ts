@@ -281,7 +281,6 @@ async function finishedCall(workspace: Workspace) {
   const started = await act(agent(), 'call.start', {
     from: workspace.contact.phone,
     to: workspace.number,
-    attestation: 'A',
   })
   expect(started.status, JSON.stringify(started.body)).toBe(200)
   const { callId } = started.body.data as { callId: string }

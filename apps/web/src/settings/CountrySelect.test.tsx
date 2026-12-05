@@ -22,11 +22,11 @@ const { CountrySelect } = await import('./CountrySelect.tsx')
 
 const values = (html: string) => [...html.matchAll(/data-value="([^"]*)"/g)].map(m => m[1])
 
-test('served: only those countries, no search field, and the hint row at the end', () => {
+test('served: only those countries, no search field for a short list, no "more soon" line (LIN-938)', () => {
   const html = renderToStaticMarkup(<CountrySelect id="c" value="US" onChange={() => {}} served={['US', 'CA', 'PR']} />)
-  expect(values(html)).toEqual(['US', 'CA', 'PR'])
+  expect(values(html).sort()).toEqual(['CA', 'PR', 'US'])
   expect(html).toContain('data-searchable="false"')
-  expect(html).toContain('<p class="note">More countries coming soon.</p>')
+  expect(html).not.toContain('class="note"')
 })
 
 test('not served anywhere in particular: every country with the search, no hint row', () => {

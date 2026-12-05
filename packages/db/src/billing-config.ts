@@ -134,8 +134,13 @@ export type BillingRules = {
   billedTransferCapSeconds: number
   /** The stale sweep ends a billed call this long after its limit. */
   callLimitGraceSeconds: number
-  /** The monthly price of each extra number, and what it adds to the monthly recharge cap. */
-  extraNumberCents: number
+  /**
+   * Numbers are passed on at the carrier's list price, 1:1 (global rollout, 2026-12-04; country-coverage.ts in
+   * @linedesk/actions, stored on the number when it is bought). The first number of a workspace is included in the
+   * plan when that price is at most this much a month, in cents; a dearer one is paid in full, like every further
+   * number. Each paid number adds its price to the monthly recharge cap.
+   */
+  includedNumberMaxCents: number
   /** What each workspace after the first adds to the monthly recharge cap. */
   rechargeCapPerWorkspaceCents: number
   /**
@@ -165,7 +170,7 @@ export const BILLING_DEFAULTS: BillingRules = {
   extraCallCents: 100,
   billedTransferCapSeconds: 600,
   callLimitGraceSeconds: 60,
-  extraNumberCents: 300,
+  includedNumberMaxCents: 200,
   rechargeCapPerWorkspaceCents: RECHARGE_CAP_PER_WORKSPACE_CENTS,
   automaticTax: true,
 }
@@ -338,8 +343,9 @@ export const INCLUDED_NUMBERS_PER_WORKSPACE = 1
  * What the shared plan card shows besides the plan's own price (web ui/PlanCard.tsx), the same facts
  * on the activation step, the partner's Activate step and Settings › Billing: per workspace the included phone numbers,
  * minutes a period and calls at the same time, the Standard price a minute after the minutes, Premium and Ultra a
- * minute (null while the server admin has the level off), all in micros, and an extra phone number a month in cents (0
- * on a comped bill).
+ * minute (null while the server admin has the level off), all in micros, and the most a month the included first
+ * phone number may cost, in cents (every other number costs its carrier price; null on a comped bill: every number is
+ * free).
  */
 export type PlanPrices = {
   includedNumbers: number
@@ -348,7 +354,7 @@ export type PlanPrices = {
   standardMicrosPerMinute: number
   premiumMicrosPerMinute: number | null
   ultraMicrosPerMinute: number | null
-  extraNumberCents: number
+  includedNumberMaxCents: number | null
 }
 
 /**
@@ -395,10 +401,6 @@ export const SIGNUP_RULE_RANGES = {
   trialNumbersPerWorkspace: [0, 100],
 } as const satisfies Partial<Record<keyof SignupRules, readonly [number, number]>>
 export type SignupCountRule = keyof typeof SIGNUP_RULE_RANGES
-
-/** The countries a business can sign up from (decision 12): US, Canada, Puerto Rico. */
-export const SIGNUP_COUNTRIES = ['US', 'CA', 'PR'] as const
-export type SignupCountry = (typeof SIGNUP_COUNTRIES)[number]
 
 /** Each plan price's amount under the install's rules. */
 const PLAN_PRICE_CENTS = {
@@ -488,7 +490,7 @@ export const usageMicros = (seconds: number, level: PaidLevel, rules: BillingRul
   Math.round((seconds * rules.levels[level].microsPerMinute) / 60)
 
 export type CallRating = {
-  /** How the entry is priced: the paid level, or own_keys ($0) once confirmed. */
+  /** How the entry is priced: the paid level, or own_keys (the AI parts $0) once confirmed. */
   basis: UsageLevel
   /** Billed seconds: the inbound leg plus the transfer leg, at most the call's limit plus the grace. */
   seconds: number
@@ -500,9 +502,19 @@ export type CallRating = {
   billableSeconds: number
   /** Standard seconds of the allowance used (includedSeconds × the level's allowance factor). */
   allowanceSeconds: number
+  /** The carrier surcharge of the number's country (`surchargeMicrosPerMinute`), part of `priceMicros`. */
+  surchargeMicros: number
   /** The price, as a positive amount; the ledger entry is its negative. */
   priceMicros: number
 }
+
+/**
+ * The carrier surcharge of `seconds` of an inbound leg, in micro-dollars (rounded): every second pays it, included
+ * minutes too (global rollout, Janik 2026-12-04). `perMinute`: micro-dollars a minute (inboundSurchargeMicrosPerMinute
+ * of the number's country, fixed on the call's reservation).
+ */
+export const surchargeMicros = (seconds: number, perMinute: number) =>
+  perMinute > 0 ? Math.round((Math.max(0, seconds) * perMinute) / 60) : 0
 
 /**
  * Rates a finished call: its billed seconds are the inbound leg's duration plus the transfer
@@ -511,7 +523,8 @@ export type CallRating = {
  * the rest at the level's price. Only own keys confirmed after the call makes it $0, using no allowance; a comped
  * bill records the seconds at $0, also using none. With `limitSeconds` (the limit stored on its reservation) the
  * billed seconds are capped at the limit plus the stale sweep's grace, so a wrong duration never debits more than the
- * gate reserved for.
+ * gate reserved for. `surchargeMicrosPerMinute`: the carrier surcharge of the number's country, on every second of the
+ * inbound leg (included ones and own-keys calls too: the carrier is ours); none on a comped bill.
  */
 export function rateCall(
   call: {
@@ -522,6 +535,7 @@ export function rateCall(
     allowanceUsed: number
     comped?: boolean
     limitSeconds?: number
+    surchargeMicrosPerMinute?: number
   },
   rules: BillingRules = BILLING_DEFAULTS,
 ): CallRating {
@@ -529,9 +543,12 @@ export function rateCall(
   const most = call.limitSeconds === undefined ? reported : call.limitSeconds + rules.callLimitGraceSeconds
   const seconds = Math.min(reported, most)
   const cappedFromSeconds = reported > seconds ? reported : null
-  const free = { includedSeconds: 0, billableSeconds: seconds, allowanceSeconds: 0, priceMicros: 0, cappedFromSeconds }
-  if (call.comped) return { basis: call.level, seconds, ...free }
-  if (call.ownKeysConfirmed) return { basis: 'own_keys', seconds, ...free }
+  const inbound = Math.min(Math.max(0, Math.floor(call.durationSeconds)), seconds)
+  const surcharge = surchargeMicros(inbound, call.surchargeMicrosPerMinute ?? 0)
+  const free = { includedSeconds: 0, billableSeconds: seconds, allowanceSeconds: 0, cappedFromSeconds }
+  if (call.comped) return { basis: call.level, seconds, ...free, surchargeMicros: 0, priceMicros: 0 }
+  if (call.ownKeysConfirmed)
+    return { basis: 'own_keys', seconds, ...free, surchargeMicros: surcharge, priceMicros: surcharge }
   const weight = allowanceFactor(call.level, rules)
   const left = Math.max(0, rules.includedStandardSeconds - call.allowanceUsed)
   const includedSeconds = weight > 0 ? Math.min(seconds, Math.floor(left / weight)) : 0
@@ -543,25 +560,29 @@ export function rateCall(
     includedSeconds,
     billableSeconds,
     allowanceSeconds: includedSeconds * weight,
-    priceMicros: usageMicros(billableSeconds, call.level, rules),
+    surchargeMicros: surcharge,
+    priceMicros: usageMicros(billableSeconds, call.level, rules) + surcharge,
   }
 }
 
 /**
  * What a call holds while it runs: as much of the free allowance as its whole limit needs, and money for the rest of
  * that limit (rounded up), at its paid level, also when own keys is forecast (a part can fall back to ours). Ultra
- * holds no allowance and its price for the whole limit.
+ * holds no allowance and its price for the whole limit. The carrier surcharge (`surchargeMicrosPerMinute`) is held for
+ * the whole limit on top, as every second pays it.
  */
 export function callReservation(
   level: PaidLevel,
   limitSeconds: number,
   allowanceFree: number,
   rules: BillingRules = BILLING_DEFAULTS,
+  surchargeMicrosPerMinute = 0,
 ) {
   const weight = allowanceFactor(level, rules)
   const heldSeconds = weight > 0 ? Math.min(Math.max(0, allowanceFree), limitSeconds * weight) : 0
   const uncovered = weight > 0 ? limitSeconds - Math.floor(heldSeconds / weight) : limitSeconds
-  return { heldSeconds, reservedMicros: Math.ceil((uncovered * rules.levels[level].microsPerMinute) / 60) }
+  const surcharge = Math.ceil((limitSeconds * Math.max(0, surchargeMicrosPerMinute)) / 60)
+  return { heldSeconds, reservedMicros: Math.ceil((uncovered * rules.levels[level].microsPerMinute) / 60) + surcharge }
 }
 
 export type GateBill = {
@@ -615,7 +636,8 @@ export type RechargeBill = {
   amountCents: number
   capBaseCents: number
   workspaces: number
-  extraNumbers: number
+  /** What the bill's paid numbers cost a month together, in cents (each its carrier price). */
+  numberCents: number
   /** A recharge is pending (its invoice not yet paid or failed). */
   pending: boolean
   /** The last recharge failed and waits for a new card or the owner's Retry. */
@@ -635,9 +657,9 @@ export type RechargeAnswer = { kind: 'none' } | { kind: 'recharge'; amountCents:
 export const rechargesIn = (status: string, trialRecharge: boolean) =>
   status === 'active' || status === 'past_due' || (status === 'trialing' && trialRecharge)
 
-/** The monthly recharge cap with the extra numbers: each adds its price, so number months never use up the cap meant for calls. */
+/** The monthly recharge cap with the paid numbers: each adds its price, so number months never use up the cap meant for calls. */
 export const rechargeCapWithNumbers = (bill: RechargeBill, rules: BillingRules = BILLING_DEFAULTS) =>
-  rechargeCapCents(bill.capBaseCents, bill.workspaces, rules) + rules.extraNumberCents * Math.max(0, bill.extraNumbers)
+  rechargeCapCents(bill.capBaseCents, bill.workspaces, rules) + Math.max(0, bill.numberCents)
 
 /**
  * The recharge decision: below the threshold, recharge the amount, cut to what the monthly cap

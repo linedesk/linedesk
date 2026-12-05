@@ -413,6 +413,7 @@ export const NOT_OVER_MCP_FOR_PERSONAL_KEYS: ReadonlySet<string> = new Set([
   'sipTrunk.connectNumber',
   'sipTrunk.newPassword',
   'sipTrunk.setOutbound',
+  'sipTrunk.setTrusted',
   'sipTrunk.testCall',
   'provider.connectOneKey',
   'provider.clearKeys',

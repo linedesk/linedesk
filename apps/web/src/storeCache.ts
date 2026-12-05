@@ -1,7 +1,7 @@
 // One store per workspace database in this page. React's StrictMode (and a remount) start and
 // stop a provider twice in a row; without this the page held two stores on one database for a
 // moment and both sent the same command.
-import { createStore, electricAdapter, type Rejection, SYNC_VERSION, type Store } from '@linedesk/sync'
+import { createStore, electricAdapter, pollAdapter, type Rejection, SYNC_VERSION, type Store } from '@linedesk/sync'
 import { takeRefreshOnReturn } from './refreshOnReturn.ts'
 
 /** Tables followed live: what changes while calls come in. Four long-polls leave room for writes over HTTP/1.1. */
@@ -20,6 +20,29 @@ const FIRST_TABLES = [
   'assistant_calendars',
   'knowledge_questions',
 ] as const
+
+/** How the install syncs reads (/v1/me `readSync`): Electric, or polling the API when it runs without Electric. */
+export type ReadSyncMode = 'electric' | 'poll'
+let readSync: ReadSyncMode = 'electric'
+/** The way the open stores read, once one is open. */
+let readSyncInUse: ReadSyncMode | null = null
+
+/**
+ * What the server says about its read sync (with every /v1/me, also the one this device remembers). Stores opened
+ * the other way (the install changed it since this page loaded) can't read: the page loads again.
+ */
+export function setReadSync(mode: ReadSyncMode | undefined) {
+  const next = mode === 'poll' ? 'poll' : 'electric'
+  if (readSyncInUse && readSyncInUse !== next && open.size > 0) return window.location.reload()
+  readSync = next
+}
+
+function readAdapter(workspaceId: string, account: string) {
+  readSyncInUse = readSync
+  return readSync === 'poll'
+    ? pollAdapter(window.location.origin, { liveTables: LIVE_TABLES, workspaceId, account })
+    : electricAdapter(window.location.origin, { liveTables: LIVE_TABLES, workspaceId, account })
+}
 
 type Entry = {
   ready: Promise<Store>
@@ -49,8 +72,9 @@ export function leaseStore(
         dbName,
         workspaceId,
         account,
-        // Live only what changes during calls; settings-like tables are checked on focus, after a write and every minute.
-        adapter: electricAdapter(window.location.origin, { liveTables: LIVE_TABLES, workspaceId, account }),
+        // Live only what changes during calls (polled every few seconds without Electric); settings-like tables are
+        // checked on focus, after a write and every minute.
+        adapter: readAdapter(workspaceId, account),
         firstTables: FIRST_TABLES,
         // A deploy keeps this device's rows. They load again when the browser keeps them differently
         // (SYNC_VERSION) or the deploy brought a migration: until a row of a table changes, Electric

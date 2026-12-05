@@ -2,14 +2,16 @@
 // provider's dialog, ProviderDialog, is the one editor). Server admin › Providers shows every group but call audio (a
 // status, under Server since LIN-693); the install
 // walkthrough embeds the same panel one group per step, and the embedded panel never navigates away (design rule 14):
-// it opens dialogs in place. Call audio is read-only: LiveKit and its SIP bridge are set in .env on the server.
+// it opens dialogs in place. Call audio is read-only: LiveKit (on the server or LiveKit Cloud) is set in .env.
 // Status stays quiet: a working provider shows only its mark (the words are its tooltip), words only for a state that
 // needs attention, and a group's heading shows a status only while the group has a problem (groupAttention).
 // The heading reads like the Features area labels (small capitals), its status in normal case next to it (LIN-833).
 // Help on demand: why the group is there sits behind the (?) at the end of the heading; only a problem is a visible line.
 import {
+  callAudioCloudGuide,
   callAudioGuide,
   callAudioStep,
+  LIVEKIT_CLOUD_ALLOWLIST_URL,
   type GroupStatus,
   isMultiCategory,
   type ProviderCategory,
@@ -26,6 +28,7 @@ import { type MessageKey, msg } from '@linedesk/i18n'
 import { useT } from '@linedesk/i18n/react'
 import { useState } from 'react'
 import { i18n } from '../i18n/index.tsx'
+import { ExternalLink } from '../ui/AppLink.tsx'
 import { LineGroup } from '../ui/FeatureLine.tsx'
 import { HelpTip } from '../ui/form.tsx'
 import { Button, cx } from '../ui/kit.tsx'
@@ -134,7 +137,11 @@ type Props = {
 }
 
 export function ProviderGroup({ group, data, lines, health, onOpen, onOneKey, embedded, folds }: Props) {
-  const _t = useT()
+  const t = useT()
+  // LiveKit Cloud's egress cannot write to this server's disk: Local disk is not offered (the API refuses it too),
+  // unless it is in use already, so its row says what is wrong.
+  const noLocalDisk = !!health?.livekitCloud && data.activeProviders.recording?.provider !== 'file'
+  const offered = (providers: ProviderName[]) => (noLocalDisk ? providers.filter(p => p !== 'file') : providers)
   // Answering shows one of its two ways at a time (tabs); the other groups all their lists.
   const [pickedWay, setPickedWay] = useState<VoicePipeline | null>(null)
   const answering = group.id === 'answering'
@@ -171,6 +178,9 @@ export function ProviderGroup({ group, data, lines, health, onOpen, onOneKey, em
         </div>
       )}
       {group.id === 'call-audio' && <CallAudio group={group} health={health} />}
+      {group.id === 'recording' && health?.livekitCloud && (
+        <p className="help">{t('admin.providers.recording.cloudNoDisk')}</p>
+      )}
       {answering && (
         <AnsweringWayTabs
           selected={way}
@@ -191,7 +201,7 @@ export function ProviderGroup({ group, data, lines, health, onOpen, onOneKey, em
               key={key}
               title={listTitle(lists.length, providerCategoryLabel(category, i18n()), group.label)}
               category={category}
-              providers={providers}
+              providers={offered(providers)}
               data={data}
               lines={lines}
               onOpen={onOpen}
@@ -318,12 +328,33 @@ export function ProviderList({
   )
 }
 
-/** LiveKit and SIP as the server reports them, and how to set them up; nothing to edit here. */
+/**
+ * LiveKit and SIP as the server reports them, whether the inbound trunk takes calls only from the carriers, and how to
+ * set them up; nothing to edit here. On LiveKit Cloud the address list works only once LiveKit support enabled it.
+ */
 function CallAudio({ group, health }: { group: GroupStatus; health: AdminHealth | null }) {
   const t = useT()
-  const rows = [
-    { label: t('admin.providers.callAudio.livekit'), status: health?.livekit },
-    { label: t('admin.providers.callAudio.sip'), status: health?.sip },
+  const cloud = health?.livekitCloud ?? false
+  const allowlist = health?.sipAllowlist ?? null
+  type Row = { label: string; status?: AdminHealth['sip']; notOk: StatusState; docs?: string }
+  const rows: Row[] = [
+    {
+      label: t(cloud ? 'admin.providers.callAudio.cloud' : 'admin.providers.callAudio.livekit'),
+      status: health?.livekit,
+      notOk: 'missing',
+    },
+    { label: t('admin.providers.callAudio.sip'), status: health?.sip, notOk: 'missing' },
+    // Open to any caller: calls work, but it needs action (exclamation mark), with the way to close it in the row.
+    ...(allowlist
+      ? [
+          {
+            label: t('admin.providers.callAudio.allowlist'),
+            status: allowlist,
+            notOk: 'partly' as const,
+            docs: cloud ? LIVEKIT_CLOUD_ALLOWLIST_URL : undefined,
+          },
+        ]
+      : []),
   ]
   return (
     <>
@@ -334,39 +365,46 @@ function CallAudio({ group, health }: { group: GroupStatus; health: AdminHealth 
               <b>{row.label}</b>
               <span className="adm-tile-status">
                 <StatusMark
-                  state={!row.status ? 'checking' : row.status.ok ? 'works' : 'missing'}
+                  state={!row.status ? 'checking' : row.status.ok ? 'works' : row.notOk}
                   label={row.status?.message}
                 />
                 {/* Working: the mark alone, its message is the tooltip. */}
                 {row.status?.ok ? null : (row.status?.message ?? t('admin.providers.checking'))}
               </span>
+              {row.docs && row.status && !row.status.ok && (
+                <span className="adm-prov-link">
+                  <ExternalLink href={row.docs}>{t('admin.providers.callAudio.allowlistDocs')}</ExternalLink>
+                </span>
+              )}
             </span>
           </li>
         ))}
       </ul>
-      {group.state !== 'works' && <CallAudioGuide open={group.state === 'missing'} />}
+      {group.state !== 'works' && <CallAudioGuide open={group.state === 'missing'} cloud={cloud} />}
     </>
   )
 }
 
 /** How to set up LiveKit and its SIP bridge: under call audio's rows. */
-function CallAudioGuide({ open }: { open: boolean }) {
+function CallAudioGuide({ open, cloud }: { open: boolean; cloud: boolean }) {
   const t = useT()
+  // LiveKit Cloud has no port to open and bills its own minutes: its own steps and link.
+  const guide = cloud ? callAudioCloudGuide : callAudioGuide
   return (
     <FoldOut className="adm-guide" defaultOpen={open} summary={t('admin.providers.callAudio.howTo')}>
       <ol className="adm-guide-steps">
-        {callAudioGuide.stepKeys
+        {guide.stepKeys
           .map(key => callAudioStep(key, i18n()))
           .map(step => (
             <li key={step}>{step}</li>
           ))}
       </ol>
       <p className="help">
-        <a href={callAudioGuide.url} target="_blank" rel="noreferrer">
-          {t('admin.providers.callAudio.ports')}
-        </a>
+        <ExternalLink href={guide.url}>
+          {t(cloud ? 'admin.providers.callAudio.cloudDocs' : 'admin.providers.callAudio.ports')}
+        </ExternalLink>
         {' · '}
-        {t(callAudioGuide.costKey)}
+        {t(guide.costKey)}
       </p>
     </FoldOut>
   )

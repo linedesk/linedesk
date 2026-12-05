@@ -6,24 +6,27 @@
 import {
   Children,
   type ComponentProps,
+  createContext,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
-  createContext,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
-import { dayFieldLabel } from '../time.ts'
 import { createPortal } from 'react-dom'
+import { type HelpArticle, useHelpUrl } from '../help.ts'
+import { dayFieldLabel } from '../time.ts'
+import { ExternalLink } from './AppLink.tsx'
 import { Backdrop } from './Backdrop.tsx'
 import { type HelpContent, HelpTip, helpContent } from './HelpTip.tsx'
 import { Button, cx, Icon } from './kit.tsx'
 import './form.css'
-import { NO_PASSWORD_MANAGER } from './passwordManager.ts'
 import { useT } from '@linedesk/i18n/react'
+import { NO_PASSWORD_MANAGER } from './passwordManager.ts'
 
 export { type HelpContent, HelpTip } from './HelpTip.tsx'
 
@@ -35,6 +38,8 @@ type CardProps = {
   description?: ReactNode
   /** Secondary detail, behind a (?) next to the title (HelpTip). */
   help?: HelpContent
+  /** The help article about this card: a "Learn more" link at the top right of the card (help.ts). */
+  learnMore?: HelpArticle
   /** Controls at the right of the title, e.g. a switch or an Add button. */
   actions?: ReactNode
   className?: string
@@ -48,19 +53,32 @@ type CardProps = {
 export const CardInline = createContext(false)
 
 /** A section of a settings page: a raised card with a title row. */
-export function Card({ id, title, description, help, actions, className, children }: CardProps) {
+export function Card({ id, title, description, help, learnMore, actions, className, children }: CardProps) {
+  const more = (
+    <>
+      {description && learnMore ? ' ' : null}
+      <LearnMore article={learnMore} />
+    </>
+  )
   if (useContext(CardInline))
     return (
       <div id={id} className={cx('k-card-inline', className)}>
-        {description && <p className="k-card-inline-desc">{description}</p>}
+        {(description || learnMore) && (
+          <p className="k-card-inline-desc">
+            {description}
+            {more}
+          </p>
+        )}
         {actions && <div className="k-card-actions">{actions}</div>}
         {children}
       </div>
     )
   const headingId = id && title ? `${id}-h` : undefined
+  // Top right of the header, left of the card's own buttons; once per article on a page (CardLearnMore).
+  const link = learnMore && <CardLearnMore article={learnMore} />
   return (
     <section id={id} className={cx('k-card', className)} aria-labelledby={headingId}>
-      {(title || actions) && (
+      {(title || actions || learnMore) && (
         <header className="k-card-head">
           <div className="k-card-title">
             {title && (
@@ -71,11 +89,55 @@ export function Card({ id, title, description, help, actions, className, childre
             )}
             {description && <p>{description}</p>}
           </div>
-          {actions && <div className="k-card-actions">{actions}</div>}
+          {(actions || link) && (
+            <div className="k-card-actions">
+              {link}
+              {actions}
+            </div>
+          )}
         </header>
       )}
       {children}
     </section>
+  )
+}
+
+/** "Learn more": a help article (docs/help), in a new tab; nothing where no help link shows (help.ts). */
+export function LearnMore({ article }: { article: HelpArticle | undefined }) {
+  const t = useT()
+  const url = useHelpUrl(article)
+  if (!url) return null
+  return (
+    <span className="k-learn-more">
+      <ExternalLink href={url}>{t('common.help.learnMoreShort')}</ExternalLink>
+    </span>
+  )
+}
+
+/**
+ * A card's "Learn more": only the first card on the page that links an article shows it, so a page whose cards share
+ * one article (Assistant › Advanced) has one link, and a card about something else keeps its own.
+ */
+const CARD_HELP_CHANGED = 'k-card-help'
+function CardLearnMore({ article }: { article: HelpArticle }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [first, setFirst] = useState(true)
+  useLayoutEffect(() => {
+    const check = () => {
+      const same = document.querySelectorAll(`.k-card-actions > [data-help="${article}"]`)
+      setFirst(same.length === 0 || same[0] === ref.current)
+    }
+    window.addEventListener(CARD_HELP_CHANGED, check)
+    window.dispatchEvent(new Event(CARD_HELP_CHANGED))
+    return () => {
+      window.removeEventListener(CARD_HELP_CHANGED, check)
+      queueMicrotask(() => window.dispatchEvent(new Event(CARD_HELP_CHANGED)))
+    }
+  }, [article])
+  return (
+    <span ref={ref} data-help={article} hidden={!first} className="k-card-help">
+      <LearnMore article={article} />
+    </span>
   )
 }
 
@@ -365,7 +427,7 @@ export function SaveBar({ dirty, saving, onCancel, disabled, label, note }: Save
   )
 }
 
-type DialogProps = {
+export type DialogProps = {
   title: ReactNode
   description?: ReactNode
   /** Shown left of the title, e.g. a logo. */

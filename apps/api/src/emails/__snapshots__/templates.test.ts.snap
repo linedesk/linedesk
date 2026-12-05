@@ -684,7 +684,10 @@ Linedesk · desk.example.com
 
 Partner brand to review on Linedesk: Cascade IT Partners
 
-The white-label partner Cascade IT Partners changed the brand its clients see in the app and in emails. Until a server admin approves the change, its clients and their emails keep the approved version.
+The white-label partner Cascade IT Partners changed the brand its clients see in the app and in emails. The automatic check did not approve it, so its clients and their emails keep the approved version until a server admin approves the change.
+
+The automatic check found serious concerns:
+- The logo looks like the logo of Cascade Bank, a company the partner does not appear to be.
 
 Product name: Cascade Desk
 Approved now: Cascade Phones
@@ -2076,7 +2079,10 @@ Linedesk · desk.example.com
 
 Marca de partner por revisar en Linedesk: Cascade IT Partners
 
-El partner de marca blanca Cascade IT Partners cambió la marca que sus clientes ven en la app y en los correos. Hasta que un administrador del servidor apruebe el cambio, sus clientes y sus correos mantienen la versión aprobada.
+El partner de marca blanca Cascade IT Partners cambió la marca que sus clientes ven en la app y en los correos. La comprobación automática no la aprobó, así que sus clientes y sus correos mantienen la versión aprobada hasta que un administrador del servidor apruebe el cambio.
+
+La comprobación automática encontró dudas serias:
+- The logo looks like the logo of Cascade Bank, a company the partner does not appear to be.
 
 Nombre del producto: Cascade Desk
 Aprobado ahora: Cascade Phones

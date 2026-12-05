@@ -38,6 +38,7 @@ type Props = InboxHeadProps &
   }
 
 const viewHeading = {
+  all: msg('inbox.view.all'),
   you: msg('inbox.view.you'),
   ai: msg('inbox.heading.handled'),
   spam: msg('inbox.view.spam'),

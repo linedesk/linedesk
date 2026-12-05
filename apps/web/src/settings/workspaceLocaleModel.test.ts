@@ -42,12 +42,12 @@ test('Automatic says where a hinted country came from: sign-up location, time zo
   )
 })
 
-test('only the served countries (a Cloud workspace), without headings; one set elsewhere stays shown; the search keeps to them', () => {
+test('only the served countries (a Cloud workspace), in the phone field\'s order; one set elsewhere stays shown; the search keeps to them', () => {
   const all = countryOptions('US', 'sign_up_location')
   const served = servedOptions(all, ['US', 'CA', 'PR'], 'CA')
-  expect(served.map(o => o.value)).toEqual([AUTOMATIC, 'US', 'CA', 'PR'])
-  expect(served.every(o => !o.group)).toBe(true)
-  expect(servedOptions(all.slice(1), ['US', 'CA', 'PR'], 'DE').map(o => o.value)).toEqual(['US', 'CA', 'PR', 'DE'])
+  expect(served[0]?.value).toBe(AUTOMATIC)
+  expect(served.slice(1).map(o => o.value).sort()).toEqual(['CA', 'PR', 'US'])
+  expect(servedOptions(all.slice(1), ['US', 'CA', 'PR'], 'DE').map(o => o.value).sort()).toEqual(['CA', 'DE', 'PR', 'US'])
   // Searching a country that is not offered finds nothing, never an empty option.
   expect(searchCountries(served, 'germ')).toEqual([])
   expect(searchCountries(served, 'puerto').map(o => o.value)).toEqual(['PR'])

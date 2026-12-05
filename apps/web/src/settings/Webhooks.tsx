@@ -17,17 +17,19 @@ import type { CallerDetails, WebhookEndpoint, WebhookHook } from '@linedesk/db/t
 import { type MessageKey, msg } from '@linedesk/i18n'
 import { useT } from '@linedesk/i18n/react'
 import { type FormEvent, Fragment, useEffect, useState } from 'react'
+import { useDialogValue } from '../shell/dialogAddress.ts'
 import { useRows, useRun } from '../store.tsx'
 import { useSupportAccess } from '../supportAccess.ts'
 import { Checkbox, Switch } from '../ui/controls.tsx'
 import { DangerConfirmDialog } from '../ui/DangerConfirmDialog.tsx'
-import { Dialog, Input, FormField } from '../ui/form.tsx'
+import { Input, FormField } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import type { HelpContent } from '../ui/HelpTip.tsx'
 import { Badge, Button } from '../ui/kit.tsx'
 import { Loading, SkeletonList, SkeletonRows, useLoadState } from '../ui/LoadStates.tsx'
 import { List, ListEmpty, ListRow, MenuButton } from '../ui/list.tsx'
 import { StatusMark } from '../ui/StatusMark.tsx'
-import { Section } from './fields.tsx'
+import { ReadOnlyNote, Section } from './fields.tsx'
 import { callAction, readAction, useWriteAction } from './settings-api.ts'
 import { lookupTestText, WebhookLookups } from './WebhookLookups.tsx'
 import './webhooks.css'
@@ -80,20 +82,31 @@ const SENT_LABEL: Record<string, MessageKey> = {
   'webhook.test': msg('settings.webhooks.log.test'),
 }
 
-type Props = { assistantId: string; canEdit: boolean; toast: (text: string) => void }
+/**
+ * `canManage`: the person changes the workspace's settings (settings:write). During read-only support access `canEdit`
+ * is false while `canManage` is true: the webhook shows as the person sees it (from the store, without its secret),
+ * every change and test send disabled with the note (webhook.test stays refused then, impersonation-guard.ts).
+ */
+type Props = { assistantId: string; canEdit: boolean; canManage?: boolean; toast: (text: string) => void }
 
-export function Webhooks({ assistantId, canEdit, toast }: Props) {
+export function Webhooks({ assistantId, canEdit, canManage = canEdit, toast }: Props) {
   const t = useT()
   const supportAccess = useSupportAccess()
   const endpoint = useRows('webhook_endpoints').find(e => e.assistant_id === assistantId) ?? null
   const load = useLoadState('webhook_endpoints')
-  const [editing, setEditing] = useState(false)
-  if (!canEdit)
+  // Adding or changing the webhook is a page with its own address (`?webhook=new`, `?webhook=<id>`, LIN-957): a link
+  // opens it, Back closes it. A new one stays `new` while its secret shows, also once its row has arrived.
+  const [editingId, showEditing, hideEditing] = useDialogValue('webhook')
+  const readOnly = !canEdit && canManage && supportAccess
+  const editing =
+    canEdit && (editingId === 'new' ? load === 'ready' || endpoint !== null : !!endpoint && editingId === endpoint.id)
+  if (!canEdit && !readOnly)
     return (
       <Section
         id={WEBHOOK_SECTION_ID}
+        learnMore="developers/webhooks"
         title={t('settings.webhooks.title')}
-        description={t(supportAccess ? 'settings.readOnly.supportAccess' : 'settings.webhooks.onlyAdmins')}
+        description={t('settings.webhooks.onlyAdmins')}
       >
         {null}
       </Section>
@@ -101,18 +114,26 @@ export function Webhooks({ assistantId, canEdit, toast }: Props) {
   return (
     <Section
       id={WEBHOOK_SECTION_ID}
+      learnMore="developers/webhooks"
       title={t('settings.webhooks.title')}
       description={t('settings.webhooks.description')}
       help={t('settings.webhooks.help', { field: '"hook"', header: 'Linedesk-Hook' })}
       actions={
         !endpoint &&
         load === 'ready' && (
-          <Button size="sm" icon="plus" onClick={() => setEditing(true)}>
+          <Button
+            size="sm"
+            icon="plus"
+            disabled={readOnly}
+            title={readOnly ? t('settings.readOnly.supportAccessEdits') : undefined}
+            onClick={() => showEditing('new')}
+          >
             {t('settings.webhooks.add')}
           </Button>
         )
       }
     >
+      {readOnly && <ReadOnlyNote />}
       <Loading
         what={t('settings.webhooks.loading')}
         loading={load !== 'ready' && !endpoint}
@@ -122,23 +143,34 @@ export function Webhooks({ assistantId, canEdit, toast }: Props) {
         {endpoint ? (
           <>
             <List label={t('settings.webhooks.title')}>
-              <EndpointRow endpoint={endpoint} onEdit={() => setEditing(true)} toast={toast} />
+              <EndpointRow
+                endpoint={endpoint}
+                onEdit={() => showEditing(endpoint.id)}
+                toast={toast}
+                readOnly={readOnly}
+              />
             </List>
-            <HookSwitches endpoint={endpoint} toast={toast} />
+            <HookSwitches endpoint={endpoint} toast={toast} readOnly={readOnly} />
           </>
         ) : (
           <ListEmpty>{t('settings.webhooks.empty')}</ListEmpty>
         )}
       </Loading>
-      {editing && (
-        <EndpointDialog assistantId={assistantId} endpoint={endpoint} onClose={() => setEditing(false)} toast={toast} />
-      )}
+      {editing && <EndpointDialog assistantId={assistantId} endpoint={endpoint} onClose={hideEditing} toast={toast} />}
     </Section>
   )
 }
 
 /** One switch per hook: which requests the webhook gets. Under During the call, while it is on, its lookups. */
-function HookSwitches({ endpoint, toast }: { endpoint: WebhookEndpoint; toast: Props['toast'] }) {
+function HookSwitches({
+  endpoint,
+  toast,
+  readOnly = false,
+}: {
+  endpoint: WebhookEndpoint
+  toast: Props['toast']
+  readOnly?: boolean
+}) {
   const t = useT()
   const run = useRun()
   const set = (hook: WebhookHook, on: boolean) =>
@@ -155,11 +187,16 @@ function HookSwitches({ endpoint, toast }: { endpoint: WebhookEndpoint; toast: P
             description={hookLine(t, hook)}
             help={hookTip(t, hook)}
             control={
-              <Switch label={t(HOOK_LABEL[hook])} on={endpoint.hooks.includes(hook)} onChange={on => set(hook, on)} />
+              <Switch
+                label={t(HOOK_LABEL[hook])}
+                on={endpoint.hooks.includes(hook)}
+                onChange={on => set(hook, on)}
+                disabled={readOnly}
+              />
             }
           />
           {hook === 'during_call' && endpoint.hooks.includes(hook) && (
-            <WebhookLookups endpoint={endpoint} toast={toast} />
+            <WebhookLookups endpoint={endpoint} toast={toast} readOnly={readOnly} />
           )}
         </Fragment>
       ))}
@@ -207,10 +244,13 @@ function EndpointRow({
   endpoint,
   onEdit,
   toast,
+  readOnly = false,
 }: {
   endpoint: WebhookEndpoint
   onEdit: () => void
   toast: Props['toast']
+  /** Support access: the row as the person sees it; only its log opens (a read), the rest is disabled. */
+  readOnly?: boolean
 }) {
   const t = useT()
   const run = useRun()
@@ -259,6 +299,7 @@ function EndpointRow({
             label={t('settings.webhooks.sendTo', { url: endpoint.url })}
             on={endpoint.status === 'active'}
             onChange={on => void run('webhook.update', { endpointId: endpoint.id, enabled: on })}
+            disabled={readOnly}
           />
           <MenuButton
             title={t('settings.webhooks.actionsFor', { url: endpoint.url })}
@@ -267,7 +308,8 @@ function EndpointRow({
               ...webhookHooks.map(hook => ({
                 id: `test-${hook}`,
                 label: t(HOOK_TEST[hook]),
-                title: t('settings.webhooks.test.tip'),
+                title: readOnly ? t('settings.readOnly.supportAccess') : t('settings.webhooks.test.tip'),
+                disabled: readOnly,
                 onSelect: () => void sendTest(hook),
               })),
               {
@@ -275,8 +317,21 @@ function EndpointRow({
                 label: showLog ? t('settings.webhooks.log.hide') : t('settings.webhooks.log.show'),
                 onSelect: () => setShowLog(s => !s),
               },
-              { id: 'edit', label: t('settings.webhooks.editAddress'), onSelect: onEdit },
-              { id: 'delete', label: t('common.action.delete'), danger: true, onSelect: () => setConfirmDelete(true) },
+              {
+                id: 'edit',
+                label: t('settings.webhooks.editAddress'),
+                disabled: readOnly,
+                title: readOnly ? t('settings.readOnly.supportAccessEdits') : undefined,
+                onSelect: onEdit,
+              },
+              {
+                id: 'delete',
+                label: t('common.action.delete'),
+                danger: true,
+                disabled: readOnly,
+                title: readOnly ? t('settings.readOnly.supportAccessEdits') : undefined,
+                onSelect: () => setConfirmDelete(true),
+              },
             ]}
           />
           {confirmDelete && (
@@ -389,7 +444,7 @@ function DeliveryResult({ delivery }: { delivery: WebhookDeliverySummary }) {
   )
 }
 
-/** Add the webhook (its address and hooks, then its secret, once) or change its address. */
+/** On its sub page: add the webhook (its address and hooks, then its secret, once) or change its address. */
 function EndpointDialog({
   assistantId,
   endpoint,
@@ -438,8 +493,9 @@ function EndpointDialog({
 
   if (secret)
     return (
-      <Dialog
-        key="secret" // a new dialog, so focus moves into it (Esc, Tab)
+      <SubPage
+        key="secret" // a new page, so focus moves to its heading (Esc, Tab)
+        back={t('settings.assistant.section.advanced.label')}
         title={t('settings.webhooks.secret.title')}
         description={t('settings.webhooks.secret.description')}
         onClose={onClose}
@@ -468,11 +524,12 @@ function EndpointDialog({
           </Button>
         </div>
         <p className="help">{t('settings.webhooks.secret.verifies', { header: 'Linedesk-Signature' })}</p>
-      </Dialog>
+      </SubPage>
     )
 
   return (
-    <Dialog
+    <SubPage
+      back={t('settings.assistant.section.advanced.label')}
       title={endpoint ? t('settings.webhooks.dialog.editTitle') : t('settings.webhooks.add')}
       onClose={onClose}
       onSubmit={submit}
@@ -517,6 +574,6 @@ function EndpointDialog({
           </div>
         </FormField>
       )}
-    </Dialog>
+    </SubPage>
   )
 }

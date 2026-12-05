@@ -30,11 +30,13 @@ import { LineGroup } from '../ui/FeatureLine.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
 import { Card } from '../ui/form.tsx'
 import { copyText } from '../ui/HelpTip.tsx'
-import { Badge, Button, cx, Note } from '../ui/kit.tsx'
+import { Badge, Button, Note } from '../ui/kit.tsx'
 import { SkeletonText, useLoadState } from '../ui/LoadStates.tsx'
 import { ListEmpty } from '../ui/list.tsx'
 import { PageTitle, SearchButton, SearchField } from '../ui/listPage.tsx'
 import { StatusMark } from '../ui/StatusMark.tsx'
+import { SubPageArea } from '../ui/SubPage.tsx'
+import { useIntegrationsAvailable } from './available.tsx'
 import { ConnectedApp } from './ConnectedApp.tsx'
 import {
   CATALOG,
@@ -124,11 +126,18 @@ export function Integrations({ menu, canManageKeys, toast }: Props) {
   )
 }
 
-/** The scrolling page under the header bar: the catalog's width, or a settings page's for a detail view. */
+/**
+ * The scrolling page under the header bar: the catalog's width, or a settings page's for a detail view. A detail
+ * view's sub pages (API keys › Create key, LIN-957) open in its place.
+ */
 function Body({ detail, children }: { detail?: boolean; children: ReactNode }) {
   return (
     <div className="page">
-      <div className={cx('page-in st-page ig-page', detail && 'is-detail')}>{children}</div>
+      {detail ? (
+        <SubPageArea className="page-in st-page ig-page is-detail">{children}</SubPageArea>
+      ) : (
+        <div className="page-in st-page ig-page">{children}</div>
+      )}
     </div>
   )
 }
@@ -189,6 +198,7 @@ function useFacts(canManageKeys: boolean): Facts {
   const mailboxes = useRows('mail_connections')
   const mailboxesLoad = useLoadState('mail_connections')
   const calendarProviders = useCalendarProviders()
+  const available = useIntegrationsAvailable()
   return useMemo(() => {
     const perProvider: Partial<Record<ProviderId, number>> = {}
     for (const c of calendars) perProvider[c.provider] = (perProvider[c.provider] ?? 0) + 1
@@ -211,6 +221,7 @@ function useFacts(canManageKeys: boolean): Facts {
               microsoft: mailboxCount(mailboxes.filter(m => m.provider === 'microsoft')),
             }
           : undefined,
+      available,
     }
   }, [
     canManageKeys,
@@ -225,6 +236,7 @@ function useFacts(canManageKeys: boolean): Facts {
     appsLoad,
     mailboxes,
     mailboxesLoad,
+    available,
   ])
 }
 
@@ -474,9 +486,9 @@ function Row({
           <button
             type="button"
             className={className}
-            disabled={connect.opening !== null}
+            disabled={connect.opening !== null || connect.blocked !== null}
             aria-busy={opening || undefined}
-            title={t('settings.integrations.app.connectTip', { name })}
+            title={connect.blocked ?? t('settings.integrations.app.connectTip', { name })}
             onClick={() => connect.start(integration.id)}
           >
             <span>{t(opening ? 'settings.integrations.action.opening' : 'settings.integrations.action.connect')}</span>
@@ -639,7 +651,12 @@ const origin = () => window.location.origin
 function RestApi({ toast }: { toast: Props['toast'] }) {
   const t = useT()
   return (
-    <Section id="ig-rest" title={t('settings.integrations.rest.title')} help={t('settings.integrations.rest.help')}>
+    <Section
+      id="ig-rest"
+      learnMore="developers/api"
+      title={t('settings.integrations.rest.title')}
+      help={t('settings.integrations.rest.help')}
+    >
       <CopyField label={t('settings.integrations.rest.base')} value={origin()} toast={toast} />
       <CopyField label={t('settings.integrations.rest.openapi')} value={openApiAddress(origin())} toast={toast} />
       <CopyField label={t('settings.integrations.rest.first')} value={curlExample(origin())} toast={toast} block />
@@ -666,7 +683,12 @@ function Mcp({ toast }: { toast: Props['toast'] }) {
     saveClient(next)
   }
   return (
-    <Section id="ig-mcp" title={t('settings.integrations.mcp.title')} help={t('settings.integrations.mcp.help')}>
+    <Section
+      id="ig-mcp"
+      learnMore="connect-ai-agent"
+      title={t('settings.integrations.mcp.title')}
+      help={t('settings.integrations.mcp.help')}
+    >
       <CopyField label={t('settings.integrations.mcp.address')} value={mcpAddress(origin())} toast={toast} />
       <div className="ig-copy">
         <span className="ig-copy-label">{t('settings.integrations.mcp.agent')}</span>

@@ -4,7 +4,7 @@
 import type { MessageKey } from '@linedesk/i18n'
 import { T, useT } from '@linedesk/i18n/react'
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useState } from 'react'
-import { auth, fetchMe, passkeySupported } from '../../auth.ts'
+import { fetchMe, passkeySupported } from '../../auth.ts'
 import { removeAuthenticator } from '../../authenticator-api.ts'
 import { ConfirmEmail } from '../../ConfirmEmail.tsx'
 import { refreshQuery, useQuery } from '../../cachedQuery.ts'
@@ -18,7 +18,7 @@ import { changedByLabel } from '../../team/team-model.ts'
 import { dateTimeLabel } from '../../time.ts'
 import { appLink } from '../../ui/AppLink.tsx'
 import { DangerConfirmDialog } from '../../ui/DangerConfirmDialog.tsx'
-import { Input, onSaveKey, SaveBar, FormField } from '../../ui/form.tsx'
+import { FormField, Input, LearnMore, onSaveKey, SaveBar } from '../../ui/form.tsx'
 import { Avatar, Badge, Button, Note } from '../../ui/kit.tsx'
 import { Loading, SkeletonText } from '../../ui/LoadStates.tsx'
 import { SettingRow, SkeletonSettingRow, SkeletonSettingRows } from '../../ui/SettingRow.tsx'
@@ -42,11 +42,15 @@ import {
   loadAccount,
   loadPasskeys,
   loadSessions,
+  loadSupportAccount,
+  loadSupportPasskeys,
+  loadSupportSessions,
   PASSKEYS,
   removePasskey,
   requestEmailChange,
   SESSIONS,
   SignInAgain,
+  SUPPORT,
   setFirstPassword,
   signOutOtherSessions,
   signOutSession,
@@ -660,7 +664,8 @@ function SignIn(props: SectionProps) {
 /** The member's passkeys: add one for this device, remove one (both need a recent sign-in). */
 function Passkeys() {
   const t = useT()
-  const passkeys = useQuery(PASSKEYS, loadPasskeys)
+  const support = useImpersonating()
+  const passkeys = useQuery(support ? SUPPORT.passkeys : PASSKEYS, support ? loadSupportPasskeys : loadPasskeys)
   const list = passkeys.data
   const [confirming, setConfirming] = useState<string | null>(null)
   // Shared with the agent setup page (add-passkey.ts): the enrolment code, the device name, the same errors.
@@ -687,7 +692,12 @@ function Passkeys() {
         title={t('account.passkeys.title')}
         help={t('account.passkeys.tip')}
         aside={t('account.passkeys.recommended')}
-        description={none ? t('auth.addPasskey.why') : undefined}
+        description={
+          <>
+            {none ? `${t('auth.addPasskey.why')} ` : null}
+            <LearnMore article="sign-in-and-security" />
+          </>
+        }
         control={
           !waiting && (
             <Button
@@ -965,7 +975,8 @@ function AccountSkeleton({ current, error, retry }: { current: SectionId; error:
 /** Where you're signed in: one row per device, each signed out on its own, the others at once from the header. */
 function Sessions() {
   const t = useT()
-  const query = useQuery(SESSIONS, loadSessionList)
+  const support = useImpersonating()
+  const query = useQuery(support ? SUPPORT.sessions : SESSIONS, support ? loadSupportSessions : loadSessionList)
   const list = query.data
   const [showAll, setShowAll] = useState(false)
   const request = useRequest()
@@ -1075,15 +1086,13 @@ type Props = {
   hasWorkspace: boolean
 }
 
+/**
+ * During support access the page is the person's own, as they see it (profile, sign-in methods, sessions, passkeys,
+ * personal keys; read from `impersonation.account`, since Better Auth's own lists refuse an impersonated session), with
+ * every control off: these are theirs alone to change, also with edits allowed. The UI language stays the admin's.
+ */
 export function AccountSettings({ hasWorkspace }: Props) {
-  const supportAccess = useImpersonating()
-  // The person's profile, sign-in, sessions and own notifications are theirs alone, also with edits allowed: the server refuses them during
-  // support access (impersonation-guard.ts), so nothing is loaded and the page says so calmly.
-  return supportAccess ? (
-    <SupportAccessAccount hasWorkspace={hasWorkspace} />
-  ) : (
-    <OwnAccount hasWorkspace={hasWorkspace} />
-  )
+  return <OwnAccount hasWorkspace={hasWorkspace} />
 }
 
 /**
@@ -1111,29 +1120,6 @@ export function AccountLegalLine() {
     <nav className="auth-legal ac-legal" aria-label={t('account.legal.label')}>
       {items}
     </nav>
-  )
-}
-
-/** Account settings during support access: the sections, each saying it is the person's own. */
-function SupportAccessAccount({ hasWorkspace }: Pick<Props, 'hasWorkspace'>) {
-  const t = useT()
-  const shown = useAccountSections(hasWorkspace)
-  const current = useSection('account', shown)
-  const email = auth.useSession().data?.user.email ?? null
-  return (
-    <div className="page">
-      <SettingsLayout
-        page="account"
-        title={t('account.title')}
-        context={<span className="sl-context-text">{email}</span>}
-        sections={shown}
-        current={current}
-      >
-        <Note tone="info" title={t('account.supportAccess.title')}>
-          {t('account.supportAccess.text')}
-        </Note>
-      </SettingsLayout>
-    </div>
   )
 }
 
@@ -1169,7 +1155,11 @@ function MainHostOnly({ section, origin }: { section: SectionId; origin: string 
 
 function OwnAccount({ hasWorkspace }: Props) {
   const t = useT()
-  const query = useQuery(ACCOUNT, loadAccount, { persist: true })
+  const support = useImpersonating()
+  // During support access: the person's own, under keys of their own and never kept (see AccountSettings).
+  const query = useQuery(support ? SUPPORT.account : ACCOUNT, support ? loadSupportAccount : loadAccount, {
+    persist: !support,
+  })
   const account = query.data
   // A changed password signs other sessions out, so the session list is loaded again too.
   const reload = useCallback(async () => {
@@ -1206,23 +1196,30 @@ function OwnAccount({ hasWorkspace }: Props) {
         sections={shown}
         current={current}
       >
-        {!props && (current === 'profile' || current === 'security') && (
-          <AccountSkeleton current={current} error={query.error} retry={() => void query.reload()} />
+        {support && (
+          <Note tone="info" title={t('account.supportAccess.title')}>
+            {t('account.supportAccess.text')}
+          </Note>
         )}
-        {props && current === 'profile' && <ProfilePage {...props} hasWorkspace={hasWorkspace} />}
-        {mainOrigin && (current === 'security' || current === 'apiKeys') ? (
-          <MainHostOnly section={current} origin={mainOrigin} />
-        ) : (
-          <>
-            {props && current === 'security' && (
-              <>
-                <SignIn {...props} />
-                <Sessions />
-              </>
-            )}
-            {current === 'apiKeys' && <PersonalKeys />}
-          </>
-        )}
+        <fieldset className="support-readonly" disabled={support}>
+          {!props && (current === 'profile' || current === 'security') && (
+            <AccountSkeleton current={current} error={query.error} retry={() => void query.reload()} />
+          )}
+          {props && current === 'profile' && <ProfilePage {...props} hasWorkspace={hasWorkspace} />}
+          {mainOrigin && (current === 'security' || current === 'apiKeys') ? (
+            <MainHostOnly section={current} origin={mainOrigin} />
+          ) : (
+            <>
+              {props && current === 'security' && (
+                <>
+                  <SignIn {...props} />
+                  <Sessions />
+                </>
+              )}
+              {current === 'apiKeys' && <PersonalKeys />}
+            </>
+          )}
+        </fieldset>
         <AccountLegalLine />
       </SettingsLayout>
     </div>

@@ -1,8 +1,8 @@
 // Moves everything stored with SECRETS_KEY to a new key, in one transaction: provider keys (install-wide, a
 // workspace's own carrier and a white-label partner's own keys), webhook signing secrets, calendar, connected-app and mailbox tokens, the push key pair's private
 // half, the port-out PINs of numbers (billing_numbers; security review of #920, L2), the instance admins'
-// authenticator app secrets (admin_authenticators; LIN-402) and the access of Shopify stores not linked yet
-// (shopify_installs).
+// authenticator app secrets (admin_authenticators; LIN-402), the access of Shopify stores not linked yet
+// (shopify_installs) and the business documents for numbers with documents (regulatory_documents).
 // Run it in the api container, with the current SECRETS_KEY in its environment and the new key on stdin
 // (never as an argument, which `ps` shows):
 //   openssl rand -base64 32 > new-key.txt
@@ -25,10 +25,11 @@ import {
   partner_providers,
   provider_settings,
   shopify_installs,
+  regulatory_documents,
   type Tx,
   webhook_secrets,
 } from '@linedesk/db'
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, eq, gt, isNotNull, isNull } from 'drizzle-orm'
 import { appSlot } from './app-connections.ts'
 import { authenticatorSlot } from './authenticator.ts'
 import { mailSlot } from './mail-connections.ts'
@@ -36,6 +37,7 @@ import { portOutSlot } from './billing-owner.ts'
 import { calendarSlot } from './calendar-connections.ts'
 import { db, pool } from './db.ts'
 import { VAPID_PRIVATE } from './instance-env.ts'
+import { documentSlot } from './number-requests.ts'
 import { partnerKeySlot } from './partner-keys.ts'
 import { providerSlot } from './provider-settings.ts'
 import { decryptSecret, parseSecretsKey, reencryptSecret } from './secrets.ts'
@@ -149,6 +151,25 @@ export async function reencryptSecrets(tx: Tx, from: Buffer, to: Buffer) {
         refresh_token_encrypted: again(row.refresh_token_encrypted!, shopifyInstallSlot(row.shop, 'refresh')),
       })
       .where(eq(shopify_installs.id, row.id))
+  // Documents for number requests (KYC): without them a request could not hand them to the carrier.
+  // A few at a time by id: a document is up to a few MB, all of them at once would not fit in memory.
+  let documents = 0
+  for (let after = ''; ; ) {
+    const page = await tx
+      .select({ id: regulatory_documents.id, content: regulatory_documents.content_encrypted })
+      .from(regulatory_documents)
+      .where(gt(regulatory_documents.id, after))
+      .orderBy(asc(regulatory_documents.id))
+      .limit(20)
+    for (const row of page)
+      await tx
+        .update(regulatory_documents)
+        .set({ content_encrypted: again(row.content, documentSlot(row.id)) })
+        .where(eq(regulatory_documents.id, row.id))
+    documents += page.length
+    if (page.length < 20) break
+    after = page[page.length - 1]!.id
+  }
   // Read back under the new key before the commit.
   const [check] = await tx.select().from(provider_settings).where(isNull(provider_settings.workspace_id)).limit(1)
   if (check) decryptSecret(check.value_encrypted, providerSlot(check.provider, check.field), to)
@@ -163,6 +184,7 @@ export async function reencryptSecrets(tx: Tx, from: Buffer, to: Buffer) {
     port_out_pins: pins.length,
     admin_authenticators: authenticators.length,
     shopify_installs: installs.length,
+    regulatory_documents: documents,
   }
 }
 

@@ -5,6 +5,7 @@
 /.github/        @janik-sauerbier @timgutberlet
 /.gitleaks.toml  @janik-sauerbier @timgutberlet
 /scripts/deploy.sh           @janik-sauerbier @timgutberlet
+/scripts/receive-*.sh        @janik-sauerbier @timgutberlet
 /docker-bake.hcl             @janik-sauerbier @timgutberlet
 /Dockerfile                  @janik-sauerbier @timgutberlet
 /ops/                        @janik-sauerbier @timgutberlet

@@ -17,7 +17,6 @@ export const CLIENT_WORDS: ReadonlyMap<MessageKey, MessageKey> = new Map([
   [msg('onboarding.business.lede.listingAndWebsite'), msg('onboarding.business.lede.listingAndWebsiteClient')],
   [msg('onboarding.business.lede.manual'), msg('onboarding.business.lede.manualClient')],
   [msg('onboarding.assistant.heading'), msg('onboarding.assistant.headingClient')],
-  [msg('onboarding.pickup.lede'), msg('onboarding.pickup.ledeClient')],
   [msg('onboarding.pickup.noAnswer.title'), msg('onboarding.pickup.noAnswer.titleClient')],
   [msg('onboarding.pickup.afterHours.title'), msg('onboarding.pickup.afterHours.titleClient')],
   [msg('onboarding.pickup.afterHours.description'), msg('onboarding.pickup.afterHours.descriptionClient')],

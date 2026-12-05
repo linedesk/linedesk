@@ -50,7 +50,7 @@ describe('checks before a change', () => {
     expect(samePostcode('sw1a 1aa', 'SW1A1AA')).toBe(true)
     expect(samePostcode('97206', '97205')).toBe(false)
   })
-  const caller = { number: '+15035550142', attested: true }
+  const caller = '+15035550142'
   it('asks for what is missing', () => {
     expect(checkProof(['verify_name', 'verify_postcode'], { name: 'Mike Brennan' }, order(), caller)).toEqual({
       missing: ['verify_postcode'],
@@ -66,10 +66,9 @@ describe('checks before a change', () => {
         .mismatch,
     ).toBe(true)
   })
-  it('trusts the caller number only with full attestation', () => {
+  it('the caller number counts when it is a number on the order', () => {
     expect(checkProof(['verify_caller_number'], {}, order(), caller).mismatch).toBe(false)
-    expect(checkProof(['verify_caller_number'], {}, order(), { ...caller, attested: false }).mismatch).toBe(true)
-    expect(checkProof(['verify_caller_number'], {}, order(), { number: '+15035550199', attested: true }).mismatch).toBe(
+    expect(checkProof(['verify_caller_number'], {}, order(), '+15035550199').mismatch).toBe(
       true,
     )
   })

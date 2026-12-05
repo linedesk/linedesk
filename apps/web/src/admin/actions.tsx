@@ -17,6 +17,7 @@ import { Button, Icon } from '../ui/kit.tsx'
 import { MenuButton, type MenuItem } from '../ui/list.tsx'
 import { type AdminUser, type AdminWorkspace, runAdmin } from './api.ts'
 import { ClientPartnerDialog } from './ClientPartner.tsx'
+import { mayRequireCheckout, RequireCheckoutDialog } from './RequireCheckout.tsx'
 import { errorText, type Notify } from './notify.ts'
 
 type Confirmation = DangerConfirmation
@@ -419,7 +420,23 @@ export function workspaceActions(
     run: async () => {},
     dialog: (close, notify) => <ClientPartnerDialog workspace={w} onClose={close} notify={notify} reload={reload} />,
   }
-  return [partner, ...toggle, remove]
+  // A free workspace (on no bill) goes behind the paywall: its owner finishes Checkout before it works again (LIN-914).
+  const checkout: AdminAction[] = mayRequireCheckout(w)
+    ? [
+        {
+          id: 'requireCheckout',
+          label: t('admin.requireCheckout.open'),
+          icon: 'money',
+          tip: t('admin.requireCheckout.tip'),
+          menu: true,
+          run: async () => {},
+          dialog: (close, notify) => (
+            <RequireCheckoutDialog workspace={w} onClose={close} notify={notify} reload={reload} />
+          ),
+        },
+      ]
+    : []
+  return [partner, ...checkout, ...toggle, remove]
 }
 
 const doneText = (action: AdminAction, made: unknown) =>

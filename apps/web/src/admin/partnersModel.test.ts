@@ -10,7 +10,11 @@ import {
 } from './partnersModel.ts'
 
 const partner = (id: string, status: 'pending' | 'approved' | 'suspended') => ({ id, status })
-const brand = (partnerId: string, state: 'none' | 'pending' | 'approved') => ({ partnerId, state })
+const brand = (
+  partnerId: string,
+  state: 'none' | 'pending' | 'approved',
+  ai: 'checking' | 'approved' | 'flagged' | 'failed' | null = 'flagged',
+) => ({ partnerId, state, aiReview: ai ? { state: ai, concerns: [] } : null })
 
 test('a partner waits while it is to approve or its brand is to review, one row even when both wait', () => {
   const partners = [
@@ -30,6 +34,15 @@ test('a partner waits while it is to approve or its brand is to review, one row 
   // A brand alone puts an approved partner on the list (B2).
   expect(waitingCount([partner('b', 'approved')], [brand('b', 'none')])).toBe(1)
   expect(waitingCount([], [])).toBe(0)
+})
+
+test('a brand change the automatic check still looks at waits for no one; flagged, failed or unchecked ones do', () => {
+  expect(waitingBrands([brand('a', 'pending', 'checking'), brand('b', 'none', 'checking')])).toEqual([])
+  expect(waitingBrands([brand('a', 'pending', 'failed'), brand('b', 'none', null)]).map(b => b.partnerId)).toEqual([
+    'a',
+    'b',
+  ])
+  expect(waitingCount([partner('a', 'approved')], [brand('a', 'pending', 'checking')])).toBe(0)
 })
 
 test('Turn off AI keys only for a partner with a bill and keys of its own, Turn on after it was turned off', () => {

@@ -1,0 +1,29 @@
+name: Documentation
+description: A doc page is wrong, missing or unclear.
+labels: [documentation, needs-triage]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The file or link, for example docs/self-hosting.md or a README section.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+      description: What you tried to do with the doc, and where it did not help.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggestion
+      description: The text or steps you would expect. Rough is fine.
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Pull request
+      options:
+        - label: I would like to fix this myself.

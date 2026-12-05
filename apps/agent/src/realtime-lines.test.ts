@@ -35,6 +35,14 @@ test('a fixed line is played as made, with the model held from answering meanwhi
   expect(deps.answer).not.toHaveBeenCalled()
 })
 
+test('a line no longer wanted once its audio is made is not played, and the model is left as it was', async () => {
+  const { say, deps, events } = speakerWith()
+  await say('Let me check the times.', { wanted: () => false })
+  expect(deps.play).not.toHaveBeenCalled()
+  expect(deps.askModel).not.toHaveBeenCalled()
+  expect(events).toEqual([])
+})
+
 test("the line goes into the conversation as the assistant's own words", () => {
   expect(lineItemEvent('Goodbye!')).toEqual({
     type: 'conversation.item.create',

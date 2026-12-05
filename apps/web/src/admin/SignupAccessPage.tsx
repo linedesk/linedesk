@@ -14,15 +14,17 @@ import {
   SETUP_EMAILS,
   SetupEmails,
 } from './Onboarding.tsx'
+import { COUNTRY_PRICES, CountryPrices, loadCountryPrices } from './CountryPrices.tsx'
 import { loadSignupAccess, SIGNUP_ACCESS, SignupAccess } from './SignupAccess.tsx'
 
-type LineId = 'countries' | 'limits' | 'setupEmails' | 'founderEmail'
+type LineId = 'prices' | 'countries' | 'limits' | 'setupEmails' | 'founderEmail'
 
 export function SignupAccessPage({ notify }: { notify: Notify }) {
   const t = useT()
   const line = useOpenLines<LineId>()
   const selfServe = useQuery(SELF_SERVE, loadSelfServe, KEPT).data
   const access = useQuery(SIGNUP_ACCESS, loadSignupAccess).data
+  const prices = useQuery(COUNTRY_PRICES, loadCountryPrices).data
   const setupEmails = useQuery(SETUP_EMAILS, loadSetupEmails).data
   const founder = useQuery(FOUNDER_EMAIL, loadFounderEmail).data
 
@@ -36,6 +38,12 @@ export function SignupAccessPage({ notify }: { notify: Notify }) {
         on: open + invited > 0,
         value: true,
       }
+    : null
+  const waiting = prices?.proposal?.changes.length ?? 0
+  const pricesState: LineState = prices
+    ? waiting
+      ? { text: t('admin.countryPrices.stateWaiting', { count: waiting }), on: false, warning: true }
+      : { text: t('admin.countryPrices.stateNone'), on: true }
     : null
   // On without Turnstile's keys checks nobody (and closes sign-up): a warning, never "on" as if it worked.
   const limitsState: LineState = selfServe
@@ -62,6 +70,15 @@ export function SignupAccessPage({ notify }: { notify: Notify }) {
         {...line('countries')}
       >
         <SignupAccess />
+      </FeatureLine>
+      <FeatureLine
+        title={t('admin.countryPrices.title')}
+        summary={t('admin.countryPrices.summary')}
+        state={pricesState}
+        label={waiting ? t('admin.countryPrices.review') : undefined}
+        {...line('prices')}
+      >
+        <CountryPrices />
       </FeatureLine>
       <FeatureLine
         title={t('admin.bills.signupRules.title')}

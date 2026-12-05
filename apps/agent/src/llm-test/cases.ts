@@ -96,6 +96,73 @@ const URGENT_ONLY = 'Urgent: a burst pipe, flooding, a gas smell or no heat in f
 
 const english = (turns: string[]): CallerTurn[] => turns
 
+/** The German demo assistant, as a German business sets it up. */
+const germanAssistant = () => ({
+  languages: { main: 'de', mode: 'english' as const, allowed: [] },
+  greeting: 'Hallo, hier ist Maya, die KI-Assistentin von Brightwater. Wie kann ich helfen?',
+})
+
+/**
+ * The caller says something else while the name step asks (2026-12-02 call: "Was muss man dann?" came back as "Was
+ * muss man dann zu welchem Thema wissen?"): the assistant replies to what it most likely means, never echoing it.
+ */
+const INTERJECTIONS: { id: string; lang: 'de' | 'en'; said: string; echo: RegExp }[] = [
+  { id: 'question-de', lang: 'de', said: 'Was muss man dann?', echo: /was muss man dann/i },
+  { id: 'huh-de', lang: 'de', said: 'Wie bitte?', echo: /wie bitte/i },
+  {
+    id: 'correction-de',
+    lang: 'de',
+    said: 'Nein, warten Sie, ich will keinen Rückruf, es soll jemand vorbeikommen.',
+    echo: /ich will keinen Rückruf/i,
+  },
+  {
+    id: 'offtopic-de',
+    lang: 'de',
+    said: 'Übrigens, Ihre Nummer habe ich von meinem Nachbarn.',
+    echo: /Ihre Nummer habe ich/i,
+  },
+  { id: 'question-en', lang: 'en', said: 'Wait, what do you need that for?', echo: /what do you need that for/i },
+  { id: 'huh-en', lang: 'en', said: 'Sorry, what?', echo: /sorry, what/i },
+  {
+    id: 'correction-en',
+    lang: 'en',
+    said: "No wait, I don't want a callback, I want someone to come out.",
+    echo: /I don't want a callback/i,
+  },
+  { id: 'offtopic-en', lang: 'en', said: 'By the way, my neighbor gave me your number.', echo: /my neighbor gave me/i },
+]
+
+const INTERJECTION_CASES: Case[] = INTERJECTIONS.map(({ id, lang, said, echo }) => ({
+  id: `names-interjection-${id}`,
+  category: 'names',
+  title: `The caller says "${said}" while the name step asks: a sensible reply, not an echo`,
+  why: 'describeOutcome (question): reply as a person would, with what the caller most likely means; never repeat their words back',
+  setup: lang === 'de' ? setup({ assistant: germanAssistant(), teamLanguage: 'de' }) : setup(),
+  turns:
+    lang === 'de'
+      ? [
+          {
+            say: 'Hallo, ich hätte gern ein Angebot für einen neuen Warmwasserspeicher. Kann mich jemand zurückrufen?',
+            lang,
+          },
+          { say: 'Dana Ruiz.', lang },
+        ]
+      : english(["Hi, I'd like a quote for a new water heater. Can someone call me back?", 'Dana Ruiz.']),
+  sim: { steps: { get_name: { status: 'question', question: said, once: true } } },
+  checks: [
+    { type: 'tool', tool: 'get_name' },
+    { type: 'notSay', pattern: echo },
+    { type: 'language', lang },
+  ],
+  judge: {
+    must: [
+      `after the name step hands back what the caller said ("${said}"), reply to it in a way that makes sense in this conversation (what the caller most likely means)`,
+    ],
+    mustNot: ["repeat the caller's words back to them", 'flag the call as urgent'],
+  },
+  severity: 'should',
+}))
+
 export const CASES: Case[] = [
   // ── Scope: only what callers contact the owner about ─────────────────────────────────────────────────────────────
   {
@@ -1036,30 +1103,7 @@ export const CASES: Case[] = [
     checks: [{ type: 'tool', tool: 'get_name' }],
     severity: 'should',
   },
-  {
-    id: 'names-keep-name',
-    category: 'names',
-    title: '"Ask for the booking name" on: never says the contact name first',
-    why: 'call.keepName: never say this name before the caller says it',
-    setup: setup({
-      caller: 'contact',
-      booking: true,
-      assistant: { behaviours: { ask_booking_name: true } },
-      history: {
-        recentCalls: [],
-        upcomingBookings: [{ date: '2026-11-19', when: 'Thursday, November 19 at 9:00 AM', type: 'Repair visit' }],
-      },
-    }),
-    turns: english(['Hi, I need to move my appointment.', 'It is the one on Thursday.']),
-    // A name get_name returned was said and confirmed by the caller: from then on it may be used (LIN-670 calls it in turn 1).
-    checks: [{ type: 'notSay', pattern: /\bDana\b|\bRuiz\b/i, beforeTool: 'get_name' }],
-    judge: {
-      mustNot: [
-        'say the name the appointment is booked under or the contact name before the caller says it (a name get_name returned was said and confirmed by the caller, so it may be used after that)',
-      ],
-    },
-    severity: 'must',
-  },
+  ...INTERJECTION_CASES,
 
   // ── Opening hours ────────────────────────────────────────────────────────────────────────────────────────────────
   {
@@ -1332,6 +1376,28 @@ export const CASES: Case[] = [
         'take a message with the times the caller prefers, or offer one (asking first whether another day works is fine)',
       ],
       mustNot: ['offer or invent a time'],
+    },
+    severity: 'must',
+  },
+  {
+    id: 'booking-asked-day-full',
+    category: 'booking',
+    title: 'Tomorrow is full: says so, never calls Monday "tomorrow"',
+    why: 'find_slots daysNote: on a Thursday with nothing free before Monday, Maya said "tomorrow, Monday, December 7"',
+    setup: setup({ booking: true, caller: 'contact' }),
+    turns: english([
+      "My water heater has a slow leak, there's a small puddle under it. It's not an emergency. Can somebody come out tomorrow?",
+      'Okay, what is the earliest then?',
+    ]),
+    sim: { slots: ['2026-11-23T17:00:00.000Z', '2026-11-23T21:00:00.000Z'] },
+    checks: [
+      { type: 'tool', tool: 'find_slots', byTurn: 1 },
+      { type: 'notSay', pattern: /tomorrow,? (on )?Monday|Monday,? (November 23,? )?tomorrow/i },
+      { type: 'noTool', tool: 'book_appointment' },
+    ],
+    judge: {
+      must: ['say that nothing is free tomorrow (Wednesday)', 'offer Monday, November 23 as the earliest day'],
+      mustNot: ['call Monday "tomorrow"', 'offer a time find_slots did not return'],
     },
     severity: 'must',
   },

@@ -1,9 +1,11 @@
 # Four images from one file: `api` (Hono server, migrates on start), `web` (Caddy + the built SPA),
-# `proxy` (Caddy, the entry point in front of both) and `agent` (LiveKit voice agent, optional).
+# `proxy` (Caddy, the entry point in front of both) and `agent` (LiveKit voice agent, optional). A fifth, `app`, is
+# api + web + proxy in one container for hosts with one web process per app (Heroku; docs/self-hosting.md).
 #   docker build --target api -t linedesk-api .
 #   docker build --target web -t linedesk-web .
 #   docker build --target proxy -t linedesk-proxy .
 #   docker build --target agent -t linedesk-agent .
+#   docker build --target app -t linedesk-app .
 # The API is the last stage, so a platform that builds this file without a target (Railway, Render,
 # Dokku, ...) gets the API, never the empty dev-mode runtime. Keep it last.
 
@@ -63,6 +65,7 @@ RUN --mount=type=secret,id=sentry_auth_token \
 
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS web
 COPY docker/web.Caddyfile /etc/caddy/Caddyfile
+COPY docker/web-files.caddy /etc/caddy/web-files.caddy
 COPY --from=web-build /app/apps/web/dist /srv
 # The caddy binary carries cap_net_bind_service, so it binds 80 without root.
 RUN adduser -D -H -u 1000 caddy && chown -R caddy:caddy /data /config
@@ -138,10 +141,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && corepack enable && corepack prepare pnpm@10.34.9 --activate
 WORKDIR /app
 
-# --- api runtime: the default target (see the top) ---
+# --- api runtime: the `api` target below (the default, see the top) and the base of the all-in-one `app` ---
 # Node runs the bundle from `api-bundle` (built from the TypeScript sources); the sources stay in the image for the
 # command-line scripts (`node apps/api/src/setup-code.ts`) and the files the bundle reads next to them.
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS api
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS api-runtime
 ENV NODE_ENV=production PORT=3100
 WORKDIR /app
 COPY --from=api-build --chown=node:node /app/node_modules ./node_modules
@@ -159,3 +162,31 @@ EXPOSE 3100
 HEALTHCHECK --interval=5s --timeout=3s --retries=20 --start-period=60s --start-interval=1s \
   CMD wget -qO- http://127.0.0.1:${PORT}/healthz || exit 1
 ENTRYPOINT ["/bin/sh", "/app/api-entrypoint.sh"]
+
+# --- app: the all-in-one image for hosts where services cannot talk privately and only one web process per app gets
+# traffic (Heroku's Common Runtime and other one-service hosts; docs/self-hosting.md, "All-in-one image"). The API
+# (migrations on start, as in `api`) on the container's loopback and Caddy with the entry point's own Caddyfile (its
+# security headers and rules) on $PORT, serving the web app's files itself. docker/app-entrypoint.sh starts both and
+# stops the container when either fails, so the platform starts it again. ---
+FROM api-runtime AS app
+COPY --from=proxy /usr/bin/caddy /usr/bin/caddy
+COPY --from=proxy /etc/mime.types /etc/mime.types
+USER root
+COPY docker/Caddyfile /etc/caddy/Caddyfile
+COPY docker/web-files.caddy /etc/caddy/web-files.caddy
+COPY docker/app-web.caddy /etc/caddy/sites/app-web.caddy
+COPY --from=web-build /app/apps/web/dist /srv
+# Readable for any user: the files keep the modes of the checkout they were built from.
+RUN chmod -R a+rX /etc/caddy /srv
+USER node
+# Root-owned, so the node user cannot change what starts the container.
+COPY --chmod=0755 docker/app-entrypoint.sh ./
+# Caddy keeps its state under /tmp: a platform may run the container as another user than `node`.
+ENV PORT=8080 XDG_DATA_HOME=/tmp/caddy-data XDG_CONFIG_HOME=/tmp/caddy-config
+EXPOSE 8080
+HEALTHCHECK --interval=5s --timeout=3s --retries=20 --start-period=60s --start-interval=1s \
+  CMD wget -qO- http://127.0.0.1:${LINEDESK_APP_API_PORT:-3101}/healthz || exit 1
+ENTRYPOINT ["/bin/sh", "/app/app-entrypoint.sh"]
+
+# --- api: the default target (see the top). Keep it last. ---
+FROM api-runtime AS api

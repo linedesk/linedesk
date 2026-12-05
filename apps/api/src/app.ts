@@ -2,6 +2,14 @@ import {
   actions,
   avatarUrlOf,
   CLONE_BODY_MAX_BYTES,
+  COVERAGE_COUNTRIES,
+  coverageOf,
+  coverageReadAt,
+  FOREIGN_NUMBER_DEFAULT_COUNTRY,
+  INBOUND_INCLUDED_MILLICENTS_PER_MIN,
+  inboundSurchargeMicrosPerMinute,
+  NUMBER_MIN_CENTS,
+  SELLABLE_COUNTRIES,
   inputSchema,
   IRREVERSIBLE_ACTIONS,
   openApiDocument,
@@ -11,18 +19,9 @@ import {
 import { localeForUser } from '@linedesk/i18n/server'
 import { requestCountryHint } from './country-hint.ts'
 import { isPlaceholderWorkspaceName, signupCountriesFor } from './served-countries.ts'
-import {
-  member,
-  organization,
-  passkey,
-  SIGNUP_COUNTRIES,
-  user,
-  workspace_icons,
-  tableNames,
-  type TableName,
-} from '@linedesk/db'
+import { member, organization, passkey, user, workspace_icons, tableNames, type TableName } from '@linedesk/db'
 import { and, asc, eq } from 'drizzle-orm'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 
 /** The largest action request body, except voice.clone (a recording). */
@@ -34,6 +33,7 @@ export const AUTH_MAX_BODY_BYTES = 64 * 1024
 import { setFirstPassword } from './account.ts'
 import { registerDemoCallRoutes } from './demo-call.ts'
 import { API_KEY_REQUESTS_PER_MINUTE, apiKeyWithinLimit, isApiKey, keyOf, tooManyInvalidApiKeys } from './api-keys.ts'
+import { PollBusy, pollDbPool, pollTable, readSyncMode } from './poll-sync.ts'
 import { shapeFilter } from './records.ts'
 import { isPersonalKey } from './personal-keys.ts'
 import { oauthKeyMayRequest, personalKeyMayRequest } from './key-reads.ts'
@@ -41,6 +41,7 @@ import { registerAdminRoutes } from './admin-routes.ts'
 import { publicHealth } from './admin-overview.ts'
 import { registerSetupUnsubscribeRoutes } from './setup-unsubscribe.ts'
 import { registerStripeWebhookRoute } from './stripe-webhook.ts'
+import { registerNumberRequestWebhookRoute } from './number-requests.ts'
 import { registerTestLookupRoute } from './test-lookup.ts'
 import { addressBucket, clientIpHeaders, clientIpOf, withClientIp } from './client-ip.ts'
 import {
@@ -137,6 +138,8 @@ import {
   withoutMainOnlyPermissions,
 } from './request-host.ts'
 
+/** How the browser reads: Electric (default) or polling Postgres (READ_SYNC=poll, poll-sync.ts). */
+const READ_SYNC = readSyncMode()
 const ELECTRIC_URL = process.env.ELECTRIC_URL ?? 'http://localhost:3001'
 /** Electric refuses shape requests without it (docker-compose.yml); only the API has it. */
 const ELECTRIC_SECRET = process.env.ELECTRIC_SECRET
@@ -243,6 +246,9 @@ app.use(
 
 // Public: Stripe's webhook, checked by its signature, 404 while billing is off (stripe-webhook.ts).
 registerStripeWebhookRoute(app)
+// Public: Telnyx's number order events for numbers with documents, checked by their signature, 404 without a carrier
+// that takes documents (number-requests.ts).
+registerNumberRequestWebhookRoute(app)
 // Public: Jobber's webhook (APP_DISCONNECT), checked by its signature, 404 while Jobber is not set up (jobber-webhook.ts).
 registerJobberWebhookRoute(app)
 // Public: Shopify's webhooks (uninstall and the privacy topics), checked by their signature (shopify-webhook.ts).
@@ -485,6 +491,56 @@ const SIGNUP_HOSTNAMES = TRUSTED_ORIGINS.map(origin => new URL(origin).hostname.
 // Self-serve sign-up on an install that bills its workspaces (self-serve.ts). Public: whether it is open and the
 // Turnstile site key for the page, and the terms and privacy policy (links and versions) the page shows next to its
 // button (A9). Nothing else (no counts, no reason it is closed).
+// Where Linedesk Cloud sells and what a number costs there, at the carrier's prices as the nightly refresh read them
+// (country-coverage-refresh.ts): public, like a pricing page, and read by the website's /countries page from any
+// origin (no cookies, nothing per visitor). `signup`: open, or by invitation (also an admin's "off": not offered).
+app.get('/v1/countries', async c => {
+  const rules = await billingRules(db)
+  const open = new Set(await signupCountriesFor(db, null))
+  const countries = SELLABLE_COUNTRIES.map(code => {
+    const row = coverageOf(code)
+    const sold = row.tier !== 'foreign' && row.monthlyCents !== null && row.inboundMilliCentsPerMin !== null
+    return {
+      country: code,
+      signup: open.has(code) ? 'open' : 'invited',
+      tier: sold ? row.tier : 'foreign',
+      numberType: sold ? row.numberType : null,
+      monthlyCents: sold ? row.monthlyCents : null,
+      inboundSurchargeMicrosPerMinute: sold ? inboundSurchargeMicrosPerMinute(code) : 0,
+      inStock: sold ? row.inStockAtRead : false,
+    }
+  })
+  c.header('cache-control', 'public, max-age=3600')
+  c.header('access-control-allow-origin', '*')
+  return c.json({
+    ok: true,
+    readAt: coverageReadAt(),
+    includedNumberMaxCents: rules.includedNumberMaxCents,
+    numberMinCents: NUMBER_MIN_CENTS,
+    inboundIncludedMilliCentsPerMin: INBOUND_INCLUDED_MILLICENTS_PER_MIN,
+    foreignNumberCountry: FOREIGN_NUMBER_DEFAULT_COUNTRY,
+    plan: {
+      monthlyCents: rules.workspaceMonthlyCents,
+      yearlyCents: rules.workspaceYearlyCents,
+      trialDays: rules.trialDays,
+    },
+    countries,
+  })
+})
+
+// The carrier rows themselves, for the web app's sign-up and phone step (setLiveCoverage), so the prices it shows are
+// the ones the server charges, not the ones of the release it was built with.
+app.get('/v1/countries/coverage', c => {
+  const rows = Object.fromEntries(
+    COVERAGE_COUNTRIES.map(code => {
+      const { country: _c, excluded: _e, signup: _s, ownCarrierHint: _h, ...row } = coverageOf(code)
+      return [code, row]
+    }),
+  )
+  c.header('cache-control', 'public, max-age=600')
+  return c.json({ ok: true, readAt: coverageReadAt(), rows })
+})
+
 app.get('/v1/signup/config', async c => {
   const state = await db.transaction(tx => selfServeState(tx))
   const siteKey =
@@ -506,7 +562,7 @@ app.get('/v1/signup/config', async c => {
     ok: true,
     open: state.open,
     turnstileSiteKey: siteKey,
-    countries: state.open ? await signupCountriesFor(db, null) : SIGNUP_COUNTRIES,
+    countries: state.open ? await signupCountriesFor(db, null) : [],
     plan,
     partnerPlan,
     terms,
@@ -850,7 +906,7 @@ app.get('/v1/me', async c => {
     // On a bill: a sign-up waiting for Checkout is told the install's trial length and the plan's price (Server
     // admin › Billing); everyone what an extra number costs a month.
     workspace?.billingState || workspace?.partnerId ? workspaceBillFacts(workspace.id, actor.actorId) : null,
-    // Only with the `partner` permission (a session of a partner team member, never while impersonated). On a partner's
+    // Only with the `partner` permission (a session of a partner team member, also while signed in as them). On a partner's
     // own address (no `partner` permission there) that partner only, for its team, with where its area opens.
     actor.permissions.includes('partner')
       ? partnersOf(actor.actorId)
@@ -877,6 +933,8 @@ app.get('/v1/me', async c => {
   return c.json({
     actorId: actor.actorId,
     role: actor.role,
+    // How this install syncs reads (READ_SYNC): the page picks its read sync by it.
+    readSync: READ_SYNC,
     permissions: actor.permissions,
     // The member's own profile picture (Account settings › Profile), null without one.
     avatarUrl: avatarUrlOf(actor.actorId, avatarVersion),
@@ -900,7 +958,7 @@ app.get('/v1/me', async c => {
           plan: billFacts?.plan ?? null,
           // On a bill: what each number beyond the included one costs a month (from the balance); null off billing
           // and on a comped bill.
-          extraNumberCents: billFacts?.extraNumberCents ?? null,
+          includedNumberMaxCents: billFacts?.includedNumberMaxCents ?? null,
           // A white-label client on its partner's bill: no prices anywhere in the workspace (docs/white-label.md).
           partnerManaged: billFacts?.partnerManaged ?? false,
           // In a client workspace through the partner's team, not as one of the client's own people: Billing says the
@@ -949,17 +1007,16 @@ app.get('/v1/me', async c => {
     // plan gets a free trial; null when not offered (signup-handlers.ts newWorkspaceOffer).
     newWorkspace,
     // The terms in effect when the person owns a bill that has not accepted this version yet (the app asks once);
-    // null otherwise, and always without terms set, while impersonating or with a key.
+    // null otherwise, and always without terms set or with a key. During support access the person's (Accept refused).
     termsUpdate,
-    // The member's UI language (user-locale.ts): `locale` null is Automatic. Signed in as someone else, the admin's
-    // own browser decides (null), so they can read what they see.
+    // The member's UI language (user-locale.ts): `locale` null is Automatic. Signed in as someone else, the person's,
+    // so the admin sees the app in the language the person sees it in.
     ...locale,
   })
 })
 
-/** The UI language fields of the signed-in member; both null while impersonating. */
-async function localeOf({ actorId, impersonation }: Actor) {
-  if (impersonation) return { locale: null, localeAuto: null }
+/** The UI language fields of the signed-in member; during support access the person's, so the admin sees their language. */
+async function localeOf({ actorId }: Actor) {
   const [row] = await db
     .select({ locale: user.locale, localeAuto: user.localeAuto })
     .from(user)
@@ -1193,7 +1250,13 @@ const streamParams = ['offset', 'handle', 'live', 'cursor', 'live_sse', 'experim
 export const SHAPE_NOT_FOR_API_KEYS =
   'API keys cannot use read sync; use the public API (GET /v1/openapi.json) or the MCP read tools'
 
-app.get('/v1/shape/:table', async c => {
+/**
+ * Who may read sync a table, for both ways (Electric's shape proxy and polling): members with call:read, in the
+ * workspace of the request; never an API key or the voice agent. The table and workspace, or the refusal to answer.
+ */
+async function readSyncGuard(
+  c: Context<{ Variables: { actor: Actor } }>,
+): Promise<{ table: TableName; workspaceId: string } | Response> {
   const table = c.req.param('table') as TableName
   const { workspaceId, apiKeyId, role, permissions } = c.get('actor')
   if (apiKeyId || c.get('actor').personalKeyId)
@@ -1204,6 +1267,38 @@ app.get('/v1/shape/:table', async c => {
     return c.json({ ok: false, error: 'missing permission call:read' }, 403)
   const refusal = await workspaceRefusal(c.get('actor'), c.req.query('workspace') ?? null)
   if (refusal) return c.json(refusal, 403)
+  return { table, workspaceId }
+}
+
+// Read sync by polling Postgres (READ_SYNC=poll, poll-sync.ts). Answers in either mode, so a page that still thinks
+// the install runs Electric (or the other way round) keeps working until it reloads.
+app.get('/v1/poll/:table', async c => {
+  const guard = await readSyncGuard(c)
+  if (guard instanceof Response) return guard
+  try {
+    const answer = await pollTable(
+      pollDbPool(),
+      guard.table,
+      guard.workspaceId,
+      c.get('actor').permissions,
+      c.req.query('cursor'),
+    )
+    c.header('cache-control', 'no-store')
+    c.header('vary', 'Cookie, Authorization')
+    return c.json(answer)
+  } catch (e) {
+    // All poll connections busy (PollBusy) or the database failed: the browser tries again with growing pauses.
+    if (!(e instanceof PollBusy)) console.error(`poll ${guard.table}: ${e instanceof Error ? e.message : String(e)}`)
+    return c.json({ ok: false, error: 'read sync is unavailable' }, 503)
+  }
+})
+
+app.get('/v1/shape/:table', async c => {
+  // This install runs without Electric: the page reads by polling (it learns so from /v1/me and reloads).
+  if (READ_SYNC === 'poll') return c.json({ ok: false, error: 'read sync is unavailable', code: 'read_sync_poll' }, 503)
+  const guard = await readSyncGuard(c)
+  if (guard instanceof Response) return guard
+  const { table, workspaceId } = guard
   const target = new URL('/v1/shape', ELECTRIC_URL)
   for (const [k, v] of new URL(c.req.url).searchParams) if (streamParams.includes(k)) target.searchParams.set(k, v)
   target.searchParams.set('table', table)

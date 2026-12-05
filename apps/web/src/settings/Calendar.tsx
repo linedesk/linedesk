@@ -7,6 +7,7 @@
 // bottom (add, connect again, disconnect). Changes apply at once (not
 // part of the page's Save): connecting leaves the page for the provider's consent screen anyway (or checks a key in
 // a dialog), and the rest are small, single changes through the outbox.
+import type { HelpArticle } from '../help.ts'
 import type { ConnectStartData, DisconnectData, ListCalendarsData } from '@linedesk/actions'
 import { BOOKING_MODE_REFUSED, bookingMode, CONDITION_MAX, fitsBookingMode, TOOL_MAX_WAIT_MS } from '@linedesk/actions'
 import type { AppointmentType, Assistant, AssistantCalendar, CalendarConnection } from '@linedesk/db/types'
@@ -15,12 +16,13 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
 import { refreshOnReturn } from '../refreshOnReturn.ts'
+import { useDialogFlag, useDialogValue } from '../shell/dialogAddress.ts'
 import { useRows, useRun } from '../store.tsx'
 import { LinkButton } from '../ui/AppLink.tsx'
 import { SignInMark } from '../ui/brand-logos.tsx'
 import { Checkbox, RadioCard, Switch } from '../ui/controls.tsx'
 import { Card, Dialog, Input, FormField } from '../ui/form.tsx'
-import { Badge, Button, cx, Icon } from '../ui/kit.tsx'
+import { Badge, Button, cx, Icon, Note } from '../ui/kit.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
 import { Loading, SkeletonList, useLoadState } from '../ui/LoadStates.tsx'
 import { EditButton, List, ListEmpty, ListRow, MenuButton } from '../ui/list.tsx'
@@ -50,9 +52,14 @@ import {
 import { KeyConnectDialog } from './KeyConnect.tsx'
 import { MissingProviderNote } from './MissingProviderNote.tsx'
 import { callAction, useWorkspaceSettings, useWriteAction } from './settings-api.ts'
+import { useConnectBlocked } from '../supportAccess.ts'
 import './calendar.css'
 
-type Props = { assistant: Assistant; canEdit: boolean; toast: (text: string) => void }
+/**
+ * `canManage`: the person changes the workspace's settings, also when support access keeps this tab read-only: then the
+ * Connect buttons show as they see them, disabled (the server refuses connecting then, useConnectBlocked).
+ */
+type Props = { assistant: Assistant; canEdit: boolean; canManage?: boolean; toast: (text: string) => void }
 type Listed = ListCalendarsData['calendars'][number]
 type Connector = ReturnType<typeof useConnect>
 
@@ -79,6 +86,7 @@ function useConnect(assistantId: string, toast: (text: string) => void, onConnec
   const providers = connectable?.providers ?? null
   const [busy, setBusy] = useState<ProviderId | null>(null)
   const [askKey, setAskKey] = useState<KeyProviderId | null>(null)
+  const blocked = useConnectBlocked()
   // Back from the consent page with the browser's Back button: the page comes from the back/forward cache with the
   // button still "Opening …" and every Connect button disabled. Start fresh.
   useEffect(() => {
@@ -90,6 +98,7 @@ function useConnect(assistantId: string, toast: (text: string) => void, onConnec
   }, [])
 
   async function connect(provider: ProviderId) {
+    if (blocked) return
     // A key form, or the provider's consent page: as Server admin set it up.
     if (isPasswordProvider(provider) && connectable?.ways[provider] !== 'oauth') {
       setAskKey(provider)
@@ -119,7 +128,7 @@ function useConnect(assistantId: string, toast: (text: string) => void, onConnec
       }}
     />
   )
-  return { providers, busy, connect, dialog }
+  return { providers, busy, connect, dialog, blocked }
 }
 
 /**
@@ -242,10 +251,13 @@ function StepCard({
   title,
   description,
   help,
+  learnMore,
   actions,
   children,
 }: {
   id: string
+  /** The help article (help.ts), on the first step only. */
+  learnMore?: HelpArticle
   /** Its number, only while the page shows both steps: a lone "1" is no step (LIN-774). */
   step?: number
   title: string
@@ -273,6 +285,7 @@ function StepCard({
       }
       description={description}
       help={help}
+      learnMore={learnMore}
       actions={actions}
     >
       {children}
@@ -604,12 +617,22 @@ function StepWhat({
   numbered: boolean
 }) {
   const t = useT()
-  const [editing, setEditing] = useState<AppointmentType | 'new' | null>(null)
+  // A type's page has its own address (`?type=<id>`, a new one `?new-type`, LIN-957): a link opens it, Back closes it.
+  // Only for who can edit, and only the workspace's own types (not with a scheduling tool).
+  const [newOpen, showNew, hideNew] = useDialogFlag('new-type')
+  const [typeId, showType, hideType] = useDialogValue('type')
+  const ownTypes = canEdit && !tool
+  const editing: AppointmentType | 'new' | null = !ownTypes
+    ? null
+    : newOpen
+      ? 'new'
+      : (types.find(type => type.id === typeId) ?? null)
   const [editingEvent, setEditingEvent] = useState<AssistantCalendar | null>(null)
   const rowProps = { assistantId, canEdit, toast, onEdit: setEditingEvent }
   const toolName = tool ? PROVIDER_LABEL[tool.provider] : ''
   return (
     <StepCard
+      learnMore="booking"
       id="as-cal-types"
       step={numbered ? 1 : undefined}
       title={t('settings.calendar.what.title')}
@@ -621,7 +644,7 @@ function StepWhat({
       actions={
         canEdit &&
         !tool && (
-          <Button size="sm" icon="plus" title={t('settings.calendar.type.newTitle')} onClick={() => setEditing('new')}>
+          <Button size="sm" icon="plus" title={t('settings.calendar.type.newTitle')} onClick={showNew}>
             {t('settings.calendar.addType')}
           </Button>
         )
@@ -643,7 +666,7 @@ function StepWhat({
           {types.length > 0 && (
             <List label={t('settings.calendar.what.title')} className="cal-list">
               {types.map(type => (
-                <OwnTypeRow key={type.id} type={type} canEdit={canEdit} onEdit={() => setEditing(type)} />
+                <OwnTypeRow key={type.id} type={type} canEdit={canEdit} onEdit={() => showType(type.id)} />
               ))}
             </List>
           )}
@@ -655,7 +678,7 @@ function StepWhat({
         <AppointmentTypeDialog
           type={editing === 'new' ? undefined : editing}
           assistantName={name}
-          onClose={() => setEditing(null)}
+          onClose={editing === 'new' ? hideNew : hideType}
         />
       )}
       {editingEvent && (
@@ -741,6 +764,7 @@ function StepWhere({
   return (
     <StepCard
       id="as-cal-calendars"
+      learnMore="connect-calendar"
       step={2}
       title={t('settings.calendar.where.activeTitle')}
       description={t('settings.calendar.where.description')}
@@ -935,8 +959,19 @@ function AccountRow({ connection, children }: { connection: CalendarConnection; 
   )
 }
 
+/**
+ * Google shows its "unverified app" warning until it approves the app's calendar access (LIN-933): says how to go on.
+ * Remove it once Google has approved the app.
+ */
+function GoogleUnverifiedNote() {
+  const t = useT()
+  return (
+    <Note title={t('settings.calendar.googleUnverified.title')}>{t('settings.calendar.googleUnverified.body')}</Note>
+  )
+}
+
 /** "Add account": one button, then the choice of provider (only those this install offers). */
-function AddAccount({ providers, busy, connect }: Connector) {
+function AddAccount({ providers, busy, connect, blocked }: Connector) {
   const t = useT()
   if (!providers?.length) return null
   return (
@@ -946,8 +981,8 @@ function AddAccount({ providers, busy, connect }: Connector) {
       }
       icon="plus"
       variant="secondary"
-      title={t('settings.calendar.addAccountTip')}
-      disabled={busy !== null}
+      title={blocked ?? t('settings.calendar.addAccountTip')}
+      disabled={busy !== null || blocked !== null}
       items={providers.map(p => ({
         id: p,
         label: PROVIDER_LABEL[p],
@@ -961,6 +996,7 @@ function AddAccount({ providers, busy, connect }: Connector) {
 function Accounts({
   connections,
   canEdit,
+  showConnect,
   connector,
   toast,
   open,
@@ -968,6 +1004,8 @@ function Accounts({
 }: {
   connections: CalendarConnection[]
   canEdit: boolean
+  /** Add account shows (disabled during support access, connector.blocked). */
+  showConnect: boolean
   connector: Connector
   toast: (text: string) => void
   open: boolean
@@ -1020,6 +1058,8 @@ function Accounts({
                           {
                             id: 'reconnect',
                             label: t('settings.calendar.connectAgain'),
+                            disabled: connector.blocked !== null,
+                            title: connector.blocked ?? undefined,
                             onSelect: () => void connector.connect(c.provider),
                           },
                         ]
@@ -1036,7 +1076,7 @@ function Accounts({
             </AccountRow>
           ))}
         </List>
-        {canEdit && (
+        {showConnect && (
           <div className="cal-accounts-foot">
             <span>{t('settings.calendar.accountsNote')}</span>
             <AddAccount {...connector} />
@@ -1051,11 +1091,12 @@ function Accounts({
  * No account yet: the card every account will be listed in, empty, with one button per provider (a warning instead
  * when the server has none).
  */
-function Start({ name, canEdit, connector }: { name: string; canEdit: boolean; connector: Connector }) {
+function Start({ name, showConnect, connector }: { name: string; showConnect: boolean; connector: Connector }) {
   const t = useT()
   return (
     <Card
       id="cal-start"
+      learnMore="connect-calendar"
       className="st-sec"
       title={t('settings.calendar.accounts')}
       description={t('settings.calendar.start.body', { name })}
@@ -1065,15 +1106,16 @@ function Start({ name, canEdit, connector }: { name: string; canEdit: boolean; c
       ) : (
         <>
           <ListEmpty>{t('settings.calendar.start.empty', { name })}</ListEmpty>
-          {canEdit && (
+          {showConnect && connector.providers?.includes('google') && <GoogleUnverifiedNote />}
+          {showConnect && (
             <div className="cal-connect">
               {(connector.providers ?? []).map(p => (
                 <Button
                   key={p}
                   size="sm"
-                  disabled={connector.busy !== null}
+                  disabled={connector.busy !== null || connector.blocked !== null}
                   onClick={() => void connector.connect(p)}
-                  title={t('settings.calendar.connectTip', { provider: PROVIDER_LABEL[p] })}
+                  title={connector.blocked ?? t('settings.calendar.connectTip', { provider: PROVIDER_LABEL[p] })}
                 >
                   <SignInMark method={connectMark(p)} />
                   {connector.busy === p
@@ -1111,6 +1153,7 @@ function ModeChoice({
   return (
     <Card
       id="as-cal-mode"
+      learnMore="booking"
       className="st-sec cal-mode"
       title={t('settings.calendar.mode.title', { name })}
       description={t('settings.calendar.mode.description')}
@@ -1230,7 +1273,7 @@ function SwitchModeDialog({
 
 // ---------------------------------------------------------------------------------------------------------------
 
-export function CalendarSettings({ assistant, canEdit, toast }: Props) {
+export function CalendarSettings({ assistant, canEdit, canManage = canEdit, toast }: Props) {
   const t = useT()
   const returned = useConnectResult(toast)
   const ready = useCalendarsReady()
@@ -1270,6 +1313,7 @@ export function CalendarSettings({ assistant, canEdit, toast }: Props) {
     if (canEdit && returned !== null) setPicking(p => p ?? returned)
   }, [canEdit, returned])
   const connector = useConnect(assistant.id, toast, pick)
+  const showConnect = canEdit || (canManage && connector.blocked !== null)
   const pickable = connections.filter(c => c.status === 'connected' && !isSchedulingTool(c.provider))
   // '' when the callback did not name the account: the calendar account connected last.
   // An assistant that books with a scheduling tool has no calendars of its own to pick.
@@ -1294,7 +1338,7 @@ export function CalendarSettings({ assistant, canEdit, toast }: Props) {
         skeleton={<SkeletonList rows={4} action />}
       >
         {connections.length === 0 ? (
-          <Start name={assistant.name} canEdit={canEdit} connector={connector} />
+          <Start name={assistant.name} showConnect={showConnect} connector={connector} />
         ) : (
           <Summary
             name={assistant.name}
@@ -1335,6 +1379,7 @@ export function CalendarSettings({ assistant, canEdit, toast }: Props) {
             <Accounts
               connections={connections}
               canEdit={canEdit}
+              showConnect={showConnect}
               connector={connector}
               toast={toast}
               open={accountsOpen}

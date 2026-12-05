@@ -4,17 +4,20 @@ name: Desktop apps
 # installs each on its runner: it must start, and refuse a debugging port as a shipped app does. A test build of the
 # same code (LINEDESK_DESKTOP_E2E=1: it takes the debugging port, never shipped) is installed the same way and tested
 # (e2e/smoke.spec.ts: the sign-in page, a password sign-in with the App Review demo account, the inbox, a notification),
-# with screenshots. Nothing is published: the installers and the screenshots are kept as artifacts (14 days).
+# with screenshots. Nothing is published: the installers (only from main, 1 day) and the screenshots (3 days)
+# are kept as artifacts.
 # The apps load Linedesk Cloud (https://app.linedesk.ai); `server` (a run by hand) builds and tests them against another.
-# macOS signing, only when the Developer ID certificate is set up: MAC_CSC_P12_B64 and MAC_CSC_PASSWORD (Developer ID
-# Application of team GSQ3VDC7Y2, made by the Apple Account Holder), notarized with the App Store Connect API key
-# (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64). Without them the .dmg is only ad-hoc signed (Gatekeeper refuses it on other Macs; notifications need a signature). Windows is
-# unsigned (no certificate).
+# macOS signing, only outside pull requests (a push to main, a run by hand on main) and when the Developer
+# ID certificate is set up: MAC_CSC_P12_B64 and MAC_CSC_PASSWORD in the environment `mac-signing` (deployments only from
+# main; Developer ID Application of team GSQ3VDC7Y2, made by the Apple Account Holder); the app and then the .dmg
+# are notarized with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64) and the ticket is stapled
+# to both. A pull request builds the ad-hoc signed app (no notarization wait). Without them the .dmg is only ad-hoc
+# signed (Gatekeeper refuses it on other Macs; notifications need a signature). Windows is unsigned (no certificate).
 on:
   pull_request:
     paths: ['apps/desktop/**', 'apps/web/src/native/**', '.github/workflows/desktop.yml']
   push:
-    branches: [master-dev]
+    branches: [main]
     paths: ['apps/desktop/**', 'apps/web/src/native/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
     inputs:
@@ -55,8 +58,14 @@ jobs:
 
   mac:
     name: macOS
-    # GitHub's runner: it has a screen session for the screenshots (screencapture), Depot's macOS runner has none.
-    runs-on: macos-15
+    # Not on a release pull request (main → production): the same code was built and tested on main.
+    if: github.event_name != 'pull_request' || github.base_ref != 'production'
+    # Depot's macOS runner in our repo (CI_RUNNER is set); GitHub's runner for fork PRs and copies without Depot. Depot's
+    # runner has no screen session: the whole-screen shots (`*-screen.png`) are skipped there, the window shots stay.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER && 'depot-macos-latest' || 'macos-15' }}
+    # The signing keys (MAC_CSC_P12_B64, MAC_CSC_PASSWORD) live in this environment, which only main may use (a
+    # push or a run by hand); a pull request runs without it and builds the ad-hoc signed app.
+    environment: ${{ github.event_name != 'pull_request' && 'mac-signing' || '' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -70,22 +79,22 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter "@linedesk/desktop..."
       - name: Signing keys
         env:
-          MAC_CSC_P12_B64: ${{ secrets.MAC_CSC_P12_B64 }}
-          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          MAC_CSC_P12_B64: ${{ github.event_name != 'pull_request' && secrets.MAC_CSC_P12_B64 || '' }}
+          ASC_KEY_P8_B64: ${{ github.event_name != 'pull_request' && secrets.ASC_KEY_P8_B64 || '' }}
         run: |
-          if [ -n "$MAC_CSC_P12_B64" ]; then
+          if [ -n "$MAC_CSC_P12_B64" ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             mkdir -p "$RUNNER_TEMP/keys"
             printf '%s' "$ASC_KEY_P8_B64" | base64 --decode > "$RUNNER_TEMP/keys/asc.p8"
             echo "SIGNED=true" >> "$GITHUB_ENV"
           else
             echo "SIGNED=false" >> "$GITHUB_ENV"
-            echo "macOS: no Developer ID certificate (MAC_CSC_P12_B64), the .dmg is unsigned." >> "$GITHUB_STEP_SUMMARY"
+            echo "macOS: a pull request, or no Developer ID certificate (MAC_CSC_P12_B64): the .dmg is ad-hoc signed." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Build
         working-directory: apps/desktop
         env:
-          CSC_LINK: ${{ secrets.MAC_CSC_P12_B64 }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_PASSWORD }}
+          CSC_LINK: ${{ github.event_name != 'pull_request' && secrets.MAC_CSC_P12_B64 || '' }}
+          CSC_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.MAC_CSC_PASSWORD || '' }}
           APPLE_API_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
         run: |
@@ -95,18 +104,30 @@ jobs:
           else
             # Ad-hoc signed (identity "-"): macOS shows notifications only from a signed app, and this one runs on this Mac.
             # No certificate: the empty variables would make electron-builder look for one; a pull request signs too.
+            # No hardened runtime: with it, macOS 26 refuses to load the ad-hoc signed Electron framework ("different
+            # Team IDs") and the app never starts; notarization, the only reason for it, needs a Developer ID anyway.
             unset CSC_LINK CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY=false CSC_FOR_PULL_REQUEST=true
-            pnpm dist:mac -c.mac.notarize=false -c.mac.identity=-
+            pnpm dist:mac -c.mac.notarize=false -c.mac.identity=- -c.mac.hardenedRuntime=false
           fi
       - name: Check the signature
         if: env.SIGNED == 'true'
         working-directory: apps/desktop/release
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           APP="$(ls -d mac-universal/Linedesk.app)"
+          DMG="$(ls Linedesk-*.dmg)"
           codesign --verify --deep --strict --verbose=2 "$APP"
           spctl --assess --type execute --verbose "$APP"
-          xcrun stapler validate "$(ls Linedesk-*.dmg)"
+          xcrun stapler validate "$APP"
+          # electron-builder notarizes the app inside; the downloaded .dmg gets its own ticket, so Gatekeeper accepts
+          # it offline too.
+          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/keys/asc.p8" --key-id "$ASC_KEY_ID" \
+            --issuer "$ASC_ISSUER_ID" --wait --timeout 20m
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
       - name: Install from the .dmg and start it
         working-directory: apps/desktop/release
         run: |
@@ -137,11 +158,13 @@ jobs:
           E2E_SHOTS: ${{ runner.temp }}/shots
         run: pnpm exec playwright test -c e2e/playwright.config.ts e2e/smoke.spec.ts
       - name: Keep the .dmg
+        # Only from main (a push or a run by hand): about 220 MB each, and a pull request's build is never used.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linedesk-desktop-mac-${{ github.run_number }}
           path: apps/desktop/release/Linedesk-*.dmg
-          retention-days: 14
+          retention-days: 1
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -149,14 +172,16 @@ jobs:
           name: linedesk-desktop-mac-screenshots-${{ github.run_number }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
       - name: Remove the keys
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
 
   windows:
     name: Windows
-    runs-on: windows-2025
+    if: github.event_name != 'pull_request' || github.base_ref != 'production'
+    # Depot's Windows runner in our repo (CI_RUNNER is set); GitHub's runner for fork PRs and copies without Depot.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER && 'depot-windows-2025' || 'windows-2025' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -213,11 +238,13 @@ jobs:
           $env:E2E_APP = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Linedesk.exe | Select-Object -First 1).FullName
           pnpm exec playwright test -c e2e/playwright.config.ts e2e/smoke.spec.ts
       - name: Keep the installer
+        # Only from main (a push or a run by hand): about 220 MB each, and a pull request's build is never used.
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linedesk-desktop-windows-${{ github.run_number }}
           path: apps/desktop/release/Linedesk-*-setup.exe
-          retention-days: 14
+          retention-days: 1
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -225,4 +252,4 @@ jobs:
           name: linedesk-desktop-windows-screenshots-${{ github.run_number }}
           path: ${{ runner.temp }}\shots
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3

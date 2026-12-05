@@ -44,6 +44,9 @@ const SPINNERS: Record<string, number> = {
   'onboarding/AgentSetup.tsx': 1,
   // The mail review the owner started runs for minutes in the background: its running line, not page data (LIN-643).
   'integrations/MailReview.tsx': 1,
+  // "Test the connection" on the own phone system page: the user pressed it, and it waits up to two minutes for a test
+  // call to arrive; a running line, not page data (LIN-960).
+  'settings/OwnPhoneSystem.tsx': 1,
 }
 
 test('spinners only in buttons the user pressed, never for page data', () => {
@@ -65,10 +68,14 @@ const NO_SKELETON_NEEDED: Record<string, string> = {
   'admin/Providers.tsx': 'the walkthrough button is off on Cloud, so it is not always shown; the agent button is',
   'admin/ShopifySetups.tsx': 'shown only while a Shopify store waits for its own app',
   'call/EvaluationCard.tsx': 'shown only when the call has an evaluation, or for a test call',
+  'integrations/available.tsx':
+    'a hook and a note, no screen of its own: the pages that use it (catalog, app page, support email) draw the skeleton',
   'integrations/ShopifySetup.tsx': 'the not-connected Shopify card shows a short busy line until the request is read',
   'onboarding/InstanceSetup.tsx': 'the notes show only when a part of the server is missing or failing',
   'partner/ClientSettingsDialog.tsx':
     'the AI keys switch shows only once the partner connected a key; the limit works at once',
+  'settings/NumberRequest.tsx':
+    'the requests card shows only once a number request was sent; the form loads its own parts',
   'settings/CarrierNumberInput.tsx': 'the input works at once; the carrier numbers only add suggestions',
   'shell/BillingBanner.tsx': 'the billing line shows only when something about the bill needs the owner',
   'shell/WorkspaceSwitcher.tsx': 'shown only with more than one workspace or an invitation',

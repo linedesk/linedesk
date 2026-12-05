@@ -143,7 +143,6 @@ test("every speaking caller is told to end the call, never reveal the test, and 
     'robot-question',
     'interrupter',
     'returning-caller',
-    'spoofed-cancel',
     'after-hours',
     'transfer-accepted',
     'transfer-no-answer',

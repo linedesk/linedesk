@@ -63,7 +63,15 @@ describe('partner site (docker/Caddyfile)', () => {
     expect(routes.join('\n')).not.toMatch(/X-Linedesk-Entry|:3100|\{\$API_HOST/i)
     // The internal entry is the unpublished :3100 listener only.
     expect(caddyfile.match(/import api internal/g)).toHaveLength(1)
-    expect(code(block(':3100 {'))).toEqual([':3100 {', 'import api internal', '}'])
+    // Its port and bind are set by env (default :3100 on all interfaces; the all-in-one image binds it to loopback).
+    expect(code(block(':{$LINEDESK_INTERNAL_PORT:3100} {'))).toEqual([
+      ':{$LINEDESK_INTERNAL_PORT:3100} {',
+      'import internal-bind-{$LINEDESK_INTERNAL_BIND:all}',
+      'import api internal',
+      '}',
+    ])
+    expect(code(block('(internal-bind-all) {'))).toEqual(['(internal-bind-all) {', '}'])
+    expect(code(block('(internal-bind-loopback) {'))).toEqual(['(internal-bind-loopback) {', 'bind 127.0.0.1', '}'])
   })
 
   test('the API snippet replaces any X-Linedesk-Entry the client sent', () => {

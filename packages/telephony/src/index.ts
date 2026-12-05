@@ -13,6 +13,8 @@ export {
   devRequirementGroup,
   type DevForwardingOutcome,
 } from './dev.ts'
+export { decideDevReview, devRegulatory, devUploadCount } from './dev-regulatory.ts'
+export { createTelnyxRegulatory, telnyxGroupStatus, telnyxOrderStatus, telnyxRequirement } from './telnyx-regulatory.ts'
 export { createTelnyxProvider, telnyxLineType, telnyxRequirementGroupUrl, type TelnyxOptions } from './telnyx.ts'
 export {
   createTelnyxOutbound,
@@ -34,6 +36,33 @@ export {
   twilioBlockedCountries,
   type TwilioOutboundOptions,
 } from './twilio-outbound.ts'
+export {
+  createDevTextProvider,
+  createTelnyxTextProvider,
+  TEXT_SEND_TIMEOUT_MS,
+  TextMessageError,
+  type TelnyxTextOptions,
+  type TextMessageErrorCode,
+  type TextMessageProvider,
+} from './text-messages.ts'
+export {
+  ALLOWED_ADDRESSES_ENV,
+  DEFAULT_ALLOWED_ADDRESSES,
+  type InboundAllowlist,
+  inboundAllowlistFromEnv,
+  isAddressOrRange,
+  parseInboundAllowlist,
+} from './inbound-allowlist.ts'
+export {
+  addressListsApply,
+  INBOUND_ROOM_PREFIX,
+  INBOUND_TRUNK_NAME,
+  inboundTrunkSettings,
+  isLivekitCloud,
+  SRTP_SETTING,
+  type SrtpPolicy,
+  srtpPolicyFromEnv,
+} from './livekit-inbound.ts'
 export {
   CARRIER_SIGNALING_ADDRESSES,
   type CarrierSignalingAddresses,
@@ -72,7 +101,8 @@ export async function transferOutboundSipFromEnv(
   destinations?: readonly string[],
 ): Promise<OutboundSip> {
   const name = env.TELEPHONY_PROVIDER || 'dev'
-  if (name !== 'telnyx') throw new Error(`warm transfer dials out through Telnyx only for now (TELEPHONY_PROVIDER is ${name})`)
+  if (name !== 'telnyx')
+    throw new Error(`warm transfer dials out through Telnyx only for now (TELEPHONY_PROVIDER is ${name})`)
   if (!env.TELNYX_API_KEY) throw new Error('TELNYX_API_KEY is not set')
   return createTelnyxOutbound({
     apiKey: env.TELNYX_API_KEY,

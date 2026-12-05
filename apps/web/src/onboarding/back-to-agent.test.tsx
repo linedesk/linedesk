@@ -102,9 +102,9 @@ describe('the onboarding', () => {
     return state.frame?.onAgentSetup
   }
 
-  test('passes the way back to every step but the last', async () => {
+  test('passes the way back to every step but the last, the trial card too', async () => {
     const back = () => {}
-    for (const step of ['business', 'assistant', 'pickup', 'notify', 'phone'])
+    for (const step of ['business', 'assistant', 'pickup', 'notify', 'activate', 'phone'])
       expect(await render(step, back)).toBe(back)
     expect(await render('done', back)).toBeUndefined()
   })

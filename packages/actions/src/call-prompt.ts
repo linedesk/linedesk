@@ -173,9 +173,6 @@ export const CHANGE_BOOKING_INSTRUCTIONS = PROMPT_TEXTS['booking.change'].text
  */
 export const CHANGE_LISTED_BOOKING_INSTRUCTIONS = PROMPT_TEXTS['booking.changeListed'].text
 
-/** The listed-bookings rule with the booking-name check (the owner's "Ask for the booking name …" switch). */
-export const CHANGE_LISTED_BOOKING_NAME_CHECKED = PROMPT_TEXTS['booking.changeListedChecked'].text
-
 /** Whether the assistant may offer booking changes on this call; an API of an older version did not say, so no. */
 export const canChangeBookings = (booking: BookingContext) => booking.canChangeBookings === true
 
@@ -220,13 +217,11 @@ export type BookingPromptOptions = {
   listed?: boolean
   /** Caller ID gave the caller's number. */
   callerNumber?: boolean
-  /** The owner's booking-name check is on (behaviour ask_booking_name). */
-  nameChecked?: boolean
 }
 
 export function bookingInstructions(
   booking: BookingContext,
-  { listed = false, callerNumber = false, nameChecked = false }: BookingPromptOptions = {},
+  { listed = false, callerNumber = false }: BookingPromptOptions = {},
   pt: PromptTexts = defaultPromptTexts,
 ): string {
   const types = booking.appointmentTypes.map(type => typeLine(type, callerNumber)).join('\n')
@@ -241,7 +236,7 @@ export function bookingInstructions(
     // Kept in the prompt as well as at the tools: the costliest mistakes a light model makes when booking.
     pt('booking.onlyOffered'),
     canChangeBookings(booking)
-      ? pt(listed ? (nameChecked ? 'booking.changeListedChecked' : 'booking.changeListed') : 'booking.change')
+      ? pt(listed ? 'booking.changeListed' : 'booking.change')
       : pt('booking.noChange'),
   ]
     .filter(Boolean)
@@ -350,14 +345,8 @@ export function callerHistoryInstructions(
 /** On a test call from the app there is no caller ID: the owner trying it says "the number I'm calling from". */
 export const TEST_CALL_CALLER_ID = PROMPT_TEXTS['call.testCall'].text
 
-/**
- * `keepNameBack`: the owner's "Ask for the booking name before changing an appointment" switch is on and the caller
- * can cancel or move an appointment, which the server checks by day and booked name; then the assistant never says
- * the contact's name first.
- */
 export function callerIdInstructions(
   caller: CallerContext | null | undefined,
-  { keepNameBack = false } = {},
   pt: PromptTexts = defaultPromptTexts,
 ): string {
   const phone = isE164(caller?.phone) ? caller.phone : null
@@ -365,8 +354,7 @@ export function callerIdInstructions(
   const callerId = pt('call.callerId', { number: displayNumber(phone) })
   const name = caller?.name?.trim()
   if (!name) return callerId
-  const contact = pt('call.savedContact', { caller: quotedData(name, CALLER_NAME_MAX), callerId })
-  return withSentence(contact, keepNameBack ? pt('call.keepName') : null)
+  return pt('call.savedContact', { caller: quotedData(name, CALLER_NAME_MAX), callerId })
 }
 
 /**
@@ -498,7 +486,6 @@ export function buildInstructions(
   // The fixed text: the instance admin's where it has some (Server admin › System prompt), else the defaults.
   const pt = promptTexts(overrides)
   const transfer = transfers.length > 0
-  const nameChecked = behaviourOn(assistant?.behaviours, 'ask_booking_name')
   const name = assistant?.name ?? pt('role.nameFallback')
   const knowledge = assistant ? businessKnowledge(assistant) : ''
   // The booking context carries the business's time zone too, so a call that can book always has the clock line.
@@ -523,7 +510,6 @@ export function buildInstructions(
               behaviourOn(assistant?.behaviours, 'caller_history') && caller?.history?.upcomingBookings.length
             ),
             callerNumber: !!caller,
-            nameChecked,
           },
           pt,
         )
@@ -545,7 +531,7 @@ export function buildInstructions(
     pt('call.heading'),
     clock,
     hoursContext(hours, !!booking, pt),
-    callerIdInstructions(caller, { keepNameBack: nameChecked && !!booking && canChangeBookings(booking) }, pt),
+    callerIdInstructions(caller, pt),
     transfer ? transferInstructions(pt) : heldTransferInstructions(heldTransferContacts(assistant, hours), pt),
     callerNotesInstructions(caller, pt),
     callerDetailsInstructions(callerDetails, pt),

@@ -88,8 +88,10 @@ export const IMPERSONATION_ALLOWED_WRITES: ReadonlySet<string> = new Set([
  * a call), the bulk export of the workspace's calls (an impersonation is for support, not for taking
  * customer data out), and the MCP consent page (oauth.describe): it is the first step of giving an agent a
  * lasting key to the person's account, which only the person does (oauth.approve is refused as a write).
- * Settings › Billing's overview (billing.overview): its invoices' Stripe links work without a login and outlast the
- * impersonation (security review of #1007, M-1); support sees the bill's state through billing.state.
+ * Settings › Billing's overview (billing.overview) is read, without its invoices' Stripe links (billing-page.ts).
+ * The regulatory profile for numbers with documents (numberRequest.getProfile: legal details, the contact, the list of
+ * documents): identity data only the business gives the carrier; support sees the requests' state through
+ * numberRequest.list.
  */
 const IMPERSONATION_REFUSED_READS: ReadonlySet<string> = new Set([
   'webhook.test',
@@ -112,7 +114,7 @@ const IMPERSONATION_REFUSED_READS: ReadonlySet<string> = new Set([
   'phoneNumber.lookupLine',
   'workspace.deletePreview',
   'oauth.describe',
-  'billing.overview',
+  'numberRequest.getProfile',
 ])
 
 /**
@@ -122,17 +124,43 @@ const IMPERSONATION_REFUSED_READS: ReadonlySet<string> = new Set([
  * link or by its id, LIN-776).
  */
 const IMPERSONATION_ALWAYS_REFUSED: ReadonlySet<string> = new Set([
+  // The person's own profile picture: theirs alone, as their name and email (Better Auth's /update-user is refused).
+  'account.setAvatar',
+  'account.removeAvatar',
   'team.invite',
   'invitation.accept',
+  'invitation.decline',
   'partnerInvitation.accept',
   'partnerInvitation.acceptMine',
+  // The person's own consent to new terms (terms-update.ts refuses it too): support access shows the question only.
+  'account.acceptTerms',
+  // Inviting someone to a partner team would let the admin keep the partner area after the hour; a client's
+  // owner is refused in the handler (partners.ts inviteOwner), the partner's setup links in agent-setup.ts.
+  'partnerMember.invite',
+  // The partner area as the person sees it, but not what moves money or outlasts the hour (security review
+  // of this change): giving a client away (as workspace.removePartner), a seat on the partner plan, a client's usage limit
+  // or call quality (as level raises), and the partner's own channels: its domain, email sender, support address and
+  // provider keys, which every client's calls and emails would use after the hour.
+  'partner.releaseClient',
+  'workspace.createForClient',
+  'partner.setClientUsageLimit',
+  'partner.setClientCallQuality',
+  'partnerDomain.add',
+  'partnerSender.add',
+  'partnerBrand.verifySupportEmail',
+  'partnerBrand.confirmSupportEmail',
+  'partnerKeys.set',
   // Both answer with the password of the workspace's own phone system, which would outlast the support session.
   'sipTrunk.connectNumber',
   'sipTrunk.newPassword',
   // Where the assistant's transfers are dialled: a change would outlast the support session.
   'sipTrunk.setOutbound',
+  // Which addresses may send calls without the password: a change would outlast the support session.
+  'sipTrunk.setTrusted',
   // A real call on the business's own lines (read-only for the runner, so named here).
   'sipTrunk.testCall',
+  // A real call to someone outside, in the business's name (the Outbound calls page shows, New call does not).
+  'call.dial',
 ])
 
 /**
@@ -149,6 +177,13 @@ export function mayRunWhileImpersonating(
   if (def.readOnly) return !IMPERSONATION_REFUSED_READS.has(def.name)
   return IMPERSONATION_ALLOWED_WRITES.has(def.name)
 }
+
+/**
+ * Whether an API key made during support access (`api_keys.created_by_impersonator`) may run this action: never one
+ * that is refused to support access in any case, so the key cannot do afterwards what the admin could not (security
+ * review of this change: dialling out with such a key).
+ */
+export const mayRunWithSupportKey = (def: { name: string }) => !IMPERSONATION_ALWAYS_REFUSED.has(def.name)
 
 const refusedPath = (path: string) => IMPERSONATION_REFUSED_PATHS.some(p => path === p || path.startsWith(`${p}/`))
 

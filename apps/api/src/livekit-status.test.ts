@@ -18,8 +18,10 @@ test('server and SIP service answer: both are reported with what they hold', asy
   const fetchMock = answers({ ListRooms: [200, { rooms: [{}, {}] }], ListSIPInboundTrunk: [200, { items: [{}] }] })
   expect(await livekitStatus(env, fetchMock as unknown as typeof fetch)).toEqual({
     url: 'wss://livekit.example.test/',
+    cloud: false,
     server: { ok: true, message: 'Reachable, 2 rooms open' },
     sip: { ok: true, message: '1 inbound trunk configured' },
+    allowlist: null,
   })
   const [url, init] = fetchMock.mock.calls[0] as unknown as Call
   expect(url).toBe('https://livekit.example.test/twirp/livekit.RoomService/ListRooms')
@@ -75,7 +77,45 @@ test('a server without an inbound trunk cannot receive calls', async () => {
   const fetchMock = answers({ ListRooms: [200, {}], ListSIPInboundTrunk: [200, { items: [] }] })
   const status = await livekitStatus(env, fetchMock as unknown as typeof fetch)
   expect(status.server.ok).toBe(true)
-  expect(status.sip).toEqual({ ok: false, message: 'No inbound trunk, so no call can arrive (run setup-sip)' })
+  expect(status.sip).toEqual({
+    ok: false,
+    message:
+      'No inbound trunk yet, so no call can arrive: Linedesk makes it once a number is connected (by hand: setup-sip)',
+  })
+  expect(status.allowlist).toBeNull()
+})
+
+describe('LiveKit Cloud and the carrier address list', () => {
+  const cloud = { ...env, LIVEKIT_URL: 'wss://brightwater-x1y2.livekit.cloud' }
+  const withTrunk = (addresses: string[]) =>
+    answers({
+      ListRooms: [200, {}],
+      ListSIPInboundTrunk: [200, { items: [{ name: 'linedesk-inbound', allowed_addresses: addresses }] }],
+    }) as unknown as typeof fetch
+
+  test('Cloud is told by its host; its list counts only once the operator says support enabled it', async () => {
+    expect((await livekitStatus(env, withTrunk(['192.0.2.1']))).cloud).toBe(false)
+    const unconfirmed = await livekitStatus(cloud, withTrunk(['192.0.2.1']))
+    expect(unconfirmed.cloud).toBe(true)
+    expect(unconfirmed.allowlist).toEqual({
+      ok: false,
+      message: expect.stringContaining('only after LiveKit support enables it'),
+    })
+    const enabled = await livekitStatus(
+      { ...cloud, LIVEKIT_CLOUD_ALLOWLIST: 'enabled' },
+      withTrunk(['192.0.2.1', '192.0.2.2']),
+    )
+    expect(enabled.allowlist).toEqual({ ok: true, message: 'Calls only from 2 carrier addresses' })
+  })
+
+  test('a trunk without a list is open, on Cloud and on an own server; an own server with its list says nothing', async () => {
+    expect((await livekitStatus(cloud, withTrunk([]))).allowlist).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('any address'),
+    })
+    expect((await livekitStatus(env, withTrunk([]))).allowlist).toMatchObject({ ok: false })
+    expect((await livekitStatus(env, withTrunk(['192.0.2.1']))).allowlist).toBeNull()
+  })
 })
 
 test('deleting a room: one signed DeleteRoom request; gone already counts as deleted; no LiveKit set up is false', async () => {
@@ -86,8 +126,16 @@ test('deleting a room: one signed DeleteRoom request; gone already counts as del
   expect(JSON.parse(String(init.body))).toEqual({ room: 'call-abc' })
   const claims = new Headers(init.headers).get('authorization')!.replace('Bearer ', '').split('.')[1]!
   expect(JSON.parse(Buffer.from(claims, 'base64url').toString())).toMatchObject({ video: { roomCreate: true } })
-  expect(await deleteLivekitRoom('call-gone', env, answers({ DeleteRoom: [404, { code: 'not_found' }] }) as unknown as typeof fetch)).toBe(true)
-  expect(await deleteLivekitRoom('call-x', env, answers({ DeleteRoom: [401, {}] }) as unknown as typeof fetch)).toBe(false)
+  expect(
+    await deleteLivekitRoom(
+      'call-gone',
+      env,
+      answers({ DeleteRoom: [404, { code: 'not_found' }] }) as unknown as typeof fetch,
+    ),
+  ).toBe(true)
+  expect(await deleteLivekitRoom('call-x', env, answers({ DeleteRoom: [401, {}] }) as unknown as typeof fetch)).toBe(
+    false,
+  )
   expect(await deleteLivekitRoom('call-x', {}, fetchMock as unknown as typeof fetch)).toBe(false)
 })
 

@@ -282,8 +282,20 @@ export function instructionsOf(draft: ProfileDraft): string {
 }
 
 /** What is wrong with the draft, per field (shown under it); empty when it can be saved. */
-export function draftProblems(draft: ProfileDraft): Partial<Record<'name' | 'kind' | 'phone' | 'website', string>> {
-  const problems: Partial<Record<'name' | 'kind' | 'phone' | 'website', string>> = {}
+export type ProblemField = 'name' | 'kind' | 'phone' | 'website'
+
+/** The fields' problems to show: a field's once it was changed, all of them once Continue was tried. */
+export function shownProblems(
+  problems: Partial<Record<ProblemField, string>>,
+  touched: ReadonlySet<ProblemField>,
+  tried: boolean,
+): Partial<Record<ProblemField, string>> {
+  if (tried) return problems
+  return Object.fromEntries(Object.entries(problems).filter(([field]) => touched.has(field as ProblemField)))
+}
+
+export function draftProblems(draft: ProfileDraft): Partial<Record<ProblemField, string>> {
+  const problems: Partial<Record<ProblemField, string>> = {}
   const name = draft.name.trim()
     ? workspaceNameProblem(draft.name, i18n())
     : i18n().t('onboarding.business.nameRequired')

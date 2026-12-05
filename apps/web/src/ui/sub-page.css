@@ -1,0 +1,80 @@
+/* A sub page (ui/SubPage.tsx) takes the place of its section's content: the section's own cards hide while it is open
+   (they stay mounted, so their state is kept for the way back). */
+.k-subpage-host:has(> .k-subpage) > :not(.k-subpage) {
+  display: none;
+}
+.k-subpage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.k-subpage-back {
+  justify-self: start;
+  margin-left: -8px;
+  color: var(--ink-muted);
+}
+.k-subpage-back:hover {
+  color: var(--ink);
+}
+.k-subpage-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.k-subpage-title h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  outline: none;
+}
+.k-subpage-title p {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+/* The body is one raised card, as every settings section (version B, picked by Tim 2026-12-04): its fields and notes
+   one under the other, its actions in the card's foot under a hairline. */
+.k-subpage-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.k-subpage-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin: 4px -20px -20px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 560px) {
+  .k-subpage-body {
+    padding: 14px;
+  }
+  .k-subpage-foot {
+    margin: 4px -14px -14px;
+    padding: 12px 14px;
+  }
+}
+/* Only actions: no hairline and no room above them. */
+.k-subpage-body.is-bare {
+  padding-block: 12px;
+}
+.k-subpage-body.is-bare .k-subpage-foot {
+  margin-block: 0;
+  padding-block: 0;
+  border-top: 0;
+}
+/* "Disconnect" and other quiet actions at the start of the footer, as in a dialog's. */
+.k-subpage-foot .k-dialog-foot-start {
+  margin-right: auto;
+}

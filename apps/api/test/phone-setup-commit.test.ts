@@ -5,6 +5,7 @@ import { devProvider } from '@linedesk/telephony'
 import { and, eq } from 'drizzle-orm'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { db } from '../src/db.ts'
+import { boughtNumberPrices } from '../src/number-purchases.ts'
 import { act, createWorkspace, randomNumber, type Workspace } from './helpers.ts'
 
 // The carrier is the dev provider for this file, whatever another test file picks in the shared
@@ -43,7 +44,10 @@ test('with purchase: true the number is bought and stored', async () => {
   const e164 = randomNumber()
   const res = await act(ws.owner, 'phoneNumber.setup', { e164, purchase: true })
   expect(res.status).toBe(200)
-  expect(res.body.rows.phone_numbers).toMatchObject([{ e164, workspace_id: ws.id, mode: 'new' }])
+  // Stored with the carrier prices of its type (LIN-958): a US local number, $1 a month and 0.32¢ a minute inbound.
+  expect(res.body.rows.phone_numbers).toMatchObject([
+    { e164, workspace_id: ws.id, mode: 'new', monthly_cents: 100, inbound_millicents_per_min: 320 },
+  ])
   expect(buy).toHaveBeenCalledWith(e164)
   expect(release).not.toHaveBeenCalled()
   // The setup milestone the go-live checklist's first step and Server admin › Workspaces › At risk read.
@@ -77,4 +81,12 @@ test('a bought number is released when the transaction fails to commit after the
   expect(res.status).toBe(500)
   expect(buy).toHaveBeenCalledWith(e164)
   expect(release).toHaveBeenCalledWith({ e164, providerRef: `dev_${e164}` })
+})
+
+test("a bought number's prices follow its number type; a type the data lacks takes the country's (LIN-958)", () => {
+  expect(boughtNumberPrices('HN', 'toll_free')).toEqual({ monthlyCents: 2500, inboundMilliCentsPerMin: 50_000 })
+  expect(boughtNumberPrices('HN')).toEqual({ monthlyCents: 6000, inboundMilliCentsPerMin: 1000 })
+  // Germany's national numbers (held in the install's name) have no row of their own: the country's local prices.
+  expect(boughtNumberPrices('DE', 'national')).toEqual(boughtNumberPrices('DE'))
+  expect(boughtNumberPrices(null)).toEqual({ monthlyCents: null, inboundMilliCentsPerMin: null })
 })

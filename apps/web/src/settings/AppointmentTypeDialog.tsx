@@ -1,14 +1,15 @@
-// Settings › Assistant › Booking & calendar: the dialog for one of the workspace's own appointment types (length,
-// "use this type when", buffers, when it can be booked, what the assistant asks first), and its delete.
+// Settings › Assistant › Booking & calendar: the sub page of one of the workspace's own appointment types (length,
+// "use this type when", buffers, when it can be booked, what the assistant asks first), and its delete (LIN-957).
 import type { AppointmentType } from '@linedesk/db/types'
 import { CONDITION_MAX } from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { type FormEvent, useState } from 'react'
 import { useRun } from '../store.tsx'
 import { Checkbox, Select, type SelectOption } from '../ui/controls.tsx'
-import { Dialog, Input, FormField } from '../ui/form.tsx'
+import { Input, FormField } from '../ui/form.tsx'
 import { Button } from '../ui/kit.tsx'
 import { DeleteButton } from '../ui/list.tsx'
+import { SubPage, SubPageHost } from '../ui/SubPage.tsx'
 import { EditBusinessHours } from './BusinessHoursDialog.tsx'
 import {
   BOOK_WHEN,
@@ -62,7 +63,8 @@ export function AppointmentTypeDialog({
     onClose()
   }
   return (
-    <Dialog
+    <SubPage
+      back={t('settings.assistant.section.booking.label')}
       title={type ? type.name : t('settings.calendar.type.newTitle')}
       description={t('settings.calendar.type.description', { name: assistantName })}
       size="md"
@@ -153,7 +155,12 @@ export function AppointmentTypeDialog({
                 options={bookWhenOptions}
                 onChange={setWhen}
               />
-              {when !== 'any_time' && <EditBusinessHours canEdit />}
+              {/* The hours open over this page as a dialog: a second sub page would sit under this one. */}
+              {when !== 'any_time' && (
+                <SubPageHost.Provider value={undefined}>
+                  <EditBusinessHours canEdit />
+                </SubPageHost.Provider>
+              )}
             </span>
           </FormField>
         </div>
@@ -183,6 +190,6 @@ export function AppointmentTypeDialog({
           </div>
         )}
       </div>
-    </Dialog>
+    </SubPage>
   )
 }

@@ -2,13 +2,14 @@
 // actions (user.impersonate, impersonation.stop); since an action cannot set cookies, two thin
 // routes (impersonation-routes.ts) run them and move Better Auth's session cookie. Sessions are Better Auth's own, created
 // with its internal adapter; cookies are signed the way Better Auth signs them.
-import { IMPERSONATION_MINUTES, type UserImpersonateData } from '@linedesk/actions'
-import { member, organization, session, user } from '@linedesk/db'
-import { and, asc, eq } from 'drizzle-orm'
+import { type ImpersonationAccountData, IMPERSONATION_MINUTES, type UserImpersonateData } from '@linedesk/actions'
+import { account, member, organization, passkey, session, user } from '@linedesk/db'
+import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm'
 import { auth } from './auth.ts'
 import { db } from './db.ts'
 import { type Handler, Forbidden, Reject } from './handler-context.ts'
 import { isInstanceAdmin } from './instance-admin.ts'
+import { personalKeysOf } from './personal-keys.ts'
 
 export const IMPERSONATION_SEC = IMPERSONATION_MINUTES * 60
 
@@ -79,5 +80,49 @@ export const impersonationHandlers: Record<string, Handler> = {
       .set({ impersonationEditsAt: input.on ? new Date(now) : null })
       .where(and(eq(session.id, actor.impersonation.sessionId), eq(session.impersonatedBy, actor.impersonation.by)))
     return { rows: {}, data: { on: input.on, impersonatedBy: actor.impersonation.by } }
+  },
+
+  // The person's Account settings as they see them, read-only (actions/admin.ts): the columns the page shows, never a
+  // token, password, IP address or key; sessions and passkeys numbered instead of their own ids.
+  'impersonation.account': async ({ tx, actor, now }) => {
+    if (!actor.impersonation) throw new Reject(NOT_IMPERSONATING)
+    const userId = actor.actorId
+    const [person] = await tx
+      .select({ name: user.name, email: user.email, emailVerified: user.emailVerified, locale: user.locale })
+      .from(user)
+      .where(eq(user.id, userId))
+    if (!person) throw new Reject(NOT_IMPERSONATING)
+    const [accounts, sessions, passkeys, keys] = await Promise.all([
+      tx.select({ providerId: account.providerId }).from(account).where(eq(account.userId, userId)),
+      tx
+        .select({ userAgent: session.userAgent, updatedAt: session.updatedAt })
+        .from(session)
+        .where(and(eq(session.userId, userId), isNull(session.impersonatedBy), gt(session.expiresAt, new Date(now))))
+        .orderBy(desc(session.updatedAt)),
+      tx
+        .select({ name: passkey.name, deviceType: passkey.deviceType, createdAt: passkey.createdAt })
+        .from(passkey)
+        .where(eq(passkey.userId, userId))
+        .orderBy(desc(passkey.createdAt)),
+      personalKeysOf(tx, userId),
+    ])
+    const data: ImpersonationAccountData = {
+      user: { ...person, locale: person.locale ?? null },
+      accounts,
+      sessions: sessions.map((s, i) => ({
+        id: `s${i + 1}`,
+        userAgent: s.userAgent,
+        updatedAt: s.updatedAt.toISOString(),
+      })),
+      passkeys: passkeys.map((p, i) => ({
+        id: `p${i + 1}`,
+        name: p.name,
+        deviceType: p.deviceType,
+        createdAt: p.createdAt?.toISOString() ?? null,
+      })),
+      // Ids of this answer, as for sessions and passkeys: nothing in it names a real row.
+      personalKeys: keys.map((key, i) => ({ ...key, id: `k${i + 1}` })),
+    }
+    return { rows: {}, data }
   },
 }

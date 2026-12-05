@@ -22,7 +22,7 @@ import { tabWorkspace, workspaceHeaders } from '../tabWorkspace.ts'
 import { InvitedPicker } from '../partner/InvitedPicker.tsx'
 import { LeaveWorkspace } from '../team/TeamPage.tsx'
 import { useTeam } from '../team/team-api.ts'
-import { useSupportAccess } from '../supportAccess.ts'
+import { useImpersonating } from '../supportAccess.ts'
 import { DangerConfirmDialog } from '../ui/DangerConfirmDialog.tsx'
 import { Loading } from '../ui/LoadStates.tsx'
 import { SettingRow, SettingRows, SkeletonSettingRows } from '../ui/SettingRow.tsx'
@@ -89,16 +89,12 @@ type Props = { workspaceName: string; isInstanceAdmin: boolean }
 export function DangerZone({ workspaceName, isInstanceAdmin }: Props) {
   const t = useT()
   const team = useTeam()
-  const supportAccess = useSupportAccess()
+  // Leaving and deleting are the person's own: during any support access (also with edits allowed) the rows show as the
+  // person sees them, their buttons disabled with the note (the server refuses them then: team.ts, partners.ts,
+  // workspace-delete-own.ts).
+  const impersonating = useImpersonating()
   const data = team.data ?? null
   const title = t('settings.workspace.nav.danger.label')
-  // Leaving and deleting are the person's own: never during support access (apps/api/src/impersonation-guard.ts).
-  if (supportAccess)
-    return (
-      <Section id="team-leave" title={title}>
-        <span className="help">{t('settings.readOnly.supportAccess')}</span>
-      </Section>
-    )
   if (!data)
     return (
       <Section id="team-leave" title={title}>
@@ -116,11 +112,13 @@ export function DangerZone({ workspaceName, isInstanceAdmin }: Props) {
   const partner = data.partner
   // One card, one row per step, its button at the right end like every setting row (settings audit, 2026-11-26).
   return (
-    <Section id="team-leave" title={title}>
+    <Section id="team-leave" title={title} learnMore="leave-or-delete-workspace">
+      {impersonating && <Note tone="info">{t('settings.readOnly.supportAccess')}</Note>}
       <SettingRows>
-        <LeaveWorkspace data={data} isInstanceAdmin={isInstanceAdmin} />
+        <LeaveWorkspace data={data} isInstanceAdmin={isInstanceAdmin} disabled={impersonating} />
         {role === 'owner' && partner && (
           <RemovePartner
+            disabled={impersonating}
             workspaceName={workspaceName}
             partner={partner}
             invited={data.members
@@ -128,7 +126,7 @@ export function DangerZone({ workspaceName, isInstanceAdmin }: Props) {
               .map(m => ({ memberId: m.memberId, name: m.name, email: m.email }))}
           />
         )}
-        {role === 'owner' && <DeleteWorkspace workspaceName={workspaceName} />}
+        {role === 'owner' && <DeleteWorkspace workspaceName={workspaceName} disabled={impersonating} />}
         {role === 'admin' && (
           <SettingRow title={t('settings.danger.delete.action')} description={t('settings.danger.delete.onlyOwner')} />
         )}
@@ -142,14 +140,14 @@ type Preview =
   | { state: 'error'; error: string }
   | { state: 'ready'; preview: WorkspaceDeletePreviewData }
 
-function DeleteWorkspace({ workspaceName }: Pick<Props, 'workspaceName'>) {
+function DeleteWorkspace({ workspaceName, disabled }: Pick<Props, 'workspaceName'> & { disabled: boolean }) {
   const t = useT()
   const workspaceId = tabWorkspace()
   const [open, setOpen] = useState(false)
   // Back from "Sign in again": the dialog opens again.
   useEffect(() => {
-    if (workspaceId && takeReopen(workspaceId)) setOpen(true)
-  }, [workspaceId])
+    if (!disabled && workspaceId && takeReopen(workspaceId)) setOpen(true)
+  }, [workspaceId, disabled])
   return (
     <>
       <SettingRow
@@ -160,14 +158,15 @@ function DeleteWorkspace({ workspaceName }: Pick<Props, 'workspaceName'>) {
           <Button
             size="sm"
             variant="danger-outline"
-            title={t('settings.danger.delete.buttonTip')}
+            disabled={disabled}
+            title={disabled ? t('settings.readOnly.supportAccess') : t('settings.danger.delete.buttonTip')}
             onClick={() => setOpen(true)}
           >
             {t('settings.danger.delete.button')}
           </Button>
         }
       />
-      {open && workspaceId && <DeleteDialog workspaceId={workspaceId} onClose={() => setOpen(false)} />}
+      {open && !disabled && workspaceId && <DeleteDialog workspaceId={workspaceId} onClose={() => setOpen(false)} />}
     </>
   )
 }
@@ -271,7 +270,9 @@ function RemovePartner({
   workspaceName,
   partner,
   invited,
+  disabled,
 }: {
+  disabled: boolean
   workspaceName: string
   partner: string
   /** People the partner's team invited here: the owner picks who leaves too, none at first (review of #1113, M-1). */
@@ -287,12 +288,18 @@ function RemovePartner({
         title={t('settings.danger.partner.title')}
         description={t('settings.danger.partner.help', { partner })}
         control={
-          <Button size="sm" variant="danger-outline" onClick={() => setAsking(true)}>
+          <Button
+            size="sm"
+            variant="danger-outline"
+            disabled={disabled}
+            title={disabled ? t('settings.readOnly.supportAccess') : undefined}
+            onClick={() => setAsking(true)}
+          >
             {t('settings.danger.partner.action')}
           </Button>
         }
       />
-      {asking && (
+      {asking && !disabled && (
         <DangerConfirmDialog
           confirm={{
             text: t('settings.danger.partner.text', { partner }),

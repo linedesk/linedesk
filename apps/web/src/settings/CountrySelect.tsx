@@ -2,7 +2,7 @@
 // workspace's page), onboarding's Business step, Workspace settings › General and the prompt that asks to confirm a
 // guessed country. Every country of the phone field (flags, common ones first); "Automatic (…)" first only where it is
 // offered (Workspace settings). Where Linedesk Cloud serves only some countries (`served`, a workspace on a Cloud bill:
-// the sign-up countries), only those, with a quiet line at the end that more come soon.
+// the countries its owner may sign up in), only those.
 import type { WorkspaceCountrySource } from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { useMemo } from 'react'
@@ -47,9 +47,7 @@ export function CountrySelect({ id, value, onChange, disabled, automatic, served
       onChange={onChange}
       disabled={disabled}
       empty={t('settings.general.country.choose')}
-      {...(servedKey === null
-        ? {}
-        : { note: t('settings.general.country.moreSoon'), searchable: options.length > SEARCH_FROM })}
+      {...(servedKey === null ? {} : { searchable: options.length > SEARCH_FROM })}
     />
   )
 }

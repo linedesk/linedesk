@@ -1,0 +1,91 @@
+# Pushes the Zapier app (integrations/zapier) after each production release that changed it, so Zapier follows the
+# API: the app's actions are generated from the registry (pnpm zapier:generate; ci.yml fails while the generated file
+# is stale), so a new or changed public action changes the folder and reaches Zapier with the release that ships it.
+# The Zapier version is 1.<minor>.<patch> of the release tag (v0.1.20 -> 1.1.20). The new version is promoted and the
+# users of the version before are migrated to it.
+# Setup (once): secret ZAPIER_DEPLOY_KEY (Zapier developer platform › Settings › Deploy Keys) in the environment
+# zapier (deployment branch: main; this workflow runs on main: workflow_run always, Run workflow from main) and
+# variable ZAPIER_APP_ID (the app's id). docs/ci.md, "Zapier".
+name: Zapier app
+
+on:
+  workflow_run:
+    workflows: [Deploy production]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to push the Zapier app of (v..., on production)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zapier
+  cancel-in-progress: false
+
+jobs:
+  push:
+    if: >-
+      github.repository == 'linedesk/linedesk' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'production' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: depot-ubuntu-24.04
+    environment: zapier # ZAPIER_DEPLOY_KEY; only main
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          # refs/tags/: a branch with the tag's name is never checked out instead.
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.event.workflow_run.head_sha }}
+      - name: The release tag, and whether the app changed since the release before
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${INPUT_TAG:-$(git tag --points-at HEAD --list 'v*' --sort=-v:refname | head -n1)}"
+          [ -n "$tag" ] || { echo "No release tag on $(git rev-parse HEAD)"; exit 1; }
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$tag is no release tag (v<major>.<minor>.<patch>)"; exit 1; }
+          # Only what production runs reaches Zapier: the tag must be on production.
+          git merge-base --is-ancestor "$tag^{commit}" origin/production || { echo "$tag is not on production"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$(git rev-parse "$tag^{commit}")" ] || { echo "The checkout is not $tag"; exit 1; }
+          before=$(git tag --merged "$tag" --list 'v*' --sort=-v:refname | grep -vx "$tag" | head -n1 || true)
+          IFS=. read -r _major minor patch <<< "${tag#v}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=1.$minor.$patch" >> "$GITHUB_OUTPUT"
+          if [ -n "$INPUT_TAG" ] || [ -z "$before" ] || ! git diff --quiet "$before" "$tag" -- integrations/zapier; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The Zapier app did not change since $before: nothing to push."
+          fi
+      - if: steps.release.outputs.changed == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - name: Test, push, promote, migrate
+        if: steps.release.outputs.changed == 'true'
+        working-directory: integrations/zapier
+        env:
+          ZAPIER_DEPLOY_KEY: ${{ secrets.ZAPIER_DEPLOY_KEY }}
+          APP_ID: ${{ vars.ZAPIER_APP_ID }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          [ -n "$ZAPIER_DEPLOY_KEY" ] && [ -n "$APP_ID" ] || { echo "Set the ZAPIER_DEPLOY_KEY secret and the ZAPIER_APP_ID variable (docs/ci.md, Zapier)."; exit 1; }
+          printf '{"id": %s, "key": "App%s"}\n' "$APP_ID" "$APP_ID" > .zapierapprc
+          npm ci
+          npm test
+          npm pkg set version="$VERSION"
+          npx --yes zapier-platform-cli@19.3.0 validate
+          npx --yes zapier-platform-cli@19.3.0 push
+          npx --yes zapier-platform-cli@19.3.0 promote "$VERSION" --yes
+          # Every older version that still has Zaps moves to the new one.
+          for old in $(npx --yes zapier-platform-cli@19.3.0 versions --format json | node -e '
+            const rows = JSON.parse(require("fs").readFileSync(0, "utf8"))
+            for (const r of rows) if (r.Version !== process.env.VERSION && Number(r["Zap Users"]) > 0) console.log(r.Version)'); do
+            npx --yes zapier-platform-cli@19.3.0 migrate "$old" "$VERSION" 100
+          done

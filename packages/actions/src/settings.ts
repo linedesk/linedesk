@@ -9,6 +9,7 @@ import type { Closure, HolidayCalendar } from '@linedesk/db/types'
 import { z } from 'zod'
 import { ASSISTANT_CALL_MAX_MINUTES } from './calls.ts'
 import { buyableAreaCode } from './area-codes.ts'
+import { COVERAGE_NUMBER_TYPES } from './country-coverage.ts'
 import { type BusinessKind, businessKinds } from './business-kind.ts'
 import { defineAction } from './define.ts'
 import { emailRulesInput } from './email-routing.ts'
@@ -17,6 +18,7 @@ import { JOB_VALUE_MAX_CENTS, type JobValueCurrency, jobValueCurrencies } from '
 import { assistantLanguages } from './languages.ts'
 import { type WorkspaceCountrySource, workspaceCountrySchema } from './workspace-locale.ts'
 import { transferContacts } from './transfer.ts'
+import { textTemplatesInput } from './texts.ts'
 import { CALL_QUALITIES, type CallQuality, type CallQualitySettings, type ModelChoice } from './usage-level.ts'
 import { realtimeVoiceChoice, voiceId } from './voices.ts'
 import type { ProviderName, WorkspaceDeleteData } from './admin.ts'
@@ -475,6 +477,11 @@ export const assistantUpdate = defineAction({
      * normalized (an `assign` not among the rule's `to` becomes null). Empty: every member with call emails on.
      */
     email_rules: emailRulesInput.optional(),
+    /**
+     * The texts the assistant may send a caller (texts.ts), the whole list: at most TEXT_TEMPLATES_MAX, each a fixed
+     * text or an instruction.
+     */
+    text_templates: textTemplatesInput.optional(),
     /** The language model of live turns at the install's provider (LANGUAGE_MODEL_LEVELS); null: the level's default. */
     llm_model: z.string().trim().min(1).max(VOICE_MODEL_ID_MAX).nullable().optional(),
     /** The voice while the realtime model answers its calls (REALTIME_VOICE_IDS); '': marin (REALTIME_DEFAULT_VOICE). */
@@ -546,6 +553,14 @@ export const DEFAULT_RECORDING_RETENTION_DAYS = 90
 
 /** `data` of `workspace.getSettings`. */
 export type BusinessHoursSpan = { weekday: number; start: string; end: string }
+
+/** The default day of a business: 8 AM to 5 PM. A newly opened day, the onboarding prefill and bookings without business hours use it. */
+export const DEFAULT_BUSINESS_DAY = { start: '08:00', end: '17:00' } as const
+/** The default week: Monday to Friday, 8 AM to 5 PM. */
+export const DEFAULT_BUSINESS_HOURS: readonly BusinessHoursSpan[] = [1, 2, 3, 4, 5].map(weekday => ({
+  weekday,
+  ...DEFAULT_BUSINESS_DAY,
+}))
 /** `data` of `workspace.getSettings`. `businessHours` empty: no hours set (the assistant says nothing about them). */
 /** `recordingOn`: this server records calls (a recording store is picked under Providers, or RECORDING_STORE names one; the voice agent gets the same setting). */
 /** `businessHoursOn`: the workspace uses its hours for calls (off by default). */
@@ -601,8 +616,16 @@ export type WorkspaceSettingsData = {
    * `usageCentsPerMinute` is absent; and its partner's owner picks Premium or Ultra for its assistants, not its own owner.
    */
   partnerManaged?: boolean
+  /**
+   * This install bills its workspaces (Linedesk Cloud) and this one is on no bill or a comped bill: a number bought on
+   * the install's carrier account and its calls cost the workspace nothing, so the app says so instead of the
+   * carrier's list price. Absent from an older server: the carrier's price shows, as before.
+   */
+  numbersFree?: boolean
   /** A server admin turned outbound calls on for this workspace (workspace.setOutboundCalls). Missing from an older API: off. */
   outboundCallsEnabled?: boolean
+  /** A server admin turned In-call SMS on for this workspace (workspace.setTexts). Missing from an older API: off. */
+  textsEnabled?: boolean
 }
 
 /**
@@ -654,12 +677,18 @@ export const closureSchema = z
   })
   .refine(c => c.until >= c.from, { message: 'the last day cannot be before the first' }) satisfies z.ZodType<Closure>
 
+/** Whether two spans of the same weekday overlap (one ending when the next starts is fine). */
+export function hoursOverlap(hours: readonly BusinessHoursSpan[]): boolean {
+  const sorted = [...hours].sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start))
+  return sorted.some((h, i) => i > 0 && sorted[i - 1]!.weekday === h.weekday && h.start < sorted[i - 1]!.end)
+}
+
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'a time like 07:00')
 
 export const businessHoursSet = defineAction({
   name: 'businessHours.set',
   description:
-    'Set the business hours: per weekday (0 = Sunday … 6 = Saturday) when the office is open, wall-clock times in the workspace time zone. Replaces all hours; an empty list means no hours. The assistant uses them to tell callers whether the office is open and when someone calls back.',
+    'Set the business hours: per weekday (0 = Sunday … 6 = Saturday) when the office is open, wall-clock times in the workspace time zone; a day may have several spans (a lunch break), which must not overlap. Replaces all hours; an empty list means no hours. The assistant uses them to tell callers whether the office is open and when someone calls back.',
   input: z.object({
     hours: z
       .array(
@@ -667,7 +696,9 @@ export const businessHoursSet = defineAction({
           .object({ weekday: z.number().int().min(0).max(6), start: clockTime, end: clockTime })
           .refine(h => h.end > h.start, { message: 'end must be after start' }),
       )
-      .max(21),
+      .max(42)
+      // The rule is in the description; no own message (server text would need a key).
+      .refine(hours => !hoursOverlap(hours)),
   }),
   permission: 'settings:write',
 })
@@ -934,7 +965,7 @@ const buyableAreaCodeInput = z
 export const phoneNumberSetup = defineAction({
   name: 'phoneNumber.setup',
   description:
-    "Connect a phone number to the workspace and route its calls to the assistant. By default it attaches `e164`, a number that already exists in the carrier account, and buys nothing (in the install's account only an instance admin may). With `purchase: true` it buys `e164`, or the first free number in `areaCode`, which costs money; only a workspace in a country of the install's buy offers can buy (the US, Canada and Puerto Rico by area code; Germany in the area codes the server offers, such as 6221, where it has German numbers on), a number or an area code of its own country (none set yet: the country of the area code, which the number then sets); elsewhere attach a number the business already has. An area code is its digits without the trunk 0 (503, 6221). Where the offer is a national number without an area code, give neither `e164` nor `areaCode`: the first free number of the country is bought. Repeating it for the same number finishes a setup that failed halfway.",
+    "Connect a phone number to the workspace and route its calls to the assistant. By default it attaches `e164`, a number that already exists in the carrier account, and buys nothing (in the install's account only an instance admin may). With `purchase: true` it buys `e164`, or the first free number in `areaCode`, which costs money; only a workspace in a country of the install's buy offers can buy (the US, Canada and Puerto Rico by area code; Germany in the area codes the server offers, such as 6221, where it has German numbers on), a number or an area code of its own country (none set yet: the country of the area code, which the number then sets); elsewhere attach a number the business already has. An area code is its digits without the trunk 0 (503, 6221). Where the offer is a national number without an area code, give neither `e164` nor `areaCode`: the first free number of the country is bought. Another number type of the country (`numberType`: `toll_free` or `mobile`, as the phone step lists them; `local` is the offer's own, by area code as above) is bought at once only where the country has a buy offer and the carrier needs no business check for that type (the US, Canada and Puerto Rico sell toll-free numbers this way): give `purchase: true` and `numberType` without `areaCode` or `e164`, and the first free number of that type is bought, at that type's price; a type that needs a business check is refused (ask for it with `numberRequest.create`). Repeating it for the same number finishes a setup that failed halfway. With `foreignNumber: true` (and `purchase: true`) it buys a number in the United States (an area code there) for a workspace in any other country, typically one with no local numbers here: the business forwards its own line to it, and the workspace keeps its country.",
   input: z
     .object({
       e164: z
@@ -955,12 +986,28 @@ export const phoneNumberSetup = defineAction({
       mode: z.enum(phoneNumberModes).optional(),
       /** The assistant that answers it (one of the workspace's). Default: the workspace's first. */
       assistantId: z.string().min(1).optional(),
+      /**
+       * Buy in FOREIGN_NUMBER_DEFAULT_COUNTRY (the US) instead of the workspace's own country (localNumberHow
+       * 'foreign' or 'documents', or a local number dearer than the included one): the business forwards its line to it.
+       */
+      foreignNumber: z.boolean().optional(),
+      /**
+       * Buy a number of this type instead of the buy offer's own (LIN-963): only a type the country's coverage lists
+       * as bought at once (`others` with tier `instant`, such as US toll-free). Such a number has no area code.
+       */
+      numberType: z.enum(COVERAGE_NUMBER_TYPES).optional(),
     })
     .refine(i => i.e164 || i.areaCode || i.purchase, {
       message: 'give a number (e164), an area code, or purchase: true',
     })
     .refine(i => i.e164 || i.purchase, {
       message: 'an area code alone means buying a number: pass purchase: true, or give the number (e164) to attach',
+    })
+    .refine(i => !i.foreignNumber || (i.purchase && !i.e164), {
+      message: 'foreignNumber buys a number by area code: pass purchase: true and an areaCode, no e164',
+    })
+    .refine(i => !i.numberType || i.numberType === 'local' || (i.purchase && !i.e164 && !i.areaCode), {
+      message: english.t('server.api.numberTypeWithoutAreaCode'),
     }),
   permission: 'settings:write',
 })

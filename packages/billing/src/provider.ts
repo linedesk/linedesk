@@ -211,6 +211,23 @@ export type CheckoutSession = {
 /** A customer's name and email at the service (`customerContact`); either may be unset there. */
 export type CustomerContact = { name: string | null; email: string | null }
 
+/**
+ * The business as the customer gave it in Checkout (`customerBusiness`): its name, billing address and first tax ID.
+ * Numbers with documents start their form from it (apps/api/src/number-requests.ts).
+ */
+export type CustomerBusiness = {
+  name: string | null
+  address: {
+    street: string
+    extended?: string
+    city: string
+    postal_code: string
+    region?: string
+    country: string
+  } | null
+  taxId: string | null
+}
+
 /** What a customer bought at the service (`customerPurchases`): the first of each found, else null. */
 export type CustomerPurchases = {
   /** A subscription that still runs (not `canceled` or `incomplete_expired`). */
@@ -603,6 +620,8 @@ export type BillingProvider = {
    * admin › Billing; null when the service does not know the customer or it was deleted.
    */
   customerContact(customerId: string): Promise<CustomerContact | null>
+  /** The business's name, billing address and tax ID from Checkout; null when the customer is gone. */
+  customerBusiness?(customerId: string): Promise<CustomerBusiness | null>
   /** Deletes the customer (which cancels its subscriptions at once); a customer the service does not know is fine. */
   deleteCustomer(customerId: string): Promise<void>
   /**

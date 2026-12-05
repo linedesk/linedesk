@@ -80,7 +80,12 @@ test('installed app: sign-in page, inbox, notification', async () => {
     )
     expect(ok).toBe(true)
     await page.reload()
-    await expect(page.locator('[data-call-id]').first()).toBeVisible({ timeout: 60_000 })
+    // The demo account's workspace ("App Review Demo (do not delete)" on Linedesk Cloud) must hold sample calls; when
+    // it was deleted or emptied, say so instead of a bare timeout.
+    await expect(
+      page.locator('[data-call-id]').first(),
+      'no call in the inbox: is the demo workspace of E2E_EMAIL still there and filled with sample calls?',
+    ).toBeVisible({ timeout: 60_000 })
     await page.waitForTimeout(2000)
     await page.screenshot({ path: join(shots, '2-inbox.png') })
     screen('2-inbox')

@@ -6,6 +6,7 @@
 // one full-width picker that names the open section and lists them all, marks included.
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { Select } from './controls.tsx'
+import { SubPageArea } from './SubPage.tsx'
 import './settings-layout.css'
 import { useT } from '@linedesk/i18n/react'
 import { movedHash } from '../shell/useRoute.ts'
@@ -180,7 +181,8 @@ export function SettingsLayout<T extends string>(props: Props<T>) {
             ]
           })}
         </nav>
-        <div className="sl-content">{children}</div>
+        {/* Where sub pages open (ui/SubPage.tsx): this content column, in place of the section. */}
+        <SubPageArea className="sl-content">{children}</SubPageArea>
       </div>
     </div>
   )

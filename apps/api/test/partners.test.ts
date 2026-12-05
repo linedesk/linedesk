@@ -880,7 +880,7 @@ describe('the partner bill (S2)', () => {
         standardMicrosPerMinute: 50_000,
         premiumMicrosPerMinute: 100_000,
         ultraMicrosPerMinute: null,
-        extraNumberCents: 300,
+        includedNumberMaxCents: 200,
       },
     })
     const admin = await addPartnerAdmin(p)

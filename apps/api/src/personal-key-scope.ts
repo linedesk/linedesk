@@ -40,6 +40,8 @@ export const PERSONAL_KEY_REFUSED: ReadonlyMap<string, string> = new Map([
   ['impersonation.stop', BROWSER],
   // Edits during an impersonation belong to that browser session (impersonation-guard.ts).
   ['impersonation.setEdits', BROWSER],
+  // The person's Account settings, read during an impersonation in that browser session (LIN-951).
+  ['impersonation.account', BROWSER],
   // Push subscriptions belong to a browser or the app on a phone; listening in and taking over play the call's audio there.
   ['push.subscribe', BROWSER],
   ['push.registerDevice', BROWSER],
@@ -57,6 +59,7 @@ export const PERSONAL_KEY_REFUSED: ReadonlyMap<string, string> = new Map([
   ['billing.setCap', MONEY],
   ['billing.setConcurrency', MONEY],
   ['billing.moveWorkspace', MONEY],
+  ['billing.requireCheckout', MONEY],
   ['billing.transferOwner', MONEY],
   ['billing.reviewHold', MONEY],
   ['billing.reprocessEvent', MONEY],

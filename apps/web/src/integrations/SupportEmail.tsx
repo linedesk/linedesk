@@ -18,8 +18,10 @@ import { Button } from '../ui/kit.tsx'
 import { StatusMark } from '../ui/StatusMark.tsx'
 import { Loading, SkeletonList, useLoadState } from '../ui/LoadStates.tsx'
 import { List, ListEmpty, ListRow } from '../ui/list.tsx'
+import { NotOnServer, useIntegrationsAvailable } from './available.tsx'
 import { mailConnectErrorKey, mailConnectResult } from './catalog.ts'
 import { MailReview } from './MailReview.tsx'
+import { useConnectBlocked } from '../supportAccess.ts'
 
 type Props = {
   /** The provider this page connects: Gmail (google) or Outlook / Microsoft 365 (microsoft). */
@@ -43,8 +45,16 @@ export function SupportEmail({ provider: own, canEdit, toast }: Props) {
   const ready = useLoadState('mail_connections') === 'ready'
   const connect = useConnect(toast)
   useConnectResult(toast)
+  // No app for it on this server (Server admin › Providers): a Connect could only fail (LIN-946).
+  const available = useIntegrationsAvailable()
+  const offered = !available || available.mail.includes(own)
   return (
-    <Section id="ig-mail" title={t('settings.integrations.mail.title')} help={t('settings.integrations.mail.help')}>
+    <Section
+      id="ig-mail"
+      learnMore="support-mail"
+      title={t('settings.integrations.mail.title')}
+      help={t('settings.integrations.mail.help')}
+    >
       <Loading
         what={t('settings.integrations.mail.title')}
         loading={!ready}
@@ -59,13 +69,15 @@ export function SupportEmail({ provider: own, canEdit, toast }: Props) {
         ) : (
           <ListEmpty>{t('settings.integrations.mail.none')}</ListEmpty>
         )}
-        {canEdit ? (
+        {!offered ? (
+          <NotOnServer name={t(PROVIDER_NAME[own])} />
+        ) : canEdit ? (
           <div className="ig-app-connect">
             <Button
               variant="primary"
-              disabled={connect.opening !== null}
+              disabled={connect.opening !== null || connect.blocked !== null}
               onClick={() => void connect.start(own)}
-              title={t('settings.integrations.mail.connectTip', { provider: t(PROVIDER_NAME[own]) })}
+              title={connect.blocked ?? t('settings.integrations.mail.connectTip', { provider: t(PROVIDER_NAME[own]) })}
             >
               {connect.opening === own
                 ? t('settings.integrations.mail.opening', { provider: t(PROVIDER_NAME[own]) })
@@ -106,13 +118,20 @@ function useConnectResult(toast: Props['toast']) {
   }, [result, toast, t])
 }
 
-type Connect = { opening: MailProviderId | null; start: (provider: MailProviderId) => Promise<void> }
+/** `blocked`: why Connect is disabled here (support access, useConnectBlocked), else null. */
+type Connect = {
+  opening: MailProviderId | null
+  start: (provider: MailProviderId) => Promise<void>
+  blocked: string | null
+}
 
 /** Opens the provider's consent page; the callback brings the browser back here. */
 function useConnect(toast: Props['toast']): Connect {
   const t = useT()
   const [opening, setOpening] = useState<MailProviderId | null>(null)
+  const blocked = useConnectBlocked()
   async function start(provider: MailProviderId) {
+    if (blocked) return
     setOpening(provider)
     try {
       const { url } = await callAction<MailConnectStartData>('mail.connectStart', { provider })
@@ -124,7 +143,7 @@ function useConnect(toast: Props['toast']): Connect {
       setOpening(null)
     }
   }
-  return { opening, start }
+  return { opening, start, blocked }
 }
 
 function Mailbox({
@@ -187,9 +206,9 @@ function Mailbox({
             {attention && (
               <Button
                 size="sm"
-                disabled={connect.opening !== null || busy}
+                disabled={connect.opening !== null || connect.blocked !== null || busy}
                 onClick={() => void connect.start(mailbox.provider)}
-                title={t('settings.integrations.mail.reconnectTip', { provider })}
+                title={connect.blocked ?? t('settings.integrations.mail.reconnectTip', { provider })}
               >
                 {t('settings.integrations.app.reconnect')}
               </Button>

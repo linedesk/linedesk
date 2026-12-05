@@ -1,0 +1,32 @@
+# Images and actions are pinned to exact digests and commits (supply chain: a moved tag cannot change what we run).
+# Dependabot keeps the pins current: one grouped PR per ecosystem each week, only with releases out for 3 days
+# (cooldown: a hijacked release is usually found and pulled before then). Review the release notes before merging;
+# a new LiveKit, SIP, Redis or Postgres version is applied by scripts/deploy.sh only at a moment without calls.
+version: 2
+updates:
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups: { images: { patterns: ['*'] } }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups: { base-images: { patterns: ['*'] } }
+    # Node stays on the LTS line the Dockerfile pins (22); a new major is a deliberate change, not a weekly bump.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups: { actions: { patterns: ['*'] } }
+  # npm packages of the pnpm workspace (one lock file at the root): minor and patch updates in one weekly PR; a new
+  # major version gets its own PR, since it may need code changes.
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups: { npm-minor-patch: { patterns: ['*'], update-types: ['minor', 'patch'] } }

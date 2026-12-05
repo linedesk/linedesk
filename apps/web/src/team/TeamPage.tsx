@@ -12,7 +12,7 @@ import {
 } from '@linedesk/actions'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { ReadOnlyNote, Section } from '../settings/fields.tsx'
-import { useSupportAccess } from '../supportAccess.ts'
+import { useImpersonating, useSupportAccess } from '../supportAccess.ts'
 import { Dialog, FormMessage, Input } from '../ui/form.tsx'
 import { NO_PASSWORD_MANAGER } from '../ui/passwordManager.ts'
 import { signInAgain, signOutAndForget } from '../localData.ts'
@@ -47,6 +47,7 @@ import {
   needsSignInAgain,
   type TeamRun,
   teamRemoveConfirmation,
+  inviteFormState,
   teamAsShown,
   teamRunner,
 } from './team-model.ts'
@@ -66,9 +67,11 @@ function RoleSelect<R extends TeamRole>({
   onChange,
   roles,
   size = 'sm',
+  disabled,
 }: {
   id?: string
   size?: 'sm' | 'md'
+  disabled?: boolean
   value: R
   label: string
   onChange: (role: R) => void
@@ -83,6 +86,7 @@ function RoleSelect<R extends TeamRole>({
       value={value}
       label={label}
       onChange={onChange}
+      disabled={disabled}
       options={roles.map(r => ({ value: r, label: roleLabel(r), description: t(roleHelp[r]) }))}
     />
   )
@@ -342,15 +346,27 @@ function InvitationRow({ invite, canManage, run }: { invite: TeamInvitation; can
   )
 }
 
-function InviteForm({ data, run, toast }: { data: TeamData; run: TeamRun; toast: (text: string) => void }) {
+function InviteForm({
+  data,
+  run,
+  toast,
+  disabledNote = null,
+}: {
+  data: TeamData
+  run: TeamRun
+  toast: (text: string) => void
+  /** Why it cannot be used here (support access): the row shows, disabled, with this note under it. */
+  disabledNote?: string | null
+}) {
   const t = useT()
+  const off = disabledNote !== null
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<AssignableRole>('member')
   const valid = isEmail(email)
   async function submit(e: FormEvent) {
     e.preventDefault()
     const address = email.trim().toLowerCase()
-    if (!valid) return
+    if (!valid || off) return
     if (isOnTeam(data, address)) return toast(t('team.invite.alreadyOnTeam', { email: address }))
     if (await run(() => teamApi.invite(address, role), t('team.invite.sent', { email: address }))) {
       setEmail('')
@@ -383,6 +399,7 @@ function InviteForm({ data, run, toast }: { data: TeamData; run: TeamRun; toast:
         value={email}
         aria-label={t('team.invite.byEmail')}
         placeholder={t('team.invite.placeholder')}
+        disabled={off}
         {...NO_PASSWORD_MANAGER}
         onChange={e => setEmail(e.target.value)}
       />
@@ -393,16 +410,18 @@ function InviteForm({ data, run, toast }: { data: TeamData; run: TeamRun; toast:
         label={t('team.invite.roleLabel')}
         roles={assignableRoles}
         onChange={setRole}
+        disabled={off}
       />
       <Button
         busy={sending}
         type="submit"
         variant="primary"
-        disabled={!valid || sending}
-        title={t('common.withKey', { label: t('team.invite.sendTitle'), key: '⏎' })}
+        disabled={!valid || sending || off}
+        title={disabledNote ?? t('common.withKey', { label: t('team.invite.sendTitle'), key: '⏎' })}
       >
         {sending ? t('team.invite.sending') : t('team.invite.button')}
       </Button>
+      {disabledNote && <span className="help team-invite-note">{disabledNote}</span>}
     </form>
   )
 }
@@ -413,7 +432,16 @@ function InviteForm({ data, run, toast }: { data: TeamData; run: TeamRun; toast:
  * whose account stays; the server checks both again). Deleting the account needs a sign-in in the last 10 minutes:
  * otherwise the dialog offers "Sign in again", which comes back to this page.
  */
-export function LeaveWorkspace({ data, isInstanceAdmin }: { data: TeamData; isInstanceAdmin: boolean }) {
+export function LeaveWorkspace({
+  data,
+  isInstanceAdmin,
+  disabled = false,
+}: {
+  data: TeamData
+  isInstanceAdmin: boolean
+  /** Support access: shown as the person sees it, Leave disabled (the server refuses it then). */
+  disabled?: boolean
+}) {
   const t = useT()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -481,8 +509,8 @@ export function LeaveWorkspace({ data, isInstanceAdmin }: { data: TeamData; isIn
             <Button
               size="sm"
               variant="danger-outline"
-              disabled={loadingWorkspaces}
-              title={t('team.leave.loseAccess')}
+              disabled={loadingWorkspaces || disabled}
+              title={disabled ? t('settings.readOnly.supportAccess') : t('team.leave.loseAccess')}
               onClick={() => setAsking(true)}
             >
               {t('team.leave.button')}
@@ -490,7 +518,7 @@ export function LeaveWorkspace({ data, isInstanceAdmin }: { data: TeamData; isIn
           )
         }
       />
-      {asking && (
+      {asking && !disabled && (
         <Dialog
           title={t('team.leave.title')}
           description={t('team.leave.description')}
@@ -538,8 +566,10 @@ export function TeamSection({ toast }: { toast: (text: string) => void }) {
   const t = useT()
   const team = useTeam()
   const supportAccess = useSupportAccess()
+  const impersonating = useImpersonating()
   const [editing, setEditing] = useState<TeamMember | null>(null)
   const data = teamAsShown(team.data ?? null, supportAccess)
+  const invite = inviteFormState(team.data ?? null, impersonating)
   const error = data ? null : team.error
   const load = team.reload
 
@@ -547,7 +577,12 @@ export function TeamSection({ toast }: { toast: (text: string) => void }) {
 
   return (
     <>
-      <Section id="team-members" title={t('team.members.title')} help={t('team.members.help')}>
+      <Section
+        id="team-members"
+        learnMore="team-and-roles"
+        title={t('team.members.title')}
+        help={t('team.members.help')}
+      >
         {data && !data.canManage && <ReadOnlyNote />}
         <Loading
           what={t('team.members.what')}
@@ -565,7 +600,14 @@ export function TeamSection({ toast }: { toast: (text: string) => void }) {
           )}
         </Loading>
         {/* Invite: one row at the bottom of the members, under a line (LIN-766). */}
-        {data?.canManage && <InviteForm data={data} run={run} toast={toast} />}
+        {data && invite !== 'hidden' && (
+          <InviteForm
+            data={data}
+            run={run}
+            toast={toast}
+            disabledNote={invite === 'disabled' ? t('settings.readOnly.supportAccess') : null}
+          />
+        )}
         {editing && (
           <MemberEditDialog
             memberId={editing.memberId}

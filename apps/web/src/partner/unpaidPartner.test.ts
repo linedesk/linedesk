@@ -12,7 +12,7 @@ const prices = {
   standardMicrosPerMinute: 50_000,
   premiumMicrosPerMinute: 100_000,
   ultraMicrosPerMinute: 200_000,
-  extraNumberCents: 300,
+  includedNumberMaxCents: 300,
 }
 const bill = (status: NonNullable<PartnerData['bill']>['status']) => ({ status, mine: true, price, prices })
 const clients = (n: number) =>

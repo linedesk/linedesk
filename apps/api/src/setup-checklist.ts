@@ -231,7 +231,13 @@ export async function setupChecklist(tx: Tx, options: Options = {}): Promise<Sta
     {
       providers,
       failures: await listProviderFailures(tx),
-      callAudio: { configured: !!audio.url, server: audio.server, sip: audio.sip },
+      callAudio: {
+        configured: !!audio.url,
+        server: audio.server,
+        sip: audio.sip,
+        cloud: audio.cloud,
+        allowlist: audio.allowlist,
+      },
       ...(await statusContext(tx, env, providers, words)),
     },
     words,

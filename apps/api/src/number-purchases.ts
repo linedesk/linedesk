@@ -3,15 +3,19 @@
 // carrier account is its own money and has no limits here. Every purchase is logged in `number_purchases`, which
 // outlives the number, so buying and releasing in a loop counts too; the row is committed before the carrier is
 // asked, so a purchase whose action fails afterwards (and is released again) still counts.
-import { number_purchases, phone_numbers, type Tx } from '@linedesk/db'
+import { number_purchases, phone_numbers, type Tx, workspace_settings } from '@linedesk/db'
 import {
   type BuyOffer,
   buyableAreaCode,
   buyingCountryOf,
   buyOfferIn,
+  type CoverageNumberType,
   canBuyNumbersIn,
   countryOfNumber,
+  coverageOf,
+  coverageOptionOf,
   english,
+  FOREIGN_NUMBER_DEFAULT_COUNTRY,
   nameInSentence,
 } from '@linedesk/actions'
 import { and, eq, gt, ne, sql } from 'drizzle-orm'
@@ -76,13 +80,17 @@ export const BUY_COUNTRIES_ONLY = 'Buying numbers is not available in this count
  * nothing is known (the US fallback) or the hint's country has no offer, the area code or the number being bought
  * names it: a new business in Puerto Rico buys a 787 number and the number then sets the workspace's country
  * (workspaceCountryOf). `wanted` is that area code or number; one outside the buying countries names nothing. LIN-300.
+ * `foreignNumber`: the owner chose a number of FOREIGN_NUMBER_DEFAULT_COUNTRY to forward its line to (global rollout,
+ * 2026-12-04): bought there, whatever the workspace's country (keepCountryForForeignNumber keeps that).
  */
 export async function purchaseCountry(
   tx: Tx,
   workspaceId: string,
-  wanted: { areaCode?: string; e164?: string },
+  wanted: { areaCode?: string; e164?: string; foreignNumber?: boolean },
   offers: readonly BuyOffer[],
 ): Promise<string> {
+  // The owner chose a number of another country to forward to (foreignNumberOffered): bought there.
+  if (wanted.foreignNumber) return FOREIGN_NUMBER_DEFAULT_COUNTRY
   const locale = await workspaceLocale(tx, workspaceId)
   const shown = buyingCountryOf({ country: locale.resolvedCountry, source: locale.countrySource }, offers)
   if (shown) return shown
@@ -95,6 +103,45 @@ export async function purchaseCountry(
 }
 
 /**
+ * A number of another country bought for a workspace (foreignNumber): the workspace keeps the country it has now. A
+ * country only worked out (from where it was made, the time zone) would otherwise follow the new number
+ * (workspaceCountryOf: a number names the country), and a business in Thailand would turn into a US one; so the country
+ * shown is saved as set. Nothing changes when the owner set it already.
+ */
+export async function keepCountryForForeignNumber(tx: Tx, workspaceId: string): Promise<void> {
+  const locale = await workspaceLocale(tx, workspaceId)
+  if (locale.country) return
+  await tx
+    .update(workspace_settings)
+    .set({ country: locale.resolvedCountry })
+    .where(eq(workspace_settings.workspace_id, workspaceId))
+}
+
+/**
+ * The prices stored on a number bought in `country` of `numberType` (default: the country's own type): the carrier's
+ * list prices from the coverage data, passed on 1:1 (country-coverage.ts), a month (phone_numbers.monthly_cents) and a
+ * minute inbound (phone_numbers.inbound_millicents_per_min), LIN-958. A type the data does not list for the country
+ * (Germany's national numbers, held in the install's name) takes the country's prices, as before types were priced.
+ */
+export function boughtNumberPrices(
+  country: string | null | undefined,
+  numberType?: CoverageNumberType | null,
+): { monthlyCents: number | null; inboundMilliCentsPerMin: number | null } {
+  if (!country) return { monthlyCents: null, inboundMilliCentsPerMin: null }
+  const prices = coverageOptionOf(country, numberType) ?? coverageOptionOf(country)
+  return {
+    monthlyCents: prices?.monthlyCents ?? null,
+    inboundMilliCentsPerMin: prices?.inboundMilliCentsPerMin ?? null,
+  }
+}
+
+/** What a number bought in `country` of `numberType` costs a month, in US cents (boughtNumberPrices). Null: no price known. */
+export const boughtNumberCents = (
+  country: string | null | undefined,
+  numberType?: CoverageNumberType | null,
+): number | null => boughtNumberPrices(country, numberType).monthlyCents
+
+/**
  * Why a workspace in `country` may not buy a number at all, or null: only workspaces in a country of the buy offers
  * (numberBuyOffers) can. Any carrier account, any actor: elsewhere a business connects a number it already has.
  * Q6, 2026-11-15; LIN-300.
@@ -102,6 +149,28 @@ export async function purchaseCountry(
 export function buyCountryRefusal(country: string, offers: readonly BuyOffer[]): string | null {
   if (buyOfferIn(offers, country)) return null
   return `${BUY_COUNTRIES_ONLY}; this workspace is in ${country}. Connect a number already in the carrier account instead: give its number (e164) without purchase.`
+}
+
+/**
+ * The number type a purchase buys instead of its buy offer's own (LIN-963), or undefined: none asked, or the offer's
+ * own type (then the offer's flow, by area code).
+ */
+export const otherBuyType = (
+  offer: BuyOffer | undefined,
+  numberType: CoverageNumberType | undefined,
+): CoverageNumberType | undefined => (numberType && numberType !== offer?.numberType ? numberType : undefined)
+
+/**
+ * Why a workspace in `country` may not buy a number of `numberType` (another type than its buy offer's, otherBuyType)
+ * at once, or null: only where the country has a buy offer and its coverage lists the type as bought without a
+ * business check (`others` with tier `instant`: US, Canadian and Puerto Rican toll-free numbers). A type that needs
+ * the check is ordered with a number request (numberRequest.create). LIN-963.
+ */
+export function numberTypeRefusal(country: string, offers: readonly BuyOffer[], numberType: CoverageNumberType) {
+  const coverage = coverageOf(country)
+  const option = coverage.tier === 'foreign' ? undefined : coverage.others?.find(o => o.numberType === numberType)
+  if (buyOfferIn(offers, country) && option?.tier === 'instant') return null
+  return english.t('server.api.numberTypeNeedsCheck', { type: numberType, country: nameInSentence(country) })
 }
 
 /**

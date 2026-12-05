@@ -1,0 +1,310 @@
+# Deploys production (app.linedesk.ai) when the branch production changes. production only takes merges of main (the
+# trunk, which staging runs), as a pull request main -> production; merging it is the go-ahead. Then:
+#   release the commit must hold the files of a commit on main (this only stops a wrong push early);
+#           picks the release tag: the next patch version after the newest v* tag on production
+#   images  builds api, web, proxy and agent at once on a Depot builder with the layer cache of the Depot project
+#           linedesk-production, pushes them to GHCR and records their digests in the artifact release-images
+#           (tag, commit, one digest per service)
+#   tag     creates the release tag on the commit, once the images are built
+#   deploy  sends only "<tag> <run id>" over the production deploy key (forced command scripts/receive-release.sh)
+#           and this job's read-only token on stdin. The server trusts none of it: it fetches the repository
+#           itself, checks the tag is on production and holds the files of a commit on main, and
+#           that this run is this workflow, pushed to or run on production at such a commit; takes the code from
+#           its own copy and pulls the images of the artifact by digest; then updates without downtime and
+#           without cutting off calls (scripts/deploy.sh). Before it pulls anything, the server waits up to 30
+#           minutes for a maintainer's passkey OK of this tag and commit (its release guard mails the link) and
+#           refuses without one; the signed OK comes back in the output and goes on to the voice servers;
+#           then the job checks the site answers
+# No tests here: tests.yml runs beside the deploys and never blocks a release a person merges (docs/ci.md, "Tests").
+# Rollback or a re-run: Actions -> Deploy production -> Run workflow (from production) with an earlier tag.
+# This repository is public, and so are this workflow's logs: the secrets come from the environment `production` (only
+# the branch production may use it), the server's own output stays in its deploy.log (only its checks show here), and
+# the host names are secrets (masked), never variables.
+# Exit 75 from the server: everything was updated except LiveKit, SIP, Redis or Postgres, which waited for a
+# moment without calls and did not get one (README, "Updates"); the next deploy tries again. Exit 2: refused.
+# Setup (once): docs/ci.md, "Production deploys".
+name: Deploy production
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to deploy again (v..., an existing tag on production)
+        required: true
+      rebuild:
+        description: Build the images here instead of using staging's (after a cache reset, docs/ci.md "Build cache")
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGES: api web proxy agent
+  SITE: https://app.linedesk.ai
+
+# One release at a time; a newer merge waits for the running deploy, never cancels it.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  # The release check and the images in one job (one runner start). The images: staging's of the same files when they
+  # exist (step "Reuse"), else all four in one `depot bake` (docker-bake.hcl) on the Depot project linedesk-production,
+  # whose layer cache only this workflow uses (docs/ci.md, "Build cache"); base images are pulled fresh (--pull).
+  # Pulled by digest on the server, so the registry tag is only a label.
+  images:
+    if: github.repository == 'linedesk/linedesk'
+    runs-on: depot-ubuntu-24.04
+    environment: production # SENTRY_WEB_SOURCEMAPS_TOKEN; only the branch production
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # staging's runs and their artifact staging-images
+      packages: write
+      id-token: write # Depot's login (OIDC; the project trusts linedesk/linedesk)
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The commit must be on production and from main; pick the release tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          pattern='^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$'
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [[ "$INPUT_TAG" =~ $pattern ]] || { echo "not a release tag: $INPUT_TAG"; exit 1; }
+            sha=$(git rev-parse --verify --quiet "refs/tags/$INPUT_TAG^{commit}") || { echo "no tag $INPUT_TAG"; exit 1; }
+            tag=$INPUT_TAG
+          else
+            sha=$GITHUB_SHA
+            # A release tag already on this commit (a re-run) is kept. Else the next patch version after the highest
+            # release tag in its history (v0.1.4 -> v0.1.5; a pre-release v0.2.0-rc.1 -> v0.2.0). A higher version:
+            # tag the production commit by hand, then Run workflow with that tag.
+            tags() { git -c versionsort.suffix=- tag --sort=-v:refname --list 'v[0-9]*' "$@" | { grep -E "$pattern" || true; } | head -1; }
+            tag=$(tags --points-at "$sha")
+            if [ -z "$tag" ]; then
+              last=$(tags --merged "$sha")
+              [[ "${last:-v0.0.0}" =~ $pattern ]]
+              major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
+              [ -n "${BASH_REMATCH[4]}" ] || patch=$((patch + 1))
+              tag="v$major.$minor.$patch"
+              ! git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null || { echo "$tag already names another commit"; exit 1; }
+            fi
+          fi
+          git merge-base --is-ancestor "$sha" origin/production || { echo "$sha is not on production"; exit 1; }
+          # The files of a commit on main (the server's check, scripts/receive-release.sh from_dev).
+          # grep without -q: an early exit would kill git log with SIGPIPE and pipefail would fail the step.
+          tree=$(git rev-parse "$sha^{tree}")
+          git log --format=%T refs/remotes/origin/main | grep -xF "$tree" >/dev/null ||
+            { echo "$sha is not a merge of main: its files are not those of any main commit"; exit 1; }
+          echo "release $tag at $sha"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # The main commits with these files, newest first (staging may have images of one of them).
+          echo "dev_commits=$(git log --format='%H %T' refs/remotes/origin/main | awk -v t="$tree" '$2 == t { print $1 }' | head -5 | xargs)" >> "$GITHUB_OUTPUT"
+      - name: Checkout the release commit
+        run: git checkout --quiet --detach "${{ steps.tag.outputs.sha }}"
+      # Staging built and ran images of exactly these files: use them, so production runs the bits staging ran.
+      # Only from a run of deploy-staging.yml started by a push to main at a main commit with these files,
+      # whose images and deploy jobs passed; the digests come from that run's artifact (a registry tag can be overwritten). Each
+      # digest must still be in GHCR. Then each gets the release tag in GHCR (same digest), so the staging cleanup
+      # keeps it. Anything missing: build as before.
+      - name: Reuse the staging images of the same files
+        id: reuse
+        env:
+          REBUILD: ${{ inputs.rebuild && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          SHA: ${{ steps.tag.outputs.sha }}
+          DEV_COMMITS: ${{ steps.tag.outputs.dev_commits }}
+        run: |
+          export REGISTRY="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          build() { echo "$1: building"; echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$REBUILD" != true ] || build "Run workflow with rebuild"
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN" || build "no GHCR login"
+          found=""
+          for commit in $DEV_COMMITS; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/runs?head_sha=$commit&event=push&branch=main&per_page=20" \
+              --jq '.workflow_runs[] | select(.path == ".github/workflows/deploy-staging.yml" and .event == "push" and .head_branch == "main" and .head_repository.full_name == "linedesk/linedesk") | .id') || runs=""
+            for run in $runs; do
+              # Built and deployed: the images job and the deploy job (site check included) passed.
+              ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
+                --jq '[.jobs[] | select((.name == "images" or .name == "deploy") and .conclusion == "success")] | length') || ok=0
+              [ "$ok" -ge 2 ] || continue
+              artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?name=staging-images" \
+                --jq '[.artifacts[] | select(.expired | not)][0].id // ""') || artifact=""
+              [[ "$artifact" =~ ^[0-9]+$ ]] || continue
+              rm -rf "$RUNNER_TEMP/staging" && mkdir -p "$RUNNER_TEMP/staging"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/staging/images.zip" || continue
+              unzip -q -o "$RUNNER_TEMP/staging/images.zip" -d "$RUNNER_TEMP/staging" || continue
+              [ "$(sed -n 's/^commit=//p' "$RUNNER_TEMP/staging/staging-images.txt" 2>/dev/null)" = "$commit" ] || continue
+              found="$RUNNER_TEMP/staging/staging-images.txt"
+              echo "staging run $run built the images of $commit (same files as $SHA)"
+              break 2
+            done
+          done
+          [ -n "$found" ] || build "no staging images of these files"
+          printf 'tag=%s\ncommit=%s\n' "$TAG" "$SHA" > release-images.txt
+          for service in $IMAGES; do
+            digest=$(sed -n "s/^$service=//p" "$found")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || build "no digest for $service"
+            image="$REGISTRY/linedesk-$service"
+            docker buildx imagetools inspect "$image@$digest" >/dev/null 2>&1 || build "$image@$digest is no longer in GHCR"
+            echo "$service=$digest" >> release-images.txt
+          done
+          # The release tag on the same manifest (no new index, so the digest stays): the staging cleanup keeps tagged
+          # versions, so the release can be pulled again later. If tagging fails (or the cleanup deleted a version
+          # meanwhile), build instead.
+          for service in $IMAGES; do
+            image="$REGISTRY/linedesk-$service"
+            digest=$(sed -n "s/^$service=//p" release-images.txt)
+            docker buildx imagetools create --prefer-index=false --tag "$image:$TAG" "$image@$digest" || build "could not tag $image@$digest"
+            tagged=$(docker buildx imagetools inspect "$image:$TAG" --format '{{json .Manifest}}' | jq -r .digest) || tagged=""
+            [ "$tagged" = "$digest" ] || build "$image:$TAG is ${tagged:-missing}, not $digest"
+          done
+          cat release-images.txt
+      - uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+        if: steps.reuse.outputs.build == 'true'
+        with:
+          version: 2.103.10 # the Depot CLI, pinned: this job has OIDC and packages: write
+      - name: Build and push the images
+        if: steps.reuse.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT_PROJECT_ID: vh7brvzhqk # linedesk-production
+          TAG: ${{ steps.tag.outputs.tag }}
+          SHA: ${{ steps.tag.outputs.sha }}
+          # The web image's source maps go to Sentry (docs/ci.md, "Sentry source maps"); without the secret, skipped.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_WEB_SOURCEMAPS_TOKEN }}
+        run: |
+          export REGISTRY="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" TAG
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          sentry=()
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            sentry=(--set web.secrets=id=sentry_auth_token,env=SENTRY_AUTH_TOKEN --set web.args.SENTRY_ORG=linedesk --set web.args.SENTRY_PROJECT=linedesk-web)
+          fi
+          depot bake -f docker-bake.hcl --pull --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" \
+            --metadata-file "$RUNNER_TEMP/images.json" --push
+          printf 'tag=%s\ncommit=%s\n' "$TAG" "$SHA" > release-images.txt
+          for service in $IMAGES; do
+            digest=$(jq -r --arg s "$service" '.[$s]."containerimage.digest"' "$RUNNER_TEMP/images.json")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $service"; exit 1; }
+            echo "$service=$digest" >> release-images.txt
+          done
+          cat release-images.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-images
+          path: release-images.txt
+          retention-days: 30
+
+  # The release tag, once the images are built (the server finds the release by it). Its own job: the deploy job's
+  # token goes to the server and must only read.
+  tag:
+    needs: images
+    if: github.repository == 'linedesk/linedesk'
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release tag
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.images.outputs.tag }}
+          SHA: ${{ needs.images.outputs.sha }}
+        run: |
+          # gh prints the 404 body on stdout, so only a successful lookup counts as an existing tag.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null) || existing=""
+          if [ -z "$existing" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" --silent
+          elif [ "$existing" != "$SHA" ]; then
+            echo "$TAG already names $existing, not $SHA"; exit 1
+          fi
+          echo "tagged $SHA as $TAG"
+
+  deploy:
+    needs: [images, tag]
+    if: github.repository == 'linedesk/linedesk'
+    runs-on: depot-ubuntu-24.04
+    environment: production # the deploy key and the hosts; only the branch production
+    # Up to 30 minutes for the passkey OK, the pull, the update and, when LiveKit, SIP, Redis or Postgres changed and
+    # calls are running, up to 30 minutes for a moment without calls (the old voice agent finishes its calls in the
+    # background).
+    timeout-minutes: 80
+    # The token the server reads with: the repository (contents), this run and its artifact (actions), the images
+    # (packages). It expires when the job ends.
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    steps:
+      - name: Send the release to the server
+        env:
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+          HOST: ${{ secrets.PRODUCTION_HOST }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.images.outputs.tag }}
+        run: |
+          echo "::add-mask::${HOST#*@}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The server's output (scripts/deploy.sh, container logs on a failure) is not shown: this log is public. It
+          # is in deploy.log on the server. Its checks (receive-release.sh, on stderr) show here.
+          status=0
+          printf 'user=%s\ntoken=%s\n' "$GITHUB_ACTOR" "$GH_TOKEN" |
+            ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 "$HOST" "$TAG $GITHUB_RUN_ID" \
+            > "$RUNNER_TEMP/release.out" || status=$?
+          # The maintainer's signed OK (the server printed it once it had it), for the voice servers' own check.
+          approval=$(sed -n 's/^LINEDESK-APPROVAL \([A-Za-z0-9_-]*\)$/\1/p' "$RUNNER_TEMP/release.out" | tail -1)
+          [ -z "$approval" ] || echo "::add-mask::$approval"
+          printf '%s' "$approval" > "$RUNNER_TEMP/approval"
+          rm -f "$RUNNER_TEMP/release.out"
+          [ "$status" = 0 ] || { echo "the server ended with exit $status (its deploy.log has the details)"; exit "$status"; }
+      - name: Check the site answers
+        run: |
+          for _ in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE/v1/auth-methods" || true)
+            [ "$code" = 200 ] && { echo "up"; exit 0; }
+            sleep 5
+          done
+          echo "site did not answer 200 after the deploy" && exit 1
+      # Voice servers (docs/hosting.md, "Separate voice servers"): after the app server and its check, so a new agent
+      # meets the new API. The same deploy key and receiver (scripts/receive-release.sh checks every release itself, also there).
+      # PRODUCTION_VOICE_HOSTS (a secret of the environment, so the addresses are masked in this public log): user@address
+      # of each, space-separated (empty or unset: none); PRODUCTION_VOICE_KNOWN_HOSTS: their keys. The servers' output
+      # stays in their deploy.log, as above.
+      - name: Send the release to the voice servers
+        env:
+          VOICE_HOSTS: ${{ secrets.PRODUCTION_VOICE_HOSTS }}
+          VOICE_KNOWN_HOSTS: ${{ secrets.PRODUCTION_VOICE_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.images.outputs.tag }}
+        run: |
+          [ -n "$VOICE_HOSTS" ] || { echo "no voice servers (PRODUCTION_VOICE_HOSTS is empty)"; exit 0; }
+          printf '%s\n' "$VOICE_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          set -f # no file name expansion of the variable
+          status=0 i=0
+          for host in $VOICE_HOSTS; do
+            i=$((i + 1))
+            echo "::add-mask::$host"
+            echo "::add-mask::${host#*@}"
+            [[ "$host" =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9.:-]+$ ]] || { echo "voice server $i: not user@address"; status=1; continue; }
+            echo "::group::voice server $i"
+            printf 'user=%s\ntoken=%s\napproval=%s\n' "$GITHUB_ACTOR" "$GH_TOKEN" "$(cat "$RUNNER_TEMP/approval" 2>/dev/null)" |
+              ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 -- "$host" "$TAG $GITHUB_RUN_ID" \
+              > /dev/null || { echo "voice server $i: exit $? (its deploy.log has the details)"; status=1; }
+            echo "::endgroup::"
+          done
+          exit "$status"

@@ -1,6 +1,7 @@
 // Server admin › Users › Add user: puts someone into a workspace with a role (action user.invite). A new address gets an
 // account and one email to sign in and join; an account whose address is confirmed joins at once. Only a server
-// admin may be added without a workspace. A primary button in the page header opens the form as a dialog.
+// admin may be added without a workspace. A primary button in the page header opens the form as a sub page of Users
+// (`#admin/users?add`, LIN-957): Back and Esc return to the list, a reload keeps it open.
 import { type MembershipRole, membershipRoles, type UserInviteData } from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { type FormEvent, useState } from 'react'
@@ -9,7 +10,9 @@ import { i18n } from '../i18n/index.tsx'
 import { emailError } from '../sign-in-code.ts'
 import { roleLabel } from '../team/team-model.ts'
 import { Checkbox, Select } from '../ui/controls.tsx'
+import { useDialogFlag } from '../shell/dialogAddress.ts'
 import { Dialog, FormField, FormMessage, Input } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { NO_PASSWORD_MANAGER } from '../ui/passwordManager.ts'
 import { Button } from '../ui/kit.tsx'
 import { adminGrantText, EnrolmentCodeDialog, enrolmentOf, type PasskeyEnrolment } from './actions.tsx'
@@ -160,11 +163,11 @@ export function AddUser({ workspaces, users, toast, reload, headActions }: Props
     role: 'member',
     admin: false,
   })
-  const [shown, setShown] = useState(false)
+  const [shown, showForm, hideForm] = useDialogFlag('add')
   const [form, setForm] = useState<Form>(blank)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
-  /** Adding a server admin asks once more, in its own dialog. */
+  /** Adding a server admin asks once more, in its own dialog over the page. */
   const [confirmingAdmin, setConfirmingAdmin] = useState(false)
   const [enrolment, setEnrolment] = useState<{ who: string; enrolment: PasskeyEnrolment } | null>(null)
   const noWorkspace = form.workspaceId === NONE
@@ -172,9 +175,14 @@ export function AddUser({ workspaces, users, toast, reload, headActions }: Props
 
   const close = () => {
     if (busy) return
-    setShown(false)
+    hideForm()
+  }
+  // Each time it opens, the form starts empty (also after the browser's Back closed it half filled).
+  const openForm = () => {
     setForm(blank())
     setErrors({})
+    setConfirmingAdmin(false)
+    showForm()
   }
   const set = (patch: Partial<Form>) => {
     setForm(f => {
@@ -224,8 +232,7 @@ export function AddUser({ workspaces, users, toast, reload, headActions }: Props
       // The list shows them before the dialog closes (design principle 13).
       await reload()
       setBusy(false)
-      setShown(false)
-      setForm(blank())
+      hideForm()
       toast(addedText(data))
     } catch (err) {
       setErrors({ form: errorText(err) })
@@ -240,19 +247,14 @@ export function AddUser({ workspaces, users, toast, reload, headActions }: Props
       )}
       {headActions &&
         createPortal(
-          <Button
-            size="sm"
-            variant="primary"
-            icon="plus"
-            title={t('admin.addUser.openTip')}
-            onClick={() => setShown(true)}
-          >
+          <Button size="sm" variant="primary" icon="plus" title={t('admin.addUser.openTip')} onClick={openForm}>
             {t('admin.addUser.open')}
           </Button>,
           headActions,
         )}
-      {shown && !confirmingAdmin && (
-        <Dialog
+      {shown && (
+        <SubPage
+          back={t('admin.sections.users.label')}
           title={t('admin.addUser.title')}
           onClose={close}
           onSubmit={submit}
@@ -327,9 +329,9 @@ export function AddUser({ workspaces, users, toast, reload, headActions }: Props
             {t('admin.addUser.serverAdmin')}
           </Checkbox>
           {errors.form && <FormMessage>{errors.form}</FormMessage>}
-        </Dialog>
+        </SubPage>
       )}
-      {confirmingAdmin && (
+      {shown && confirmingAdmin && (
         <Dialog
           title={t('admin.addUser.confirmAdmin.title')}
           description={adminGrantText(form.email.trim())}

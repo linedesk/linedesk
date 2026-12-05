@@ -87,44 +87,35 @@ describe('collectors', () => {
       expect(phoneCollector('callback number', country).instructions).toMatch(/corrects only part of the number/)
   })
 
-  it('names need the last name spelled, and the spelling wins', () => {
-    const asked = nameCollector.parse({ first_name: 'Dana', last_name: 'Reese' })
-    expect(asked.ok).toBe(false)
-    if (!asked.ok) expect(asked.problem).toMatch(/spell the last name/)
-    const spelled = nameCollector.parse({ first_name: 'dana', last_name: 'Reese', last_name_spelled: 'R U I Z' })
-    expect(spelled).toEqual({ ok: true, value: { first: 'Dana', last: 'Ruiz', checkSpelling: true } })
-    if (spelled.ok) expect(nameCollector.readBack(spelled.value)).toBe('Dana Ruiz, last name spelled R, U, I, Z')
-    expect(nameCollector.parse({ first_name: '12345', last_name: 'x', last_name_spelled: 'a b' }).ok).toBe(false)
-    expect(nameCollector.parse({ first_name: 'null', last_name: 'Ruiz' }).ok).toBe(false)
-  })
-
-  it('the name is spelled back only when the spelling differs from the name as heard (LIN-386)', () => {
-    const read = (args: { first_name: string; last_name: string; last_name_spelled: string }) => {
-      const parsed = nameCollector.parse(args)
-      if (!parsed.ok) throw new Error(parsed.problem)
-      return nameCollector.readBack(parsed.value)
-    }
-    // Heard as spelled: the caller just spelled it, so the name alone.
-    expect(read({ first_name: 'Dana', last_name: 'Ruiz', last_name_spelled: 'R U I Z' })).toBe('Dana Ruiz')
-    expect(read({ first_name: 'Sean', last_name: "O'Brien", last_name_spelled: 'O apostrophe B R I E N' })).toBe(
-      "Sean O'Brien",
-    )
-    // Heard differently, or not heard at all: unsure, so spelled back.
-    expect(read({ first_name: 'Sean', last_name: 'Smith', last_name_spelled: 'S M Y T H E' })).toBe(
-      'Sean Smythe, last name spelled S, M, Y, T, H, E',
-    )
-    expect(read({ first_name: 'Dana', last_name: '', last_name_spelled: 'R U I Z' })).toBe(
-      'Dana Ruiz, last name spelled R, U, I, Z',
-    )
-    const sure = nameCollector.parse({
-      first_name: 'Jürgen',
-      last_name: 'Haselbach',
-      last_name_spelled: 'H A S E L B A C H',
+  it('a name is taken exactly as said: never spelled, never read back or confirmed', () => {
+    expect(nameCollector.parse({ first_name: 'max', last_name: 'mustermann' })).toEqual({
+      ok: true,
+      value: { first: 'Max', last: 'Mustermann' },
     })
-    if (sure.ok)
-      expect(nameCollector.readBackInLanguage!(sure.value)).toBe(
-        'Read the name "Jürgen Haselbach" back to the caller in the language you are speaking, and ask if it is right.',
-      )
+    expect(nameCollector.asSaid).toBe(true)
+    expect(nameCollector.instructions).toMatch(/never ask them to repeat, spell or confirm it/)
+    expect(nameCollector.ask).toBe('Ask for their name.')
+    expect(nameCollector.instructions).toMatch(/one name alone is fine/)
+    expect(Object.keys((nameCollector.parameters as unknown as { shape: object }).shape)).toEqual([
+      'first_name',
+      'last_name',
+    ])
+    // One name alone is taken as it is (Jaleel's call, 2026-12-04): never asked for the other part.
+    expect(nameCollector.parse({ first_name: 'lilo', last_name: '' })).toEqual({
+      ok: true,
+      value: { first: 'Lilo', last: '' },
+    })
+    expect(nameCollector.display({ first: 'Lilo', last: '' })).toBe('Lilo')
+    expect(nameCollector.parse({ first_name: '', last_name: 'hasim' })).toEqual({
+      ok: true,
+      value: { first: '', last: 'Hasim' },
+    })
+    expect(nameCollector.parse({ first_name: '', last_name: '' }).ok).toBe(false)
+    expect(nameCollector.parse({ first_name: '12345', last_name: 'x' }).ok).toBe(false)
+    expect(nameCollector.parse({ first_name: 'null', last_name: 'Ruiz' })).toEqual({
+      ok: true,
+      value: { first: '', last: 'Ruiz' },
+    })
   })
 
   it('emails are checked and spelled back', () => {
@@ -267,7 +258,8 @@ describe('a question during a step (LIN-103)', () => {
       partial: '503 555',
     })
     const told = describeOutcome(reply.outcome!)
-    expect(told).toContain('the caller asked: "Which date is Wednesday next week?"')
+    expect(told).toContain('the caller said: "Which date is Wednesday next week?"')
+    expect(told).toContain('do not repeat their words back')
     expect(told).toContain('get it again with the same tool')
     expect(outcomeEvent(reply.outcome!)).toBe("Callback number paused for the caller's question")
   })

@@ -52,9 +52,6 @@ export function ContactSide({ call, onOpen, toast, onToggleBlock, onChange }: Pr
     <>
       {contact?.blocked_at && <Badge>{t('call.contact.blocked')}</Badge>}
       {call.spam_likely && <Badge title={t('call.contact.spamLikelyTitle')}>{t('call.contact.spamLikely')}</Badge>}
-      {call.caller_attestation && call.caller_attestation !== 'A' && (
-        <Badge title={t('call.contact.notVerifiedTitle')}>{t('call.contact.notVerified')}</Badge>
-      )}
     </>
   )
   return (

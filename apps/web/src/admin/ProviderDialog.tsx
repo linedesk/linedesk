@@ -1,4 +1,5 @@
-// The one editor of a provider (LIN-158), wherever it opens (Server admin › Providers, the install walkthrough): its
+// The one editor of a provider (LIN-158), wherever it opens: in Server admin › Providers a sub page of its own
+// (`#admin/providers?provider=<name>`, LIN-957), in the install walkthrough a dialog. It shows its
 // status with when it was tested, how to get a key (open until it works), the keys as a form (ProviderForm), Test again
 // (the free key check) and Try it (a real round trip, TryOut.tsx). Save stores what changed (provider.setKeys) and then
 // tests the keys: one loading state on the primary button meanwhile; when the keys work the dialog closes and a toast
@@ -10,6 +11,7 @@ import {
   type ProviderPreset,
   type ProviderTestData,
   providerCategoryLabel,
+  providerFieldHelp,
   providerFieldLabel,
   providerGuide,
   providerHelp,
@@ -21,7 +23,8 @@ import { useFormat, useT } from '@linedesk/i18n/react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { brandName } from '../brand.ts'
 import { Switch } from '../ui/controls.tsx'
-import { Dialog, FormField, Input, SecretInput } from '../ui/form.tsx'
+import { FormField, Input, SecretInput } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { LinkButton } from '../ui/AppLink.tsx'
 import { Button, Icon, Note } from '../ui/kit.tsx'
 import { PhoneInput } from '../ui/PhoneInput.tsx'
@@ -344,7 +347,8 @@ export function ProviderDialog(props: Props) {
     )
 
   return (
-    <Dialog
+    <SubPage
+      back={t('admin.sections.providers.label')}
       title={provider.label}
       description={t('admin.providerDialog.description', {
         category: providerCategoryLabel(provider.category, i18n()),
@@ -408,7 +412,7 @@ export function ProviderDialog(props: Props) {
       {tryKind && inUse && (connected || result?.ok) && !dirty && (
         <TryOut kind={tryKind} primary={false} onTried={reload} />
       )}
-    </Dialog>
+    </SubPage>
   )
 }
 
@@ -562,6 +566,7 @@ function ProviderInput(props: InputProps) {
   const { id, provider, field, value, error, disabled, autoFocus, keysUrl, fresh, onChange } = props
   const keysLabel = props.keysLabel ?? t('admin.providerDialog.getKey')
   const label = providerFieldLabel(provider.provider, field.field, i18n())
+  const help = providerFieldHelp(provider.provider, field.field, i18n()) ?? undefined
   const fromServer = field.source === 'env' && <ServerSet />
   const getKey = keysUrl && (
     <a
@@ -592,7 +597,7 @@ function ProviderInput(props: InputProps) {
     )
   }
   return (
-    <FormField id={id} label={label} aside={aside} error={error}>
+    <FormField id={id} label={label} aside={aside} description={help} error={error}>
       {field.secret ? (
         <SecretInput
           id={id}

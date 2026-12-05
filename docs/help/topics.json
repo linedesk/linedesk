@@ -1,0 +1,20 @@
+[
+  { "id": "start", "section": "use", "title": "Get started", "description": "How Linedesk answers your calls, your first setup and test call, and going live." },
+  { "id": "assistant", "section": "use", "title": "Your assistant", "description": "What the assistant says, knows and sounds like." },
+  { "id": "calls", "section": "use", "title": "Calls and booking", "description": "Transfers, appointments, opening hours, texts and outbound calls." },
+  { "id": "inbox", "section": "use", "title": "Inbox and contacts", "description": "Work through your calls, remind, assign, listen live, and keep your contacts." },
+  { "id": "numbers", "section": "use", "title": "Phone numbers", "description": "Get a number, forward the one you have, or connect your own phone system." },
+  { "id": "after-call", "section": "use", "title": "Emails and integrations", "description": "Call emails, notifications, and the apps and AI agents that get your calls." },
+  { "id": "workspace", "section": "use", "title": "Workspace and account", "description": "Team, billing, recordings, sign-in and the apps for phone and desktop." },
+
+  { "id": "partner-start", "section": "partners", "title": "Start", "description": "How the white-label partner cloud works, and how to set it up." },
+  { "id": "partner-clients", "section": "partners", "title": "Clients", "description": "Add client workspaces, set their limits, and support them." },
+  { "id": "partner-brand", "section": "partners", "title": "Your brand", "description": "Your name, logo, domain, email sender and AI keys." },
+  { "id": "partner-billing", "section": "partners", "title": "Team and billing", "description": "Your partner team and your partner bill." },
+
+  { "id": "dev-install", "section": "developers", "title": "Install", "description": "Requirements, the one-command install, and step-by-step guides per server provider." },
+  { "id": "dev-configure", "section": "developers", "title": "Configure", "description": "Domain, HTTPS, phone carrier, speech, AI model, voice, email and sign-in." },
+  { "id": "dev-run", "section": "developers", "title": "Run", "description": "Updates, backups, firewall, voice servers and troubleshooting." },
+  { "id": "dev-api", "section": "developers", "title": "API and integrations", "description": "REST API, MCP server, webhooks and outbound calls." },
+  { "id": "dev-contribute", "section": "developers", "title": "Build and contribute", "description": "Run Linedesk locally, how it is built, and how to contribute." }
+]

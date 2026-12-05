@@ -23,7 +23,10 @@ case "$DATABASE_URL" in
     exit 1
     ;;
 esac
-if [ -z "$ELECTRIC_SECRET" ] || [ "$ELECTRIC_SECRET" = "dev-electric-secret-change-me" ]; then
+# Without Electric (READ_SYNC=poll, docker-compose.no-electric.yml) its secret is not used.
+# Read as the API reads it (poll-sync.ts readSyncMode): leading and trailing spaces dropped, any case.
+read_sync=$(printf '%s' "${READ_SYNC:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr 'A-Z' 'a-z')
+if [ "$read_sync" != "poll" ] && { [ -z "$ELECTRIC_SECRET" ] || [ "$ELECTRIC_SECRET" = "dev-electric-secret-change-me" ]; }; then
   echo "ELECTRIC_SECRET is not set or still the development value. Put a random value in .env, e.g. the output of: openssl rand -hex 24" >&2
   exit 1
 fi

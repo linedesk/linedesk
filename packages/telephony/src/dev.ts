@@ -6,6 +6,7 @@ import {
   type RequirementGroup,
   type TelephonyProvider,
 } from './provider.ts'
+import { devRegulatory } from './dev-regulatory.ts'
 import { telnyxRequirementGroupUrl } from './telnyx.ts'
 
 /** Country calling codes of the countries `dev` hands out numbers in outside the NANP (Germany; GB and IE for tests). */
@@ -56,9 +57,12 @@ const DEV_AREA_CODES: Record<string, string> = { heidelberg: '6221', dossenheim:
 
 export const devProvider: TelephonyProvider = {
   name: 'dev',
+  regulatory: devRegulatory,
   async searchNumbers({ country, areaCode = '503', limit = 3, numberType }) {
     // A national number (Germany 032) has no area code; LINEDESK_DEV_NO_FREE_AREA_CODES=32 tries "none in stock".
     if (numberType === 'national') areaCode = '32'
+    // A toll-free number: 800 (LINEDESK_DEV_NO_FREE_AREA_CODES=800 tries "none in stock").
+    if (numberType === 'toll_free') areaCode = '800'
     if (devNoFreeAreaCodes().includes(areaCode)) return []
     const callingCode = DEV_CALLING_CODES[country]
     if (callingCode)

@@ -6,9 +6,9 @@
 // --remove deletes that trunk and dispatch rule (teardown); the number stays in the carrier account.
 // Usage: pnpm --filter @linedesk/agent setup-oncall-test <+1NUMBER> [--answer accept|decline|no-answer] | --remove
 //   in the agent container: node src/setup-oncall-test.ts <+1NUMBER> [--answer ...]
+import { inboundAllowlistFromEnv } from '@linedesk/telephony'
 import { RoomAgentDispatch, RoomConfiguration } from 'livekit-server-sdk'
 import { AGENT_NAME, runScript } from './env.ts'
-import { inboundAllowlistFromEnv } from './inbound-allowlist.ts'
 import { ONCALL_RESPONDER_SOURCE, type OnCallResponderMetadata } from './oncall-responder.ts'
 import { parseSetupOnCallTestArgs } from './setup-args.ts'
 import { ensureInboundTrunk, INBOUND_TRUNK_NAME, sipClient, srtpPolicyFromEnv } from './sip-trunks.ts'

@@ -49,6 +49,55 @@ describe('business hours', () => {
     ).toBe(200)
   })
 
+  test('a day may have several spans (a lunch break); they are read back sorted and must not overlap', async () => {
+    const ws = await createWorkspace('Lunch Break Plumbing')
+    const lunch = [1, 2, 3, 4, 5].flatMap(weekday => [
+      { weekday, start: '13:00', end: '17:00' },
+      { weekday, start: '08:00', end: '12:00' },
+    ])
+    expect((await act(ws.owner, 'businessHours.set', { hours: lunch })).status).toBe(200)
+    const saved = (await act(ws.owner, 'workspace.getSettings', {})).body.data.businessHours
+    expect(saved).toHaveLength(10)
+    expect(saved.slice(0, 2)).toEqual([
+      { weekday: 1, start: '08:00', end: '12:00' },
+      { weekday: 1, start: '13:00', end: '17:00' },
+    ])
+    // Touching spans are fine; overlapping ones are refused and leave the saved hours alone.
+    const touching = [
+      { weekday: 6, start: '08:00', end: '12:00' },
+      { weekday: 6, start: '12:00', end: '14:00' },
+    ]
+    expect((await act(ws.owner, 'businessHours.set', { hours: touching })).status).toBe(200)
+    const overlapping = [
+      { weekday: 6, start: '08:00', end: '12:30' },
+      { weekday: 6, start: '12:00', end: '14:00' },
+    ]
+    expect((await act(ws.owner, 'businessHours.set', { hours: overlapping })).status).toBe(422)
+    // The same times on two different days do not overlap.
+    const twoDays = [
+      { weekday: 1, start: '08:00', end: '12:00' },
+      { weekday: 2, start: '08:00', end: '12:00' },
+    ]
+    expect((await act(ws.owner, 'businessHours.set', { hours: twoDays })).status).toBe(200)
+  })
+
+  test('with a lunch break the agent hears both spans of the day', async () => {
+    const ws = await createWorkspace('Agent Lunch Plumbing')
+    await db
+      .update(workspace_settings)
+      .set({ timezone: 'America/Los_Angeles', business_hours_on: true })
+      .where(eq(workspace_settings.workspace_id, ws.id))
+    const lunch = [1, 2, 3, 4, 5].flatMap(weekday => [
+      { weekday, start: '08:00', end: '12:00' },
+      { weekday, start: '13:00', end: '17:00' },
+    ])
+    await act(ws.owner, 'businessHours.set', { hours: lunch })
+    const { body } = await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })
+    expect(body.data.businessHours.summary).toMatch(
+      /^Opening hours: Monday to Friday 8:00 AM–12:00 PM and 1:00 PM–5:00 PM\. /,
+    )
+  })
+
   test('the agent gets them with each call; without hours it gets null', async () => {
     const ws = await createWorkspace('Agent Hours Plumbing')
     const first = await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })
@@ -70,13 +119,13 @@ describe('business hours', () => {
       timeZone: 'America/Los_Angeles',
       weekly: weekdays,
       openNow: expect.any(Boolean),
-      summary: expect.stringMatching(
-        /^Opening hours: Monday to Friday 7:00 AM–6:00 PM\. (Open now|Closed now)/,
-      ),
+      summary: expect.stringMatching(/^Opening hours: Monday to Friday 7:00 AM–6:00 PM\. (Open now|Closed now)/),
     })
     // Turned off again: nothing about hours, though they stay saved.
     await act(ws.owner, 'workspace.updateSettings', { businessHoursOn: false })
-    expect((await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })).body.data.businessHours).toBeNull()
+    expect(
+      (await act(agent(), 'call.start', { from: randomNumber(), to: ws.number })).body.data.businessHours,
+    ).toBeNull()
     expect((await act(ws.owner, 'workspace.getSettings', {})).body.data.businessHours).toHaveLength(5)
   })
 

@@ -1,7 +1,9 @@
 // Server admin › Partners, a partner row's "Review brand…" (docs/white-label.md, S4; security review of #1111, M-2): the
 // partner's brand, the change it waits to have reviewed next to the version its clients see now. An instance admin
 // approves a change (clients and their emails get it from then on) or removes the brand (clients see this server's
-// again), each with a reason for the audit log. A brand that waits puts its partner on the "Waiting for approval" view.
+// again), each with an optional reason for the audit log. The language model checks every change first and approves it
+// without serious concerns; only a change it flagged or could not check waits and puts its partner on the "Waiting for
+// approval" view, with the model's concerns in this dialog.
 import {
   PARTNER_BRAND_REVIEW_CODES,
   type PartnerBrand,
@@ -14,9 +16,9 @@ import { type FormEvent, useState } from 'react'
 import { changedFields, type ReviewedField } from '../partner/brandChanges.ts'
 import { useSupportAccess } from '../supportAccess.ts'
 import { Dialog, FormField, FormMessage, Textarea } from '../ui/form.tsx'
-import { Badge, Button, cx } from '../ui/kit.tsx'
+import { Badge, Button, cx, Note } from '../ui/kit.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { runAdmin } from './api.ts'
-import { reasonProblem } from './billingModel.ts'
 import { errorText } from './notify.ts'
 import { day, EMPTY } from './parts.tsx'
 import './partner-brands.css'
@@ -34,8 +36,9 @@ function reviewErrorText(err: unknown, t: ReturnType<typeof useT>) {
 }
 
 /**
- * One partner's brand in a dialog: what waits for review next to what clients see now, with Approve and Remove brand.
- * Both ask why (ReviewDialog) and close this one when done.
+ * One partner's brand on a sub page of Partners (`#admin/partners?brand=<partner id>`, LIN-957): what waits for review
+ * next to what clients see now, with Approve and Remove brand. Both offer an optional reason (ReviewDialog, a dialog
+ * over the page) and close the page when done.
  */
 export function BrandDialog({
   brand,
@@ -49,59 +52,94 @@ export function BrandDialog({
   const t = useT()
   const supportAccess = useSupportAccess()
   const [asking, setAsking] = useState<'approve' | 'reset' | null>(null)
-  if (asking) return <ReviewDialog brand={brand} action={asking} onClose={() => setAsking(null)} onDone={onDone} />
   return (
-    <Dialog
-      size="lg"
-      title={t('admin.partners.brandTitle', { name: brand.partner })}
-      description={t('admin.partners.brandDescription')}
-      onClose={onClose}
-      footer={
-        <>
-          <Button
-            variant="ghost"
-            disabled={supportAccess}
-            title={t('admin.partners.brands.resetTip', { name: brand.partner })}
-            onClick={() => setAsking('reset')}
-          >
-            {t('admin.partners.brands.reset')}
-          </Button>
-          {brand.state !== 'approved' && (
+    <>
+      <SubPage
+        back={t('admin.sections.partners.label')}
+        size="lg"
+        title={t('admin.partners.brandTitle', { name: brand.partner })}
+        description={t('admin.partners.brandDescription')}
+        onClose={onClose}
+        footer={
+          <>
             <Button
-              variant="primary"
+              variant="ghost"
               disabled={supportAccess}
-              title={t('admin.partners.brands.approveTip', { name: brand.partner })}
-              onClick={() => setAsking('approve')}
+              title={t('admin.partners.brands.resetTip', { name: brand.partner })}
+              onClick={() => setAsking('reset')}
             >
-              {t('admin.partners.brands.approve')}
+              {t('admin.partners.brands.reset')}
             </Button>
+            {brand.state !== 'approved' && (
+              <Button
+                variant="primary"
+                disabled={supportAccess}
+                title={t('admin.partners.brands.approveTip', { name: brand.partner })}
+                onClick={() => setAsking('approve')}
+              >
+                {t('admin.partners.brands.approve')}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="apb-head">
+          <StateBadge brand={brand} />
+          <span className="adm-sub">{t('admin.partners.brands.changedAt', { day: day(brand.updatedAt) })}</span>
+        </div>
+        <AiReviewNote brand={brand} />
+        <div className="apb-versions">
+          {brand.state !== 'approved' && (
+            <Version
+              title={t('admin.partners.brands.draft')}
+              brand={brand.draft}
+              changed={new Set(changedFields(brand.draft, brand.approved))}
+            />
           )}
-        </>
-      }
-    >
-      <div className="apb-head">
-        <StateBadge brand={brand} />
-        <span className="adm-sub">{t('admin.partners.brands.changedAt', { day: day(brand.updatedAt) })}</span>
-      </div>
-      <div className="apb-versions">
-        {brand.state !== 'approved' && (
-          <Version
-            title={t('admin.partners.brands.draft')}
-            brand={brand.draft}
-            changed={new Set(changedFields(brand.draft, brand.approved))}
-          />
-        )}
-        <Version title={t('admin.partners.brands.approved')} brand={brand.approved} at={brand.approvedAt} />
-      </div>
-    </Dialog>
+          <Version title={t('admin.partners.brands.approved')} brand={brand.approved} at={brand.approvedAt} />
+        </div>
+      </SubPage>
+      {asking && <ReviewDialog brand={brand} action={asking} onClose={() => setAsking(null)} onDone={onDone} />}
+    </>
   )
 }
 
 function StateBadge({ brand }: { brand: PartnerBrandReview }) {
   const t = useT()
-  if (brand.state === 'approved') return <Badge tone="ok">{t('admin.partners.brands.stateApproved')}</Badge>
+  if (brand.state === 'approved')
+    return (
+      <Badge tone="ok">
+        {t(
+          brand.aiReview?.state === 'approved'
+            ? 'admin.partners.brands.stateAiApproved'
+            : 'admin.partners.brands.stateApproved',
+        )}
+      </Badge>
+    )
+  if (brand.aiReview?.state === 'checking')
+    return <Badge tone="outline">{t('admin.partners.brands.stateChecking')}</Badge>
   if (brand.state === 'pending') return <Badge tone="info">{t('admin.partners.brands.statePending')}</Badge>
   return <Badge tone="outline">{t('admin.partners.brands.stateNone')}</Badge>
+}
+
+/** Why a change waits for a person: the automatic check's concerns, or that it could not check. */
+function AiReviewNote({ brand }: { brand: PartnerBrandReview }) {
+  const t = useT()
+  const review = brand.aiReview
+  if (brand.state === 'approved' || !review) return null
+  if (review.state === 'checking') return <Note>{t('admin.partners.brands.aiChecking')}</Note>
+  if (review.state === 'flagged')
+    return (
+      <Note tone="warning" title={t('admin.partners.brands.aiFlagged')}>
+        <ul className="apb-concerns">
+          {review.concerns.map(c => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      </Note>
+    )
+  if (review.state === 'held') return <Note>{t('admin.partners.brands.aiHeld')}</Note>
+  return <Note>{t('admin.partners.brands.aiFailed')}</Note>
 }
 
 /**
@@ -161,7 +199,7 @@ function Version({
   )
 }
 
-/** Approve or remove a brand: both ask why, and the reason is kept in the audit log. */
+/** Approve or remove a brand: both offer a reason (optional), kept in the audit log. */
 function ReviewDialog({
   brand,
   action,
@@ -182,9 +220,10 @@ function ReviewDialog({
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const why = reasonProblem(reason)
+    const why = reason.trim().length > 500 ? t('admin.bills.reason.long') : null
     setReasonError(why)
     if (why || busy) return
+    const note = reason.trim() || undefined
     setProblem(null)
     setBusy(true)
     try {
@@ -193,9 +232,9 @@ function ReviewDialog({
           partnerId: brand.partnerId,
           revision: brand.revision,
           contentHash: brand.contentHash,
-          reason: reason.trim(),
+          reason: note,
         })
-      else await runAdmin('partnerBrand.reset', { partnerId: brand.partnerId, reason: reason.trim() })
+      else await runAdmin('partnerBrand.reset', { partnerId: brand.partnerId, reason: note })
       await onDone(
         t(approve ? 'admin.partners.brands.approveDone' : 'admin.partners.brands.resetDone', {
           name: brand.partner,
@@ -230,7 +269,7 @@ function ReviewDialog({
       <FormField
         id="apb-reason"
         label={t('admin.bills.reason.label')}
-        aside={t('admin.bills.reason.aside')}
+        aside={t('admin.partners.brands.reasonAside')}
         error={reasonError}
       >
         <Textarea

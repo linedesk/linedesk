@@ -46,9 +46,11 @@ type Props = {
   opening: boolean
   /** The store the installed app opened with: connected at once where Connect works. */
   openShop: string | null
+  /** Why Connect is disabled here (support access, useConnectBlocked), else null: the buttons show, disabled. */
+  blocked: string | null
 }
 
-export function ShopifyNotConnected({ canEdit, toast, connect, opening, openShop }: Props) {
+export function ShopifyNotConnected({ canEdit, toast, connect, opening, openShop, blocked }: Props) {
   const t = useT()
   const setup = useQuery(SHOPIFY_SETUP, loadShopifySetup)
   const [asking, setAsking] = useState(false)
@@ -58,11 +60,11 @@ export function ShopifyNotConnected({ canEdit, toast, connect, opening, openShop
   useEffect(() => {
     // Only the store this workspace asked for and that is ready: a hand-made link connects nothing by itself.
     const asked = data?.request
-    if (!openShop || !canEdit || started.current || data?.way !== 'connect') return
+    if (!openShop || !canEdit || blocked || started.current || data?.way !== 'connect') return
     if (asked?.shop !== openShop || asked.status !== 'ready') return
     started.current = true
     connect(openShop)
-  }, [openShop, canEdit, data?.way, data?.request, connect])
+  }, [openShop, canEdit, blocked, data?.way, data?.request, connect])
 
   if (!data)
     return (
@@ -92,6 +94,7 @@ export function ShopifyNotConnected({ canEdit, toast, connect, opening, openShop
           way={data.way}
           connect={connect}
           opening={opening}
+          blocked={blocked}
           onAskAgain={() => setAsking(true)}
         />
         {dialog}
@@ -104,15 +107,22 @@ export function ShopifyNotConnected({ canEdit, toast, connect, opening, openShop
     return (
       <div className="ig-app-connect">
         <p className="help">{t('settings.integrations.app.shopify.appStore.text', { brand: brandName() })}</p>
-        <a
-          className="k-btn k-btn-primary k-btn-md"
-          href={data.appStoreUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={t('settings.integrations.app.shopify.appStore.buttonTip', { brand: brandName() })}
-        >
-          <span>{t('settings.integrations.app.shopify.appStore.button')}</span>
-        </a>
+        {blocked ? (
+          <Button variant="primary" disabled title={blocked}>
+            {t('settings.integrations.app.shopify.appStore.button')}
+          </Button>
+        ) : (
+          <a
+            className="k-btn k-btn-primary k-btn-md"
+            href={data.appStoreUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t('settings.integrations.app.shopify.appStore.buttonTip', { brand: brandName() })}
+          >
+            <span>{t('settings.integrations.app.shopify.appStore.button')}</span>
+          </a>
+        )}
+        {blocked && <p className="help">{blocked}</p>}
       </div>
     )
   const direct = data.way === 'connect'
@@ -125,16 +135,18 @@ export function ShopifyNotConnected({ canEdit, toast, connect, opening, openShop
       </p>
       <Button
         variant="primary"
-        disabled={opening}
+        disabled={opening || blocked !== null}
         onClick={() => (direct ? connect() : setAsking(true))}
         title={
-          direct
+          blocked ??
+          (direct
             ? t('settings.integrations.app.connectTip', { name })
-            : t('settings.integrations.app.shopify.request.openTip')
+            : t('settings.integrations.app.shopify.request.openTip'))
         }
       >
         {opening ? t('settings.integrations.app.opening', { name }) : t('settings.integrations.app.connect', { name })}
       </Button>
+      {blocked && <p className="help">{blocked}</p>}
       {dialog}
     </div>
   )
@@ -146,6 +158,7 @@ function RequestStatus({
   way,
   connect,
   opening,
+  blocked,
   onAskAgain,
 }: {
   request: ShopifySetupRequest
@@ -153,6 +166,7 @@ function RequestStatus({
   way: ShopifySetupStatusData['way']
   connect: (shop?: string) => void
   opening: boolean
+  blocked: string | null
   onAskAgain: () => void
 }) {
   const t = useT()
@@ -161,8 +175,9 @@ function RequestStatus({
     <Button
       size="sm"
       variant="ghost"
+      disabled={blocked !== null}
       onClick={onAskAgain}
-      title={t('settings.integrations.app.shopify.request.otherTip')}
+      title={blocked ?? t('settings.integrations.app.shopify.request.otherTip')}
     >
       {t('settings.integrations.app.shopify.request.other')}
     </Button>
@@ -175,7 +190,12 @@ function RequestStatus({
         action={
           canEdit && (
             <>
-              {request.installUrl && (
+              {request.installUrl && blocked && (
+                <Button size="sm" variant="primary" disabled title={blocked}>
+                  {t('settings.integrations.app.shopify.request.ready.install')}
+                </Button>
+              )}
+              {request.installUrl && !blocked && (
                 <a
                   className="k-btn k-btn-primary k-btn-sm"
                   href={request.installUrl}
@@ -187,9 +207,9 @@ function RequestStatus({
               {way === 'connect' && (
                 <Button
                   size="sm"
-                  disabled={opening}
+                  disabled={opening || blocked !== null}
                   onClick={() => connect(shop)}
-                  title={t('settings.integrations.app.shopify.request.ready.connectTip', { shop })}
+                  title={blocked ?? t('settings.integrations.app.shopify.request.ready.connectTip', { shop })}
                 >
                   {t('settings.integrations.app.shopify.request.ready.connect')}
                 </Button>

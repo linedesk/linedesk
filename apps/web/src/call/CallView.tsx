@@ -21,6 +21,7 @@ import { Avatar, Button, Icon } from '../ui/kit.tsx'
 import { LiveIndicator } from '../ui/LiveIndicator.tsx'
 import { registerContactPanel } from './contactPanel.ts'
 import { BookingCards } from './BookingCard.tsx'
+import { SentTexts } from './SentTexts.tsx'
 import { LiveCard } from './LiveCard.tsx'
 import { liveSession, useLiveSession } from './liveSession.ts'
 import { useLiveLines } from './useLiveLines.ts'
@@ -477,6 +478,7 @@ export function CallView({ call, segments, search, side, repeatCount = 1, canRev
               </Card>
               {canReview && <EvaluationCard call={call} />}
               <BookingCards callId={call.id} />
+              <SentTexts callId={call.id} />
               {turns ? (
                 <>
                   <div className="tr-h">

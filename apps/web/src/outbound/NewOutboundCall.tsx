@@ -13,7 +13,8 @@ import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react'
 import { useDefaultPhoneCountry } from '../phoneCountry.ts'
 import { useAssistants } from '../store.tsx'
 import { Select } from '../ui/controls.tsx'
-import { Dialog, FormField, Input, Textarea } from '../ui/form.tsx'
+import { FormField, Input, Textarea } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { confirmErrorText } from '../ui/DangerConfirmDialog.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { NO_PASSWORD_MANAGER } from '../ui/passwordManager.ts'
@@ -89,7 +90,8 @@ export function NewOutboundCall({ workspaceName, onClose, onDialled }: Props) {
     ...assistants.slice(1).map(a => ({ value: a.id, label: a.name })),
   ]
   return (
-    <Dialog
+    <SubPage
+      back={t('call.outbound.title')}
       title={t('call.outbound.new.title')}
       description={t('call.outbound.new.description', { assistant: assistants[0]?.name ?? '' })}
       onClose={busy ? () => {} : onClose}
@@ -194,6 +196,6 @@ export function NewOutboundCall({ workspaceName, onClose, onDialled }: Props) {
           </Note>
         )}
       </div>
-    </Dialog>
+    </SubPage>
   )
 }

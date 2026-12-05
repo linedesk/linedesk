@@ -104,6 +104,7 @@ export function CallEmails({ name, rules, onChange, canEdit, undoable, showError
 
   return (
     <Section
+      learnMore="call-emails"
       id="as-emails"
       title={t('settings.assistant.emails.title')}
       description={t('settings.assistant.emails.description')}

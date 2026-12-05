@@ -28,16 +28,16 @@ export function outboundCallIdOf(hash: string): string | null {
 }
 
 /**
- * Whether this person gets the Outbound calls page: `on` with the permission to dial (owners and admins, never while
- * signed in as someone else) once a server admin turned outbound calls on for the workspace; `loading` while the
+ * Whether this person gets the Outbound calls page: `on` with the permission to dial (owners and admins; also while
+ * an instance admin is signed in as them, who sees the page but never dials) once a server admin turned outbound calls on for the workspace; `loading` while the
  * workspace's settings are not known yet; `off` otherwise.
  */
 export type OutboundAccess = 'on' | 'off' | 'loading'
 export function outboundAccess(
-  me: { permissions: readonly string[]; impersonation?: unknown },
+  me: { permissions: readonly string[] },
   settings: { data: Pick<WorkspaceSettingsData, 'outboundCallsEnabled'> | undefined; error: string | null },
 ): OutboundAccess {
-  if (!me.permissions.includes('call:dial') || me.impersonation) return 'off'
+  if (!me.permissions.includes('call:dial')) return 'off'
   if (!settings.data) return settings.error ? 'off' : 'loading'
   return settings.data.outboundCallsEnabled ? 'on' : 'off'
 }

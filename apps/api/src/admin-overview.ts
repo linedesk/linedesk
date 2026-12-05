@@ -16,6 +16,7 @@ import { db } from './db.ts'
 import { emailSender } from './email.ts'
 import { type InstallType, installType } from './install-type.ts'
 import { livekitStatus, type ServiceStatus } from './livekit-status.ts'
+import { readSyncMode, type ReadSyncMode } from './poll-sync.ts'
 import { listProviderFailures } from './provider-failures.ts'
 import { activeProvider, realtimeInUse } from './provider-settings.ts'
 
@@ -75,6 +76,8 @@ export const pricePerMinute: Record<ProviderName, number> = {
   cloudflare_saas: 0,
   apns: 0,
   fcm: 0,
+  // Texts cost per message, not per call minute.
+  telnyx_sms: 0,
 }
 
 /** After-call transcription, per minute of the recording (only the picked service runs). */
@@ -164,6 +167,7 @@ async function activeRates(tx: Tx): Promise<ActiveRate[]> {
     'bot_check',
     'domains',
     'mobile',
+    'messaging',
     ...((await realtimeInUse(tx)) ? ['stt', 'llm', 'tts'] : ['realtime']),
   ]
   for (const category of categoryNames.filter(c => !skipped.includes(c))) {
@@ -274,11 +278,20 @@ export function publicHealth(
     : { status: 200, body: { ok: true, agent: 'ok' } }
 }
 
-/** Electric, the read sync behind GET /v1/shape: its own health endpoint (200 active, 202 still starting). */
+/**
+ * Electric, the read sync behind GET /v1/shape: its own health endpoint (200 active, 202 still starting). Without
+ * Electric (READ_SYNC=poll) the browser reads Postgres through the API (poll-sync.ts): then it is the database.
+ */
 export async function readSyncStatus(
   electricUrl = process.env.ELECTRIC_URL ?? 'http://localhost:3001',
   words: Words = english,
+  mode: ReadSyncMode = readSyncMode(),
 ): Promise<ServiceStatus> {
+  if (mode === 'poll')
+    return db.execute(sql`select 1`).then(
+      () => ({ ok: true, message: words.t('admin.health.readSync.polling') }),
+      () => ({ ok: false, message: words.t('admin.health.readSync.databaseDown') }),
+    )
   try {
     const res = await fetch(new URL('/v1/health', electricUrl), { signal: AbortSignal.timeout(3000) })
     if (res.status === 200) return { ok: true, message: words.t('admin.health.answering') }
@@ -292,6 +305,10 @@ export async function readSyncStatus(
 export type AdminHealth = {
   /** LiveKit is set in .env (LIVEKIT_URL): call audio is set up, whether or not it answers. */
   livekitConfigured: boolean
+  /** LIVEKIT_URL is LiveKit Cloud: no ports, no local disk for recordings, an address list only support enables. */
+  livekitCloud: boolean
+  /** Whether the inbound trunk takes calls only from the carriers' addresses (livekit-status.ts allowlistStatus). */
+  sipAllowlist: ServiceStatus | null
   api: ServiceStatus
   readSync: ServiceStatus
   livekit: ServiceStatus
@@ -320,6 +337,8 @@ export async function adminHealth(words: Words = english): Promise<AdminHealth> 
   ])
   return {
     livekitConfigured: !!livekit.url,
+    livekitCloud: livekit.cloud,
+    sipAllowlist: livekit.allowlist,
     api: { ok: true, message: words.t('admin.health.answering') },
     readSync,
     livekit: livekit.server,

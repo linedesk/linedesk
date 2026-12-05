@@ -5,6 +5,7 @@
 import { type Me, signedInAccount } from './auth.ts'
 import { forgetQueries, setQueryData, setQueryScope } from './cachedQuery.ts'
 import { reach, Unreachable } from './retry.ts'
+import { setReadSync } from './storeCache.ts'
 import { setTabWorkspace } from './tabWorkspace.ts'
 
 export type Session =
@@ -31,7 +32,9 @@ function remember(me: Me | null) {
   try {
     if (me) localStorage.setItem(LAST_ME, JSON.stringify(me))
     else localStorage.removeItem(LAST_ME)
-  } catch { /* private window: then there is just no offline start */ }
+  } catch {
+    /* private window: then there is just no offline start */
+  }
 }
 
 /** What this device remembers and whether a session change is under way, to tell a stale /v1/me answer (loadSession). */
@@ -47,9 +50,10 @@ function remembered(): Me | null {
   try {
     const me = JSON.parse(localStorage.getItem(LAST_ME) ?? 'null') as Me | null
     return me?.workspace ? me : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
-
 
 /**
  * This tab is about to change whose or which workspace it opens (a switch, leaving or deleting the workspace): the
@@ -165,9 +169,10 @@ export function markLeft({ accountDeleted = false }: { accountDeleted?: boolean 
 export function leftAndDeleted(): string | null {
   try {
     return sessionStorage.getItem(LEFT_DELETED_KEY) === '1' ? sessionStorage.getItem(LEFT_KEY) : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
-
 
 /** Whether this tab left the workspace of that name itself (markLeft). */
 export function leftOnPurpose(workspaceName: string | null): boolean {
@@ -195,9 +200,10 @@ export function readDeleted(): Deleted | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(DELETED_KEY) ?? 'null') as Partial<Deleted> | null
     return typeof value?.name === 'string' ? { name: value.name, accountDeleted: value.accountDeleted === true } : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
-
 
 /** What this tab deleted, once: read and forgotten (the toast, the sign-in page). */
 export function takeDeleted(): Deleted | null {
@@ -254,6 +260,7 @@ export function rememberedSession(linked: string | null = null, now = Date.now()
   if (!me.sessionExpiresAt || !(Date.parse(me.sessionExpiresAt) > now)) return null
   if (linked && linked !== me.workspace.id) return null
   primeQueries(me)
+  setReadSync(me.readSync)
   return { state: 'ready', me, offline: false }
 }
 
@@ -278,9 +285,10 @@ export async function mainOriginOf(res: Response): Promise<string | null> {
   try {
     const url = new URL(body.mainOrigin)
     return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
-
 
 /**
  * `partners`: those whose area opens here. On a white-label partner's own address the server lists that partner with
@@ -306,6 +314,7 @@ export async function loadSession(): Promise<Session> {
       signedOutOf = null
       if (current) remember(me)
       primeQueries(me)
+      setReadSync(me.readSync)
       forgetLeft()
       return { state: 'ready', me, offline: false }
     }
@@ -333,6 +342,7 @@ export async function loadSession(): Promise<Session> {
     const me = remembered()
     if (!me) return { state: 'unreachable' }
     primeQueries(me)
+    setReadSync(me.readSync)
     return { state: 'ready', me, offline: true }
   }
 }

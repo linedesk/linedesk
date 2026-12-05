@@ -1,5 +1,6 @@
 // The pages besides the inbox. To add one: add an entry here; its key is the route and the URL
 // hash (`#account`), and the navigation, ⌘K and the page title pick it up from this table.
+import type { MyPartner } from '@linedesk/actions'
 import type { Call } from '@linedesk/db/types'
 import type { Step } from '../inbox/changes.ts'
 import type { ReactNode } from 'react'
@@ -8,6 +9,7 @@ import { Contacts } from '../contacts/Contacts.tsx'
 import { Insights } from '../insights/Insights.tsx'
 import { Outbound } from '../outbound/Outbound.tsx'
 import { Integrations } from '../integrations/Integrations.tsx'
+import { PartnerSettings } from '../partner/PartnerArea.tsx'
 import { AccountSettings } from '../settings/account/index.tsx'
 import type { PhoneSetupStatus } from '../auth.ts'
 import { AssistantSettings } from '../settings/AssistantSettings.tsx'
@@ -31,8 +33,10 @@ export type PageProps = {
   billing: 'owner' | 'usage' | 'none' | null
   /** In this client workspace through a white-label partner's team: Billing says it is on their partner plan. */
   viaPartner: boolean
+  /** The white-label partner whose team this person is on (Partner settings); null for everyone else. */
+  partner: MyPartner | null
   /** On a bill: what each number beyond the included one costs a month (from the balance); null otherwise. */
-  extraNumberCents: number | null
+  includedNumberMaxCents: number | null
   userId: string
   menu: ReactNode
   openCall: (call: Call) => void
@@ -106,12 +110,13 @@ export const pages = {
     render: p => (
       <AssistantSettings
         canEdit={p.canEditSettings}
+        canManage={p.canManageKeys}
         agentChange={p.agentChange}
         toast={p.toast}
         undoable={p.undoable}
         isInstanceAdmin={p.isInstanceAdmin}
         phoneSetup={p.phoneSetup}
-        extraNumberCents={p.extraNumberCents}
+        includedNumberMaxCents={p.includedNumberMaxCents}
       />
     ),
   },
@@ -143,12 +148,22 @@ export const pages = {
         isInstanceAdmin={p.isInstanceAdmin}
         billing={p.billing}
         viaPartner={p.viaPartner}
-        extraNumberCents={p.extraNumberCents}
+        includedNumberMaxCents={p.includedNumberMaxCents}
         workspaceName={p.workspaceName}
         onRenamed={p.onRenamed}
         toast={p.toast}
       />
     ),
+  },
+  // A white-label partner's team (docs/white-label.md): its clients, team, brand and bill, laid out like Workspace
+  // settings, below Settings in the navigation (#partner/<section>). Workspace.tsx shows "not found" to anyone else.
+  // The owner's guided setup (#partner/setup) takes the whole screen instead (App.tsx).
+  partner: {
+    get title() {
+      return i18n().t('shell.page.partner')
+    },
+    sections: true,
+    render: p => (p.partner ? <PartnerSettings partner={p.partner} toast={p.toast} agent /> : null),
   },
   account: {
     get title() {

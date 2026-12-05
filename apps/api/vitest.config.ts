@@ -67,6 +67,10 @@ const srcTestsNeedingDatabase = () =>
  * files, which run at the same time, never see their keys or their counts move under them, and none clears another's.
  */
 const INSTANCE_WIDE_FILES = [
+  // Stores the carrier data (an instance setting) that every country price reads.
+  'test/country-coverage-refresh.test.ts',
+  // The numbers-with-documents switch (instance_settings).
+  'test/number-requests.test.ts',
   'test/admin.test.ts',
   // Counts sign-ups across workspaces and makes an instance admin (the funnel).
   'test/admin-funnel.test.ts',
@@ -92,6 +96,8 @@ const INSTANCE_WIDE_FILES = [
   // Makes server admins (workspace.delete) and mocks the billing provider.
   'test/workspace-delete-plan.test.ts',
   'test/setup-checklist.test.ts',
+  // In-call SMS: the install's daily cap counts the texts of every workspace (text_messages).
+  'test/texts.test.ts',
   'test/provider-failures.test.ts',
   // A refused Slack client secret is recorded as the Slack provider failing (provider_failures).
   'test/app-slack.test.ts',

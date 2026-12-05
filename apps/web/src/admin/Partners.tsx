@@ -14,7 +14,9 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '../cachedQuery.ts'
 import { useSupportAccess } from '../supportAccess.ts'
+import { useDialogFlag, useDialogValue } from '../shell/dialogAddress.ts'
 import { Dialog, FormField, Input } from '../ui/form.tsx'
+import { SubPage } from '../ui/SubPage.tsx'
 import { Badge, Button } from '../ui/kit.tsx'
 import { Loading, SkeletonRows } from '../ui/LoadStates.tsx'
 import { AdminList, type Column, type ListKeys } from './AdminList.tsx'
@@ -198,7 +200,8 @@ function partnerActions(
   t: Translate,
   reload: () => Promise<void>,
   brand: PartnerBrandReview | undefined,
-  reloadBrands: () => Promise<void>,
+  /** Opens the partner's brand on its sub page (`?brand=<partner id>`). */
+  showBrand: (partnerId: string) => void,
 ): AdminAction[] {
   const run = (action: 'partner.approve' | 'partner.suspend') => async () => {
     await runAdmin(action, { partnerId: p.id })
@@ -230,18 +233,7 @@ function partnerActions(
       label: toReview ? t('admin.partners.brandReview') : t('admin.partners.brandShow'),
       icon: 'eye',
       tip: t('admin.partners.brandTip', { name: p.name }),
-      run: async () => {},
-      dialog: (close, notify) => (
-        <BrandDialog
-          brand={brand}
-          onClose={close}
-          onDone={async text => {
-            notify(text)
-            close()
-            await reloadBrands()
-          }}
-        />
-      ),
+      run: async () => showBrand(p.id),
     }
     if (toReview) actions.unshift(review)
     else actions.push(review)
@@ -330,7 +322,10 @@ export function Partners({ notify, waiting = false, keysRef, headActions }: Prop
   const t = useT()
   const supportAccess = useSupportAccess()
   const query = useQuery(supportAccess ? null : PARTNERS, loadPartners)
-  const [creating, setCreating] = useState(false)
+  // New partner and a partner's brand open as sub pages with an address (LIN-957): `#admin/partners?new`,
+  // `#admin/partners?brand=<partner id>`; Back and Esc return to the list.
+  const [creating, showCreating, hideCreating] = useDialogFlag('new')
+  const [brandId, showBrand, hideBrand] = useDialogValue('brand')
   const runner = useActionRunner(notify)
   const brandsQuery = useQuery(supportAccess ? null : BRAND_REVIEWS, loadBrandReviews)
   const brandOf = useMemo(() => {
@@ -338,6 +333,7 @@ export function Partners({ notify, waiting = false, keysRef, headActions }: Prop
     return (partnerId: string) => byPartner.get(partnerId)
   }, [brandsQuery.data])
   const columns = useMemo(() => partnerColumns(t, brandOf), [t, brandOf])
+  const shownBrand = brandId ? brandOf(brandId) : undefined
   const all = query.data?.partners ?? []
   const pending = waitingPartners(all, brandsQuery.data?.brands ?? [])
   const shown = waiting ? pending : all
@@ -358,7 +354,7 @@ export function Partners({ notify, waiting = false, keysRef, headActions }: Prop
             icon="plus"
             disabled={supportAccess}
             title={t('admin.partners.newTip')}
-            onClick={() => setCreating(true)}
+            onClick={showCreating}
           >
             {t('admin.partners.newTitle')}
           </Button>,
@@ -381,7 +377,7 @@ export function Partners({ notify, waiting = false, keysRef, headActions }: Prop
           empty={waiting ? t('admin.partners.noneWaiting') : t('admin.partners.empty')}
           rowActions={p =>
             supportAccess ? null : (
-              <RowActions actions={partnerActions(p, t, reload, brandOf(p.id), reloadBrands)} onPick={runner.pick} />
+              <RowActions actions={partnerActions(p, t, reload, brandOf(p.id), showBrand)} onPick={runner.pick} />
             )
           }
         />
@@ -397,12 +393,24 @@ export function Partners({ notify, waiting = false, keysRef, headActions }: Prop
         </div>
       )}
       {runner.dialog}
-      {creating && <NewPartnerDialog notify={notify} onClose={() => setCreating(false)} reload={reload} />}
+      {creating && !supportAccess && <NewPartnerDialog notify={notify} onClose={hideCreating} reload={reload} />}
+      {shownBrand && (
+        <BrandDialog
+          key={shownBrand.partnerId}
+          brand={shownBrand}
+          onClose={hideBrand}
+          onDone={async text => {
+            notify(text)
+            hideBrand()
+            await reloadBrands()
+          }}
+        />
+      )}
     </>
   )
 }
 
-/** New partner: its name and its owner's email; the owner is invited and the partner waits for approval. */
+/** New partner (a sub page): its name and its owner's email; the owner is invited and the partner waits for approval. */
 function NewPartnerDialog({
   notify,
   onClose,
@@ -436,7 +444,8 @@ function NewPartnerDialog({
   }
 
   return (
-    <Dialog
+    <SubPage
+      back={t('admin.sections.partners.label')}
       title={t('admin.partners.newTitle')}
       description={t('admin.partners.newDescription')}
       size="sm"
@@ -468,7 +477,7 @@ function NewPartnerDialog({
           onChange={e => setOwnerEmail(e.target.value)}
         />
       </FormField>
-    </Dialog>
+    </SubPage>
   )
 }
 

@@ -8,6 +8,7 @@ import {
   outboundSettings,
 } from './outbound-call.ts'
 import { callGuideHandlers, callGuidePreparers } from './call-guide.ts'
+import { textHandlers, textPreparers, textsEnabled, textsForCall } from './texts.ts'
 import { afterOutboundCallEnded, cancelRetry, linkRetryCall } from './outbound-retry.ts'
 import {
   type CallQuality,
@@ -19,9 +20,8 @@ import {
   type CorrectTranscriptData,
   buyableAreaCode,
   buyOfferIn,
+  countryOfNumber,
   behaviourOn,
-  callerRecognized,
-  type CallerAttestation,
   english,
   isPickable,
   followLanguageDefault,
@@ -83,7 +83,7 @@ import {
   workspaceCallLimit,
 } from '@linedesk/db'
 import type { ActionItem, Assistant, AssistantVoice, Closure, PhoneNumber, TransferContact } from '@linedesk/db/types'
-import { sipTlsFromEnv, TelephonyError, type TelephonyProvider } from '@linedesk/telephony'
+import { addressListsApply, sipTlsFromEnv, TelephonyError, type TelephonyProvider } from '@linedesk/telephony'
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { adminHandlers } from './admin-handlers.ts'
 import { setupEmailHandlers } from './setup-emails.ts'
@@ -107,6 +107,8 @@ import { requestInboundTrunkSync } from './inbound-trunk.ts'
 import {
   allowSipConnect,
   allowSipOutboundChange,
+  allowSipTrustedChange,
+  setSipTrusted,
   runSipTestCall,
   sipNumbersOf,
   ensureSipCredentials,
@@ -183,13 +185,18 @@ import { liveCallHandlers } from './live-call.ts'
 import { membershipHandlers } from './memberships.ts'
 import {
   areaCodeCountryRefusal,
+  boughtNumberCents,
+  boughtNumberPrices,
   buyCountryRefusal,
   installPurchaseRefusal,
+  keepCountryForForeignNumber,
   logPurchase,
   NUMBER_NOT_ACTIVATED,
   NUMBER_SETUP_BUSY,
   NUMBERS_NEED_DOCUMENTS,
   numberCountryRefusal,
+  numberTypeRefusal,
+  otherBuyType,
   purchaseCountry,
 } from './number-purchases.ts'
 import { teamHandlers } from './team.ts'
@@ -272,6 +279,7 @@ import {
   reportConfirmsOwnKeys,
 } from './partner-keys.ts'
 import { partnerSenderHandlers, partnerSenderPreparers } from './partner-sender.ts'
+import { numberRequestHandlers } from './number-requests.ts'
 import { partnerDomainHandlers, partnerDomainPreparers } from './partner-domain.ts'
 import { partnerSetupHandlers } from './partner-setup.ts'
 import {
@@ -487,8 +495,7 @@ type OpenCall = {
   source?: 'phone' | 'test' | 'simulated'
   label: string
   assistant: Assistant | null
-  /** What the caller's carrier said about the caller ID (phone calls; missing from an older agent). */
-  attestation?: CallerAttestation
+  /** The carrier's spam screening flagged the call (phone calls). */
   spamLikely?: boolean
   /** The call test's new caller (call.newCallerForTest): answered as if the number were new. */
   newCaller?: boolean
@@ -497,14 +504,14 @@ type OpenCall = {
 }
 
 /**
- * The contact as the assistant may see it: on a call whose caller ID is not trusted (callerRecognized), nothing the
+ * The contact as the assistant may see it: on a call test's new caller (call.newCallerForTest), nothing the
  * team wrote about the number's owner, only the number itself (the callback number).
  */
 export function contactForAssistant<C extends { name: string | null; note: string | null; name_source: string | null }>(
   contact: C,
-  recognized: boolean,
+  known: boolean,
 ): C {
-  return recognized ? contact : { ...contact, name: null, note: null, name_source: null }
+  return known ? contact : { ...contact, name: null, note: null, name_source: null }
 }
 
 /** The agent's token for the call it just opened (agent-token.ts); the command log keeps it redacted. */
@@ -520,21 +527,10 @@ function withCallToken<R extends { data: { callId: string; workspaceId: string }
 async function openCall(
   { tx, now }: Pick<HandlerCtx, 'tx' | 'now'>,
   workspace_id: string,
-  {
-    from,
-    to,
-    room,
-    source = 'phone',
-    label,
-    assistant,
-    attestation,
-    spamLikely,
-    newCaller = false,
-    direction = 'in',
-  }: OpenCall,
+  { from, to, room, source = 'phone', label, assistant, spamLikely, newCaller = false, direction = 'in' }: OpenCall,
 ) {
   const [workspace] = await tx
-    .select({ disabledAt: organization.disabledAt })
+    .select({ disabledAt: organization.disabledAt, name: organization.name })
     .from(organization)
     .where(eq(organization.id, workspace_id))
   // A phone number always has its workspace; a test call names it, so it has to exist.
@@ -602,7 +598,6 @@ async function openCall(
           started_at: now,
           room: room ?? id,
           from_own_number: fromOwnNumber,
-          caller_attestation: source === 'phone' ? (attestation ?? null) : null,
           spam_likely: source === 'phone' && spamLikely === true,
           assistant_id: assistant?.id ?? null,
           assistant_version: await versionForCall(tx, workspace_id, assistant?.id),
@@ -662,14 +657,10 @@ async function openCall(
   // Likewise a usage limit lowered below this period's use: the partner team's 100 % email goes out now then.
   if (refused === 'usage_limit') await queueUsageLimitAlerts(tx, workspace_id, now, limit)
   const businessHours = await businessHoursFor(tx, workspace_id, now)
-  // Caller ID is cheap to fake: unless the carrier vouched for the number (or the owner turned the check off), the
-  // caller is handled like one from an unknown number (no booking changes, no history, no name or note). The contact
-  // stays linked to the call for the team.
-  // An outbound call: the business picked the number, so the person is who the contact says (not a caller ID to doubt).
-  const recognized = direction === 'out' || callerRecognized(source, attestation, assistant?.behaviours)
-  // What the assistant may know about the caller: a recognized caller's contact, unless the call test asked for a new
-  // caller (LIN-531), whose number's earlier test calls must not steer the assistant.
-  const known = recognized && !newCaller
+  // What the assistant may know about the caller: the caller ID's contact, unless the call test asked for a new
+  // caller (LIN-531), whose number's earlier test calls must not steer the assistant. Caller ID names the caller in
+  // every country.
+  const known = !newCaller
   const booking = blocked
     ? null
     : await bookingContext(tx, workspace_id, now, {
@@ -692,6 +683,12 @@ async function openCall(
   const lookups = blocked ? [] : await duringCallLookups(tx, assistant?.id)
   // The business's Shopify store: the changes the assistant may offer and the checks they need (shopify-calls.ts).
   const shopify = blocked ? null : await shopifyCallSetup(tx, workspace_id)
+  // The texts the assistant may send the caller (texts.ts): only an incoming phone call from a US or Canadian number,
+  // to a number of the workspace registered for SMS (the text goes out from it).
+  const texts =
+    blocked || direction !== 'in' || source !== 'phone'
+      ? []
+      : await textsForCall(tx, workspace_id, assistant, { from, own: to, callerName: contact?.row.name })
   // What answers: the level the call runs on (Ultra: the realtime model), with the models named (assistantForCall).
   const answeredBy = forCall?.assistant
   return {
@@ -701,7 +698,6 @@ async function openCall(
       workspaceId: workspace_id,
       isNewContact: contact?.isNew ?? false,
       contact: contact ? contactForAssistant(contact.row, known) : null,
-      callerRecognized: recognized,
       assistant: answeredBy ?? null,
       blocked,
       busy,
@@ -714,6 +710,9 @@ async function openCall(
       timeZone,
       lookups,
       shopify,
+      texts,
+      // The business the texts come from (the assistant names it before it texts); null: no texts.
+      business: texts.length ? (workspace?.name ?? null) : null,
       workspaceCountry: locale.resolvedCountry,
       workspaceLanguage: locale.resolvedLanguage,
       usageLevel: forCall?.level ?? null,
@@ -1110,6 +1109,7 @@ export const preparers: Record<string, Preparer> = {
   ...partnerSenderPreparers,
   ...partnerDomainPreparers,
   ...workspaceDeletePreparers,
+  ...textPreparers,
 }
 
 /**
@@ -1169,6 +1169,9 @@ const handlers: Record<string, Handler> = {
     // The version lock first (withVersion took it already; taking it again does not wait), as a level turned off and a
     // payer change take it before they move the assistants: everything read below is what the save writes over.
     await lockAssistantVersion(ctx.tx, input.assistantId)
+    // In-call SMS (LIN-941) is hidden until a server admin turns it on for the workspace: no texts saved before that.
+    if (input.text_templates !== undefined && !(await textsEnabled(ctx.tx, ctx.actor.workspaceId)))
+      throw Reject.t('server.api.settingNotAvailable')
     if (input.voice) await checkAssistantVoice(ctx.tx, ctx.actor.workspaceId, input.voice)
     // A new main language moves an untouched default voice along (followLanguageDefault); a voice picked by name stays.
     if (input.languages && !input.voice) {
@@ -1340,6 +1343,7 @@ const handlers: Record<string, Handler> = {
   },
 
   ...adminHandlers,
+  ...textHandlers,
   ...providerHealthHandlers,
   ...assistantHandlers,
   ...assistantVersionHandlers,
@@ -1377,6 +1381,7 @@ const handlers: Record<string, Handler> = {
   ...partnerDomainHandlers,
   ...partnerSetupHandlers,
   ...germanNumbersHandlers,
+  ...numberRequestHandlers,
   ...signupAccessHandlers,
   ...checkoutHandlers,
   ...billingPageHandlers,
@@ -1498,7 +1503,6 @@ const handlers: Record<string, Handler> = {
         source: input.source,
         label: to,
         assistant,
-        attestation: input.attestation,
         spamLikely: input.spamLikely,
         newCaller,
       }),
@@ -2156,27 +2160,38 @@ const handlers: Record<string, Handler> = {
     await refusePendingPayment(tx, workspace_id)
     const assistant = await assistantIn(tx, workspace_id, input.assistantId)
     const onInstallAccount = carrier_account === 'install' && provider.name !== 'dev'
+    // Only workspaces in a country of the install's buy offers may buy (numberBuyOffers: the US, Canada, Puerto Rico;
+    // Germany where the server has it on), and by area code only in their own country and its offered codes
+    // (LIN-300). A business that chose a number of another country to forward to (foreignNumber, global rollout) buys
+    // there. Asked once, when a purchase is allowed by the input; refused before the carrier is searched.
+    const offers = await numberBuyOffers(tx, { account: carrier_account, provider: provider.name })
+    const country = input.purchase ? await purchaseCountry(tx, workspace_id, input, offers) : null
+    const offer = country ? buyOfferIn(offers, country) : undefined
+    // Another type than the offer's (LIN-963: US toll-free): only one the coverage sells at once, without an area code.
+    const otherType = country ? otherBuyType(offer, input.numberType) : undefined
+    // (Without an offer in the country, buyCountryRefusal below says why.)
+    const typeRefusal = country && offer && otherType ? numberTypeRefusal(country, offers, otherType) : null
+    if (typeRefusal) throw new Reject(typeRefusal)
     // A number on our carrier account is paid from the bill: Checkout confirmed, not held, the trial's limit, the
-    // balance for an extra one.
+    // balance for one the plan does not include (its carrier price, 1:1).
     if (carrier_account === 'install' && input.purchase) {
-      const billRefusal = await billingNumberRefusal(tx, actor, workspace_id)
+      const billRefusal = await billingNumberRefusal(
+        tx,
+        actor,
+        workspace_id,
+        boughtNumberCents(country, otherType ?? offer?.numberType),
+      )
       if (billRefusal) throw new Reject(billRefusal)
     }
     // Attaching names a number already in the account: refused before the carrier is asked (attachRefused).
     const attachRule = { account: carrier_account, provider: provider.name }
     if (!input.purchase && attachRefused(actor, attachRule)) throw new Forbidden(INSTALL_NUMBER_ADMIN_ONLY)
-    // Only workspaces in a country of the install's buy offers may buy (numberBuyOffers: the US, Canada, Puerto Rico;
-    // Germany where the server has it on), and by area code only in their own country and its offered codes
-    // (LIN-300). Asked once, when a purchase is allowed by the input; refused before the carrier is searched.
-    const offers = await numberBuyOffers(tx, { account: carrier_account, provider: provider.name })
-    const country = input.purchase ? await purchaseCountry(tx, workspace_id, input, offers) : null
-    const offer = country ? buyOfferIn(offers, country) : undefined
     const countryRefusal = country ? buyCountryRefusal(country, offers) : null
     if (countryRefusal && !input.e164) throw new Reject(countryRefusal)
     const areaRefusal =
       country && input.areaCode && !input.e164 ? areaCodeCountryRefusal(input.areaCode, country, offer) : null
     if (areaRefusal) throw new Reject(areaRefusal)
-    if (input.purchase && !input.e164 && !input.areaCode && offerHasAreaCode(offer))
+    if (input.purchase && !input.e164 && !input.areaCode && !otherType && offerHasAreaCode(offer))
       throw new Reject('give an area code (areaCode) to buy a number in')
     // Turned on but not set up yet at the carrier (no requirement group): said calmly, the operator is alerted.
     if (input.purchase && offer && !offer.ready) {
@@ -2213,7 +2228,11 @@ const handlers: Record<string, Handler> = {
             country: searchCountry,
             areaCode: input.areaCode,
             limit: 5,
-            ...(offer && offer.numberType !== 'local' ? { numberType: offer.numberType } : {}),
+            ...(otherType
+              ? { numberType: otherType }
+              : offer && offer.numberType !== 'local'
+                ? { numberType: offer.numberType }
+                : {}),
             ...(requirementGroupRef ? { withRequirements: true } : {}),
           }),
         ),
@@ -2244,6 +2263,9 @@ const handlers: Record<string, Handler> = {
     if (buying && countryRefusal) throw new Reject(countryRefusal)
     const numberRefusal = buying && country && input.e164 ? numberCountryRefusal(input.e164, country) : null
     if (numberRefusal) throw new Reject(numberRefusal)
+    // A number of another country to forward to: the workspace keeps its own country (not the number's).
+    // So does a number of another type (a toll-free one names no country of its own: +1 800 would read as the US).
+    if (buying && (input.foreignNumber || otherType)) await keepCountryForForeignNumber(tx, workspace_id)
     // Logged (committed) before the carrier is asked: a purchase that fails later still counts.
     if (buying)
       await logPurchase(actor, {
@@ -2262,6 +2284,15 @@ const handlers: Record<string, Handler> = {
     if (buying) onRollback?.(releaseBought(provider, number))
 
     await atCarrier(() => provider.routeToSip(number, sipEndpoint, { secure: sipTlsFromEnv() }))
+    // A bought number's prices are those of the type it was searched as (another type asked for, in the purchase's
+    // country; else the offer's, in the offer's country), else of its country's own type.
+    const numberCountry = otherType ? searchCountry : (countryOfNumber(e164) ?? searchCountry)
+    const prices = existing
+      ? null
+      : boughtNumberPrices(
+          numberCountry,
+          otherType ?? (offer && offer.country === numberCountry ? offer.numberType : undefined),
+        )
     const rows = await tx
       .insert(phone_numbers)
       .values({
@@ -2276,6 +2307,10 @@ const handlers: Record<string, Handler> = {
         // target, the product's default, and counts as verified only after a test call.
         mode: input.mode ?? (existing ? 'forward_conditional' : 'new'),
         purchased: !existing,
+        // Its carrier prices (1:1) of its own number type, a month and a minute inbound, kept from now on: a later
+        // price update never reprices it (LIN-958).
+        monthly_cents: prices?.monthlyCents ?? null,
+        inbound_millicents_per_min: prices?.inboundMilliCentsPerMin ?? null,
         verified_at: !existing && (input.mode ?? 'new') === 'new' ? now : null,
         // The API's clock, as calls.started_at: forwardingVerifiedFor compares the two, and the database's clock
         // (transaction start, microseconds) can be a few milliseconds ahead of a call that comes in right after.
@@ -2370,6 +2405,22 @@ const handlers: Record<string, Handler> = {
     await lockWorkspaceCarrier(tx, workspaceId)
     await setSipOutbound(tx, workspaceId, input.outbound, actor.actorId, now)
     onCommit?.(async () => void (await requestSipOutboundRefresh(workspaceId)))
+    return { rows: {}, data: await sipTrunkStatus(tx, workspaceId) }
+  },
+
+  // Which addresses the provider sends calls from, for providers that cannot sign in (sip-trunk.ts): written to the
+  // workspace's trunk right after this commits.
+  'sipTrunk.setTrusted': async ({ tx, actor, now, onCommit }, input) => {
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
+    const workspaceId = actor.workspaceId
+    if (!allowSipTrustedChange(workspaceId)) throw Reject.t('server.api.sipOutboundTooOften')
+    // Trusted addresses take calls without the password, so where LiveKit does not apply the list (LiveKit Cloud
+    // before support enabled it) the trunk would take calls from anyone (security review of #2214). Back to the
+    // password is always allowed.
+    if (input.addresses && !addressListsApply()) throw Reject.t('server.api.sipTrustedNotApplied')
+    await lockWorkspaceCarrier(tx, workspaceId)
+    await setSipTrusted(tx, workspaceId, input.addresses, actor.actorId, now)
+    onCommit?.(async () => void (await requestInboundTrunkSync()))
     return { rows: {}, data: await sipTrunkStatus(tx, workspaceId) }
   },
 

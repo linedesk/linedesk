@@ -321,7 +321,7 @@ type PanelProps = {
   name?: string
   /** The number to show and call when there is no contact. */
   number: string
-  /** Status badges after the name (Blocked, Spam likely, Not verified). */
+  /** Status badges after the name (Blocked, Spam likely). */
   badges?: ReactNode
   menu: readonly MenuItem[]
   /** The contact page's back button (Esc). */

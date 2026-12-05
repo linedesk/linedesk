@@ -168,6 +168,13 @@ export type SipTrunkData = {
   active: boolean | null
   /** How calls are put through to a person: through the business's phone system, with these settings. Null: not set up. */
   outbound: SipOutboundData | null
+  /**
+   * How the phone system or provider is known: null, by the user name and password (digest); else by the address it
+   * sends from, one of these addresses or ranges (providers that cannot sign in: Twilio, Telnyx, Zadarma, ...).
+   */
+  trusted: string[] | null
+  /** The addresses Twilio and Telnyx publish for the calls they send, to fill in for a workspace that uses them. */
+  providerAddresses: { twilio: string[]; telnyx: string[] }
 }
 export const sipOutboundTransports = ['udp', 'tcp', 'tls'] as const
 /** Where Linedesk sends a call it puts through, as the business's phone system takes it. Never the password. */
@@ -214,6 +221,32 @@ export const sipTrunkNewPassword = defineAction({
   input: z.object({}).strict(),
   permission: 'settings:write',
   secretResult: ['password'],
+})
+
+/**
+ * An address a provider sends calls from: IPv4 or IPv6, alone or as a range. No range wider than a /16 (IPv4) or a
+ * /32 (IPv6): a whole network of strangers is not "trusted".
+ */
+const trustedAddress = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine(value => {
+    const [ip, prefix, ...rest] = value.split('/')
+    if (rest.length || !ip) return false
+    const bits = prefix === undefined ? null : /^\d{1,3}$/.test(prefix) ? Number(prefix) : -1
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip))
+      return ip.split('.').every(part => Number(part) <= 255) && (bits === null || (bits >= 16 && bits <= 32))
+    return /^[0-9a-f:]{2,39}$/.test(ip) && ip.includes(':') && (bits === null || (bits >= 32 && bits <= 128))
+  }, msg('server.input.sip.address'))
+
+export const sipTrunkSetTrusted = defineAction({
+  name: 'sipTrunk.setTrusted',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    "Set how the workspace's own phone system or SIP provider is known when it sends calls: `addresses` (IPv4/IPv6 addresses or ranges, at most a /16) for providers that cannot sign in with a user name and password (Twilio, Telnyx, Zadarma, ...); `null` for the user name and password again. Calls from other addresses are refused.",
+  input: z.object({ addresses: z.array(trustedAddress).min(1).max(32).nullable() }).strict(),
+  permission: 'settings:write',
 })
 
 /** A public host name or address with an optional port: "pbx.brightwater.example", "pbx.brightwater.example:5070". */

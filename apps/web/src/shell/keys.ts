@@ -85,9 +85,20 @@ function isTyping(el: HTMLElement): boolean {
   return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || !!el.isContentEditable
 }
 
+/**
+ * The open sub page (ui/SubPage.tsx), or null. It is a layer over its page: Esc goes back from it, and the page's own
+ * keys and the list's stay off while it hides them (a key must not act on a call or contact nobody sees).
+ */
+const openSubPage = () => (typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.k-subpage'))
+
 function onEscape(el: HTMLElement, c: KeyContext) {
   if (c.overlay) return c.setOverlay(null) // the topmost layer first
   if (c.navOpen) return c.setNavOpen(false)
+  const subPage = openSubPage()
+  if (subPage) {
+    if (isTyping(el)) el.blur()
+    return subPage.querySelector<HTMLElement>('.k-subpage-back')?.click()
+  }
   if (el.id === SEARCH_INPUT_ID) {
     el.blur()
     return c.closeSearch()
@@ -105,12 +116,12 @@ function onEscape(el: HTMLElement, c: KeyContext) {
   if (!tabSwitchesViews(el)) el.blur()
   if (c.selectionCount) return c.clearSelection()
   if (c.searching) return c.closeSearch()
-  if (!splits.includes(c.tab as never)) c.setTab('you')
+  if (!splits.includes(c.tab as never)) c.setTab('all')
 }
 
 function nextView(tab: InboxTab, back: boolean, views: readonly InboxTab[]): InboxTab {
   const i = views.indexOf(tab)
-  return i < 0 ? 'you' : views[(i + (back ? -1 : 1) + views.length) % views.length]!
+  return i < 0 ? 'all' : views[(i + (back ? -1 : 1) + views.length) % views.length]!
 }
 
 /** Keys that act on the selected call. Returns false when the key is not one of them. */
@@ -215,11 +226,15 @@ export function handleKey(e: KeyboardEvent, c: KeyContext): boolean {
     chordUntil = Date.now() + CHORD_MS
     return true
   }
+  // While a sub page is open, only the keys of the whole app (above) act: not the hidden page's or list's.
+  const pageHidden = !!openSubPage()
   if (k === '?') c.setOverlay('help')
   else if (k === 'm' || k === 'M') c.setNavOpen(!c.navOpen)
   else if (k === '/') {
+    if (pageHidden) return false
     if (c.onInbox || !pageKeys?.('/')) c.openSearch()
   } else if (k === 'z') c.undo()
+  else if (pageHidden) return false
   else if (k === ' ') return c.onInbox && c.isCallOpen && c.togglePlayback()
   else if (k === 'i' && c.onInbox && c.isCallOpen) return c.toggleContactPanel()
   else if ((k === 'l' || k === 'T') && c.onInbox && c.isCallOpen && c.liveCallKey(k)) return true

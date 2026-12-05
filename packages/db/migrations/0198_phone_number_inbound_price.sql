@@ -1,0 +1,1 @@
+ALTER TABLE "phone_numbers" ADD COLUMN "inbound_millicents_per_min" integer;

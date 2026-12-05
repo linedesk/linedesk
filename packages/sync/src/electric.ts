@@ -66,7 +66,7 @@ export const shapeUrl = (api: string, table: TableName, workspaceId?: string) =>
   `${api}/v1/shape/${table}${workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}` : ''}`
 
 /** The request's headers with the tab's workspace and the page's protocol added. */
-function withWorkspace(headers: HeadersInit | undefined, scope: PageScope): Headers {
+export function withWorkspace(headers: HeadersInit | undefined, scope: PageScope): Headers {
   const merged = new Headers(headers)
   for (const [name, value] of Object.entries(workspaceRequestHeaders(scope))) merged.set(name, value)
   return merged
@@ -81,7 +81,14 @@ function withWorkspace(headers: HeadersInit | undefined, scope: PageScope): Head
  */
 export const electricAdapter = (
   api: string,
-  { createStream = o => new ShapeStream(o), delayMs = restartDelayMs, liveTables, pollMs = 60_000, workspaceId, account }: Options = {},
+  {
+    createStream = o => new ShapeStream(o),
+    delayMs = restartDelayMs,
+    liveTables,
+    pollMs = 60_000,
+    workspaceId,
+    account,
+  }: Options = {},
 ): ReadSyncAdapter => {
   /** Re-checks of the tables that are not live, by table. Each resolves once the table is read up to date. */
   const pokes = new Map<TableName, (fresh: boolean) => Promise<void>>()

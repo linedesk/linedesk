@@ -10,6 +10,7 @@ import { setQueryData, useQuery } from '../cachedQuery.ts'
 import { useSupportAccess } from '../supportAccess.ts'
 import { adminLink } from '../ui/AppLink.tsx'
 import { Switch } from '../ui/controls.tsx'
+import { LearnMore } from '../ui/form.tsx'
 import { Loading, Skeleton } from '../ui/LoadStates.tsx'
 import { SettingRow } from '../ui/SettingRow.tsx'
 import { type AdminData, runAdmin } from './api.ts'
@@ -72,7 +73,10 @@ export function BillingSwitch({ data: admin }: { data: AdminData }) {
     <SettingRow
       title={t('admin.billing.switch')}
       description={
-        supportAccess ? t('settings.readOnly.supportAccess') : data ? t(stateLine(data)) : t('admin.billing.help')
+        <>
+          {supportAccess ? t('settings.readOnly.supportAccess') : data ? t(stateLine(data)) : t('admin.billing.help')}{' '}
+          <LearnMore article="developers/bill-your-workspaces" />
+        </>
       }
       note={
         problem && (

@@ -361,3 +361,18 @@
     display: none;
   }
 }
+/* Where New call opens as a sub page (ui/SubPage.tsx, LIN-957): the room under the header. The sub page scrolls on
+   its own and reads at a settings page's width, in the middle of the page. */
+.k-subpage-host.oc-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.k-subpage-host.oc-area > .k-subpage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  align-content: start;
+  padding: 20px max(20px, calc((100% - 680px) / 2)) 40px;
+}

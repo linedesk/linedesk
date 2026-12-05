@@ -29,7 +29,7 @@ const activation: Activation = {
     standardMicrosPerMinute: 50_000,
     premiumMicrosPerMinute: 100_000,
     ultraMicrosPerMinute: 200_000,
-    extraNumberCents: 300,
+    includedNumberMaxCents: 300,
   },
   terms: {
     termsUrl: 'https://example.test/terms',

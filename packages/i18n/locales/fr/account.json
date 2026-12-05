@@ -269,8 +269,8 @@
   "signInAgain.toChangeEmail": "Reconnectez-vous pour changer votre adresse e-mail.",
   "signInAgain.toDoThis": "Reconnectez-vous pour effectuer cette action.",
   "signInAgain.toSetPassword": "Reconnectez-vous pour définir un mot de passe.",
-  "supportAccess.text": "Le profil, les méthodes de connexion, les sessions, les préférences et les notifications appartiennent à cette personne. Elle seule peut les voir et les modifier.",
-  "supportAccess.title": "Indisponible tant que vous êtes connecté en tant qu'un autre utilisateur",
+  "supportAccess.text": "Vous voyez cette page comme cette personne. Son profil, ses méthodes de connexion, ses sessions et ses clés n'appartiennent qu'à elle : elle seule peut les modifier.",
+  "supportAccess.title": "Lecture seule tant que vous êtes connecté en tant qu'un autre utilisateur",
   "title": "Réglages utilisateur",
   "yourAccount": "Votre compte"
 }

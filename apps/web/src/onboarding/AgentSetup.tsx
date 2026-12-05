@@ -58,6 +58,7 @@ import { AppLink } from '../ui/AppLink.tsx'
 import { Select } from '../ui/controls.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
 import { HelpTip } from '../ui/HelpTip.tsx'
+import { useImpersonating, useSupportAccess } from '../supportAccess.ts'
 import { Button, cx, Icon, Note, Spinner } from '../ui/kit.tsx'
 import { LoadProblem, Skeleton, SkeletonPart, useLoading } from '../ui/LoadStates.tsx'
 import { MarkGlyph, StatusMark } from '../ui/StatusMark.tsx'
@@ -197,11 +198,17 @@ export function AgentSetup({
   const personal = owner || partnerId !== null
   // A partner's own setup shows the install's brand, never its white-label one (brand.ts), even with a client open.
   const product = scope === 'partner' ? installBrandName() : brandName()
+  // Support access (an instance admin signed in as the person): the page as they see it, read-only. Their link and the
+  // steps are theirs to start or end (the server refuses making or ending a link then); this browser's own link for
+  // the same place is never shown.
+  const support = useImpersonating()
+  // Read-only support access: no "Finish later" (it would set the person's onboarding aside); with edits it works.
+  const readOnlySupport = useSupportAccess()
   const [state, setState] = useState<AgentSetupState | null>(null)
   const activeId = active?.id ?? null
   const [loadError, setLoadError] = useState<string | null>(null)
   const slot = setupLinkSlot(scope, owner ? activeId : null, partnerId)
-  const [created, setShown] = useState<AgentSetupKeyCreated | null>(() => stillShown(slot))
+  const [created, setShown] = useState<AgentSetupKeyCreated | null>(() => (support ? null : stillShown(slot)))
   // When the link on the page was set (0: kept from before), and when the shown state was asked for: only a state
   // asked for after the link was set can say it ended.
   const linkSetAt = useRef(0)
@@ -220,8 +227,8 @@ export function AgentSetup({
     if (shownSlot.current === slot) return
     shownSlot.current = slot
     linkSetAt.current = 0
-    setShown(stillShown(slot))
-  }, [slot])
+    setShown(support ? null : stillShown(slot))
+  }, [slot, support])
 
   const [client, setClient] = useState<AgentClient>(savedClient)
   const [busy, setBusy] = useState<'create' | 'end' | null>(null)
@@ -384,7 +391,10 @@ export function AgentSetup({
     (allDone || (connected && !onboardingOpen)) && Boolean(state?.progress.workspace) && !trial && partnerId === null
   // A link to create while none is active: the page's main action, also with Enter (⏎ on its button).
   const createIsMain = state !== null && !state.key && !created && !finishedHere
-  useSetupKeys({ onEnter: createIsMain && busy === null ? () => void createKey() : null }, { fields: 'ignore' })
+  useSetupKeys(
+    { onEnter: createIsMain && busy === null && !support ? () => void createKey() : null },
+    { fields: 'ignore' },
+  )
   // The footer's back slot: step by step once everything is set up. Changing settings has none: the top bar's Close
   // goes back to them. By hand is its own button under the agent card (byHand).
   const foot =
@@ -416,7 +426,7 @@ export function AgentSetup({
           exit={
             change
               ? { kind: 'close', onExit: () => onManual(false), title: t('onboarding.agentSetup.change.backTitle') }
-              : onLater && !allDone
+              : onLater && !allDone && !readOnlySupport
                 ? {
                     kind: 'finish-later',
                     onExit: onLater,
@@ -505,83 +515,98 @@ export function AgentSetup({
         )}
       </div>
 
-      {/* Before the state is read, this page's own address stands for the server's: the note shows at once. Where
-            the server runs is its admin's business, not a workspace owner's. */}
-      {!personal && !focus && (
-        <HostingNote address={state?.mcpUrl ?? `${globalThis.location?.origin ?? ''}/mcp/setup`} />
+      {support && (
+        <Note tone="info" title={t('account.supportAccess.title')}>
+          {t('onboarding.agentSetup.supportAccess')}
+        </Note>
       )}
+      <fieldset className="support-readonly" disabled={support}>
+        {/* Before the state is read, this page's own address stands for the server's: the note shows at once. Where
+            the server runs is its admin's business, not a workspace owner's. */}
+        {!personal && !focus && (
+          <HostingNote address={state?.mcpUrl ?? `${globalThis.location?.origin ?? ''}/mcp/setup`} />
+        )}
 
-      {focus && !linkOpen ? (
-        <AgentConnectedBar
-          until={timeOf(created?.expiresAt ?? state?.key?.expiresAt ?? '')}
-          onOpen={() => setLinkOpen(true)}
-        />
-      ) : (
-        <section className="as-card" aria-label={t('onboarding.agentSetup.yourAgent')}>
-          <div className="as-link-step">
-            <b className="as-step-title">
-              {t('onboarding.agentSetup.link.title')}
-              <HelpTip
-                label={t('onboarding.agentSetup.link.helpLabel')}
-                text={t(
-                  partnerId
-                    ? 'onboarding.agentSetup.partner.linkHelp'
-                    : owner
-                      ? 'onboarding.agentSetup.owner.linkHelp'
-                      : 'onboarding.agentSetup.link.help',
-                  { hours: SETUP_KEY_HOURS },
-                )}
-              />
-              {focus && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="as-fold"
-                  title={t('onboarding.agentSetup.connected.hideTitle')}
-                  aria-expanded
-                  onClick={() => setLinkOpen(false)}
-                >
-                  {t('onboarding.agentSetup.connected.hide')} <Icon name="up" size={14} />
-                </Button>
-              )}
-            </b>
-            <AgentPicker client={client} onPick={pick} />
-            {cloudBlocked && (
-              <Note
-                tone="warning"
-                title={t('onboarding.agentSetup.cloudBlocked.title', { agent: agentLabel(client, t) })}
-              >
-                {t('onboarding.agentSetup.cloudBlocked.body', {
-                  agent: agentLabel(client, t),
-                  address: state?.mcpUrl.replace(/\/mcp\/setup$/, '') ?? '',
-                  brand: product,
-                })}
-              </Note>
-            )}
-            {hasLink ? (
-              <>
-                <div className="as-link">
-                  <span className="as-small">
-                    {t('onboarding.agentSetup.link.ready', {
-                      until: timeOf(created?.expiresAt ?? state?.key?.expiresAt ?? ''),
-                    })}
-                  </span>
+        {focus && !linkOpen ? (
+          <AgentConnectedBar
+            until={timeOf(created?.expiresAt ?? state?.key?.expiresAt ?? '')}
+            onOpen={() => setLinkOpen(true)}
+          />
+        ) : (
+          <section className="as-card" aria-label={t('onboarding.agentSetup.yourAgent')}>
+            <div className="as-link-step">
+              <b className="as-step-title">
+                {t('onboarding.agentSetup.link.title')}
+                <HelpTip
+                  label={t('onboarding.agentSetup.link.helpLabel')}
+                  text={t(
+                    partnerId
+                      ? 'onboarding.agentSetup.partner.linkHelp'
+                      : owner
+                        ? 'onboarding.agentSetup.owner.linkHelp'
+                        : 'onboarding.agentSetup.link.help',
+                    { hours: SETUP_KEY_HOURS },
+                  )}
+                />
+                {focus && (
                   <Button
                     size="sm"
-                    busy={busy === 'end'}
-                    onClick={() => void endAccess()}
-                    title={t('onboarding.agentSetup.link.endTitle')}
+                    variant="ghost"
+                    className="as-fold"
+                    title={t('onboarding.agentSetup.connected.hideTitle')}
+                    aria-expanded
+                    onClick={() => setLinkOpen(false)}
                   >
-                    {t('onboarding.agentSetup.link.end')}
+                    {t('onboarding.agentSetup.connected.hide')} <Icon name="up" size={14} />
                   </Button>
-                </div>
-                {created ? (
-                  // The setup link is a key: never in a Help report's screenshot (feedback/report.ts).
-                  <div data-no-shot style={{ display: 'contents' }}>
-                    {cloudBlocked ? (
-                      // A cloud agent cannot reach this install: its steps would not work here, so they wait behind a
-                      // quiet "Show the steps anyway" (for whoever puts a public address in front of it first).
-                      <FoldOut summary={t('onboarding.agentSetup.cloudBlocked.showSteps')}>
+                )}
+              </b>
+              <AgentPicker client={client} onPick={pick} />
+              {cloudBlocked && (
+                <Note
+                  tone="warning"
+                  title={t('onboarding.agentSetup.cloudBlocked.title', { agent: agentLabel(client, t) })}
+                >
+                  {t('onboarding.agentSetup.cloudBlocked.body', {
+                    agent: agentLabel(client, t),
+                    address: state?.mcpUrl.replace(/\/mcp\/setup$/, '') ?? '',
+                    brand: product,
+                  })}
+                </Note>
+              )}
+              {hasLink ? (
+                <>
+                  <div className="as-link">
+                    <span className="as-small">
+                      {t('onboarding.agentSetup.link.ready', {
+                        until: timeOf(created?.expiresAt ?? state?.key?.expiresAt ?? ''),
+                      })}
+                    </span>
+                    <Button
+                      size="sm"
+                      busy={busy === 'end'}
+                      onClick={() => void endAccess()}
+                      title={t('onboarding.agentSetup.link.endTitle')}
+                    >
+                      {t('onboarding.agentSetup.link.end')}
+                    </Button>
+                  </div>
+                  {created ? (
+                    // The setup link is a key: never in a Help report's screenshot (feedback/report.ts).
+                    <div data-no-shot style={{ display: 'contents' }}>
+                      {cloudBlocked ? (
+                        // A cloud agent cannot reach this install: its steps would not work here, so they wait behind a
+                        // quiet "Show the steps anyway" (for whoever puts a public address in front of it first).
+                        <FoldOut summary={t('onboarding.agentSetup.cloudBlocked.showSteps')}>
+                          <StartAgent
+                            client={client}
+                            url={created.url}
+                            scope={scope}
+                            change={change}
+                            edit={editInstall}
+                          />
+                        </FoldOut>
+                      ) : (
                         <StartAgent
                           client={client}
                           url={created.url}
@@ -589,62 +614,60 @@ export function AgentSetup({
                           change={change}
                           edit={editInstall}
                         />
-                      </FoldOut>
-                    ) : (
-                      <StartAgent client={client} url={created.url} scope={scope} change={change} edit={editInstall} />
-                    )}
-                  </div>
-                ) : (
-                  <span className="as-small">{t('onboarding.agentSetup.link.otherBrowser')}</span>
-                )}
-                {/* The checklist waits until the agent connects; meanwhile this says the page is watching for it. */}
-                {!connected && state?.key && (
-                  <span className="as-small as-waiting-line" role="status">
-                    <Spinner /> {t('onboarding.agentSetup.progress.waiting')}
-                  </span>
-                )}
-              </>
-            ) : skeleton ? (
-              <div className="as-step">
-                <SkeletonPart reserved={reserved}>
-                  <Skeleton width={148} height={32} />
-                </SkeletonPart>
-              </div>
-            ) : (
-              <div className="as-step">
-                {state?.endedByAgentAt && <AgentEndedNote at={state.endedByAgentAt} />}
-                <div>
-                  <Button
-                    variant={createIsMain ? 'primary' : 'secondary'}
-                    busy={busy === 'create'}
-                    shortcut={createIsMain ? ['⏎'] : undefined}
-                    className="as-enter"
-                    onClick={() => void createKey()}
-                  >
-                    {t('onboarding.agentSetup.link.create')}
-                  </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="as-small">{t('onboarding.agentSetup.link.otherBrowser')}</span>
+                  )}
+                  {/* The checklist waits until the agent connects; meanwhile this says the page is watching for it. */}
+                  {!connected && state?.key && (
+                    <span className="as-small as-waiting-line" role="status">
+                      <Spinner /> {t('onboarding.agentSetup.progress.waiting')}
+                    </span>
+                  )}
+                </>
+              ) : skeleton ? (
+                <div className="as-step">
+                  <SkeletonPart reserved={reserved}>
+                    <Skeleton width={148} height={32} />
+                  </SkeletonPart>
                 </div>
-              </div>
+              ) : (
+                <div className="as-step">
+                  {state?.endedByAgentAt && <AgentEndedNote at={state.endedByAgentAt} />}
+                  <div>
+                    <Button
+                      variant={createIsMain ? 'primary' : 'secondary'}
+                      busy={busy === 'create'}
+                      shortcut={createIsMain ? ['⏎'] : undefined}
+                      className="as-enter"
+                      onClick={() => void createKey()}
+                    >
+                      {t('onboarding.agentSetup.link.create')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+            {signInFirst && (
+              <Note
+                tone="warning"
+                title={t('onboarding.agentSetup.owner.signInFirst.title')}
+                action={
+                  <Button size="sm" title={t('account.signInAgain.title')} onClick={() => void signOutAndSignIn()}>
+                    {t('account.signInAgain.button')}
+                  </Button>
+                }
+              >
+                {partnerId
+                  ? t('onboarding.agentSetup.partner.signInFirst', { hours: SETUP_KEY_HOURS })
+                  : t('onboarding.agentSetup.owner.signInFirst.text', { hours: SETUP_KEY_HOURS })}
+              </Note>
             )}
-          </div>
-          {signInFirst && (
-            <Note
-              tone="warning"
-              title={t('onboarding.agentSetup.owner.signInFirst.title')}
-              action={
-                <Button size="sm" title={t('account.signInAgain.title')} onClick={() => void signOutAndSignIn()}>
-                  {t('account.signInAgain.button')}
-                </Button>
-              }
-            >
-              {partnerId
-                ? t('onboarding.agentSetup.partner.signInFirst', { hours: SETUP_KEY_HOURS })
-                : t('onboarding.agentSetup.owner.signInFirst.text', { hours: SETUP_KEY_HOURS })}
-            </Note>
-          )}
-          {error && <Note tone="danger">{error}</Note>}
-        </section>
-      )}
+            {error && <Note tone="danger">{error}</Note>}
+          </section>
+        )}
+      </fieldset>
 
       {byHand && !skeleton && !focus && (
         <SetUpYourself
@@ -655,29 +678,31 @@ export function AgentSetup({
         />
       )}
 
-      {state ? (
-        showProgress && (
-          <Progress
-            state={state}
-            change={Boolean(change)}
-            active={active ?? null}
-            reload={load}
-            fadeIn={view.fadeIn}
-            single={owner}
-            trial={trial}
-            partner={partner ?? null}
-            partnerScope={partnerId !== null}
-            onFirstWorkspace={onFirstWorkspace}
-            editing={editInstall}
+      <fieldset className="support-readonly" disabled={support}>
+        {state ? (
+          showProgress && (
+            <Progress
+              state={state}
+              change={Boolean(change)}
+              active={active ?? null}
+              reload={load}
+              fadeIn={view.fadeIn}
+              single={owner}
+              trial={trial}
+              partner={partner ?? null}
+              partnerScope={partnerId !== null}
+              onFirstWorkspace={onFirstWorkspace}
+              editing={editInstall}
+            />
+          )
+        ) : skeleton ? null : (
+          <LoadProblem
+            what={t('onboarding.agentSetup.progressWhat')}
+            message={loadError ?? undefined}
+            onRetry={() => void load()}
           />
-        )
-      ) : skeleton ? null : (
-        <LoadProblem
-          what={t('onboarding.agentSetup.progressWhat')}
-          message={loadError ?? undefined}
-          onRetry={() => void load()}
-        />
-      )}
+        )}
+      </fieldset>
 
       {skeleton ? (
         <div className="ob-foot">
@@ -764,7 +789,9 @@ function Progress({
   const [switchingFor, setSwitchingFor] = useState<ResumeAction | null>(null)
   const [switchError, setSwitchError] = useState<string | null>(null)
   // A row button clicked before the reload into this workspace: it carries on here, once.
-  const [resume] = useState(() => peekResume(active?.id ?? null))
+  // Never during support access: a resumed row would start the test call or forwarding past the read-only fieldset.
+  const support = useImpersonating()
+  const [resume] = useState(() => (support ? null : peekResume(active?.id ?? null)))
   useEffect(() => {
     if (resume) clearResume()
   }, [resume])

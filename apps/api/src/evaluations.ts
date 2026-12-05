@@ -85,8 +85,11 @@ export function chatJson(
 /** A tool the model may call: its name, what it is for and its parameters (JSON Schema). */
 export type ChatTool = { name: string; description: string; parameters: Record<string, unknown> }
 export type ChatToolCall = { id: string; name: string; arguments: string }
+/** A part of a user message: text, or an image (a data URL) for a model that reads images (the partner brand check). */
+export type ChatContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 export type ChatMessage =
-  | { role: 'system' | 'user'; content: string }
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string | ChatContentPart[] }
   | { role: 'assistant'; content: string | null; tool_calls?: unknown[] }
   | { role: 'tool'; tool_call_id: string; content: string }
 /** The model's turn: its text and the tools it wants called (only calls with an id and a name). */

@@ -45,6 +45,9 @@ const subscribe = (listener: () => void) => {
 /** The product name: "Linedesk" unless an instance admin renamed it. */
 export const brandName = () => current.name
 
+/** The branding now, outside React (the command palette). */
+export const currentBrand = (): Branding => current
+
 export const useBrand = (): Branding =>
   useSyncExternalStore(
     subscribe,

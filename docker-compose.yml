@@ -114,6 +114,8 @@ services:
       LINEDESK_CSP_DEV: ${LINEDESK_CSP_DEV:-}
       # Extra connect-src sources, e.g. the Sentry ingest host for the web app's error reports. Empty by default.
       LINEDESK_CSP_CONNECT: ${LINEDESK_CSP_CONNECT:-}
+      # on: the voice agent's own routes are also open on the public site (the API takes its tokens there over HTTPS only).
+      AGENT_PUBLIC_ENTRY: ${AGENT_PUBLIC_ENTRY:-off}
     volumes: ["caddy_data:/data"]
     mem_limit: ${LINEDESK_PROXY_MEM:-48m}
     cpus: ${LINEDESK_PROXY_CPUS:-0.05}

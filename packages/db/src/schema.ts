@@ -54,6 +54,7 @@ import {
   type Closure,
   type HolidayCalendar,
   type ToolEvent,
+  type TextTemplate,
   type TransferContact,
   type WebhookEvent,
   type WebhookHook,
@@ -91,6 +92,18 @@ export const phone_numbers = pgTable(
       .default('install'),
     /** Bought through Linedesk (phoneNumber.setup with purchase): only these are released at the carrier. */
     purchased: boolean('purchased').notNull().default(false),
+    /**
+     * What the number costs a month, in US cents: the carrier's list price when it was bought (country-coverage.ts,
+     * passed on 1:1), kept so a later update of the price data never reprices it. Null: not bought through Linedesk.
+     */
+    monthly_cents: integer('monthly_cents'),
+    /**
+     * The carrier's price a minute of an inbound call to the number, in thousandths of a US cent: the list price of
+     * its own number type when it was bought (LIN-958: a toll-free number pays the toll-free price), kept like
+     * `monthly_cents`. The call surcharge is its share above 1¢ (country-coverage.ts). Null: not stored; the
+     * country's default type counts.
+     */
+    inbound_millicents_per_min: integer('inbound_millicents_per_min'),
     /** The assistant that answers this number (one of the workspace's); null: the workspace's first one. */
     assistant_id: text('assistant_id'),
     verified_at: ts('verified_at'),
@@ -201,6 +214,12 @@ export const assistants = pgTable(
      * (member_notification_settings.email; LIN-768 dropped the assistant's own `always` list).
      */
     email_rules: jsonb('email_rules').$type<EmailRules>().notNull().default({ rules: [] }),
+    /**
+     * Texts the assistant may send a caller during a call (LIN-941): each a name the assistant says, and a fixed text
+     * with {variables} or an instruction the assistant writes it from. At most TEXT_TEMPLATES_MAX (@linedesk/actions);
+     * empty: the assistant texts nothing.
+     */
+    text_templates: jsonb('text_templates').$type<TextTemplate[]>().notNull().default([]),
     created_at: createdAt(),
     version: version(),
   },
@@ -268,11 +287,7 @@ export const calls = pgTable(
      * Linedesk numbers): the owner trying it out, not a caller. Set by call.start; such calls don't count as real.
      */
     from_own_number: boolean('from_own_number').notNull().default(false),
-    /**
-     * How the caller's carrier vouched for the caller ID (STIR/SHAKEN, from the SIP INVITE): `A` the carrier knows the
-     * caller may use this number; `B`/`C` weaker; `failed` the check failed; `none` no check (calls from outside
-     * North America, many forwarded calls). null: not a phone call, or an agent that did not read it.
-     */
+    /** No longer written (LIN-956: the caller ID names the caller in every country); drop in a later release. */
     caller_attestation: text('caller_attestation', { enum: ['A', 'B', 'C', 'failed', 'none'] }),
     /** The carrier's spam screening marked the call "Spam likely" (Telnyx inbound call screening, flag mode). */
     spam_likely: boolean('spam_likely').notNull().default(false),
@@ -485,6 +500,39 @@ export const call_events = pgTable(
   t => [index('call_events_call').on(t.call_id, t.created_at)],
 )
 
+// Every text message the assistant tried to send a caller (LIN-941, message.sendText), sent or not: the call view shows
+// them, and the limits count them (per call, per recipient, per workspace and per install: texts.ts in actions).
+// Written by the server, never by the browser.
+export const text_messages = pgTable(
+  'text_messages',
+  {
+    id: id(),
+    workspace_id: workspaceId(),
+    call_id: text('call_id')
+      .notNull()
+      .references(() => calls.id, { onDelete: 'cascade' }),
+    /** The caller's number (E.164) from the call row, never from the agent's input. */
+    to_number: text('to_number').notNull(),
+    /** The text's name on the assistant ("Online booking") and the exact text that went out (or would have). */
+    template_name: text('template_name').notNull(),
+    body: text('body').notNull(),
+    /** The provider's message id; null when nothing went out. */
+    provider_message_id: text('provider_message_id'),
+    /** `pending` from the limit check until the provider answered; it counts against the limits like `sent`. */
+    status: text('status', { enum: ['pending', 'sent', 'failed', 'opted_out', 'limited'] }).notNull(),
+    /** Why it did not go out (a short code, never the provider's own text); null when sent. */
+    error: text('error'),
+    created_at: createdAt(),
+    version: version(),
+  },
+  t => [
+    index('text_messages_call').on(t.call_id, t.created_at),
+    index('text_messages_to').on(t.to_number, t.created_at),
+    index('text_messages_workspace').on(t.workspace_id, t.created_at),
+    index('text_messages_created').on(t.created_at),
+  ],
+)
+
 // Per-workspace settings that Better Auth's organization table does not hold. One row per workspace.
 export const workspace_settings = pgTable(
   'workspace_settings',
@@ -504,6 +552,11 @@ export const workspace_settings = pgTable(
     outbound_calls_enabled: boolean('outbound_calls_enabled').notNull().default(false),
     /** Countries outbound AI calls may reach besides the calling number's own (LIN-873; Tim, 2026-11-28: CH for Tom for a week). Only server admins set it. */
     outbound_extra_countries: text('outbound_extra_countries').array().notNull().default(sql`'{}'::text[]`),
+    /**
+     * In-call SMS (LIN-941, message.sendText): off until a server admin turns them on for the workspace
+     * (workspace.setTexts). The assistant texts a caller one of the texts the business set up only while this is on.
+     */
+    texts_enabled: boolean('texts_enabled').notNull().default(false),
     onboarding_step: text('onboarding_step', {
       enum: [
         'business',
@@ -1585,6 +1638,148 @@ export const number_purchases = pgTable(
   ],
 )
 
+// Numbers in countries whose carrier checks the business first (docs/numbers-kyc.md, apps/api/src/number-requests.ts).
+// Not synced to browsers: read through numberRequest.* actions only, by the workspace's owners and admins.
+
+/**
+ * Who holds a workspace's numbers in such countries: its legal name, contact, address and the values of the carrier's
+ * other requirements (`values`, by the carrier's requirement id). One per workspace (a partner's client workspaces are
+ * each their own business). Documents are in regulatory_documents.
+ */
+export const regulatory_profiles = pgTable('regulatory_profiles', {
+  workspace_id: text('workspace_id').primaryKey(),
+  legal_name: text('legal_name').notNull(),
+  registration_number: text('registration_number'),
+  tax_id: text('tax_id'),
+  website: text('website'),
+  /** What the number is for, in the business's words; the UK asks that it says the number is sub-allocated to it. */
+  use_case: text('use_case'),
+  address: jsonb('address')
+    .$type<{ street: string; extended?: string; city: string; postal_code: string; region?: string; country: string }>()
+    .notNull(),
+  contact: jsonb('contact').$type<{ first_name: string; last_name: string; email: string; phone: string }>().notNull(),
+  values: jsonb('values').$type<Record<string, string>>().notNull().default({}),
+  updated_at: ts('updated_at').notNull().defaultNow(),
+  updated_by: text('updated_by'),
+})
+
+/**
+ * A document for a carrier requirement (`requirement_id`: the carrier's id). The file is encrypted with SECRETS_KEY
+ * (AES-256-GCM, slot `regulatory_document:<id>`, apps/api/src/secrets.ts) and only ever leaves the database to the
+ * carrier: the app lists it by name and never hands it back. rotate-secrets-key.ts moves it.
+ */
+export const regulatory_documents = pgTable(
+  'regulatory_documents',
+  {
+    id: id(),
+    workspace_id: workspaceId(),
+    requirement_id: text('requirement_id').notNull(),
+    filename: text('filename').notNull(),
+    content_type: text('content_type').notNull(),
+    size: integer('size').notNull(),
+    /** SHA-256 (hex) of the file, so the same file is not stored twice. */
+    sha256: text('sha256').notNull(),
+    content_encrypted: text('content_encrypted').notNull(),
+    created_at: createdAt(),
+    created_by: text('created_by'),
+  },
+  t => [index('regulatory_documents_ws').on(t.workspace_id, t.requirement_id)],
+)
+
+/**
+ * The carrier's check of a workspace's business for numbers of a country and type (a Telnyx requirement group): one
+ * per workspace, country, type and, where the carrier wants the address in the number's area, `locality` ('' else).
+ * Approved, it orders more numbers without a new review. `snapshot`: what was handed in (requirement id to a value, a
+ * document id or `address`), never a document's content.
+ */
+export const number_requirement_groups = pgTable(
+  'number_requirement_groups',
+  {
+    id: id(),
+    /**
+     * Whose check it is: the workspace's own business (`workspace`, the default), or the operator's, in the install's
+     * name for every workspace (`platform`, as Germany's held numbers; not used yet). A platform group has no workspace.
+     */
+    holder: text('holder', { enum: ['workspace', 'platform'] })
+      .notNull()
+      .default('workspace'),
+    workspace_id: text('workspace_id'),
+    country: text('country').notNull(),
+    number_type: text('number_type', { enum: ['local', 'national', 'mobile', 'shared_cost', 'toll_free'] }).notNull(),
+    locality: text('locality').notNull().default(''),
+    provider: text('provider').notNull(),
+    carrier_account: text('carrier_account', { enum: ['install', 'workspace'] }).notNull(),
+    carrier_ref: text('carrier_ref'),
+    status: text('status', { enum: ['pending_review', 'approved', 'declined', 'expired'] }).notNull(),
+    snapshot: jsonb('snapshot').$type<Record<string, string>>().notNull().default({}),
+    /** Why the carrier declined it, in its words. */
+    reason: text('reason'),
+    /** The requirement ids the carrier objected to. */
+    declined: jsonb('declined').$type<string[]>().notNull().default([]),
+    created_by: text('created_by').notNull(),
+    created_at: createdAt(),
+    updated_at: ts('updated_at').notNull().defaultNow(),
+    submitted_at: ts('submitted_at'),
+    decided_at: ts('decided_at'),
+    checked_at: ts('checked_at'),
+  },
+  t => [
+    unique('number_requirement_groups_key').on(t.workspace_id, t.country, t.number_type, t.locality).nullsNotDistinct(),
+    check(
+      'number_requirement_groups_holder',
+      sql`(${t.holder} = 'workspace') = (${t.workspace_id} is not null) and ${t.holder} in ('workspace', 'platform')`,
+    ),
+    index('number_requirement_groups_ref').on(t.carrier_ref),
+    index('number_requirement_groups_status').on(t.status),
+  ],
+)
+
+/** One number ordered with a requirement group, from the order to the number set up (or why not). */
+export const number_requests = pgTable(
+  'number_requests',
+  {
+    id: id(),
+    workspace_id: workspaceId(),
+    group_id: text('group_id').notNull(),
+    country: text('country').notNull(),
+    number_type: text('number_type', { enum: ['local', 'national', 'mobile', 'shared_cost', 'toll_free'] }).notNull(),
+    locality: text('locality'),
+    assistant_id: text('assistant_id'),
+    status: text('status', {
+      enum: [
+        'requested',
+        'submitted',
+        'pending_review',
+        'approved',
+        'active',
+        'rejected',
+        'cancelled',
+        'needs_operator',
+      ],
+    }).notNull(),
+    /** Why it was rejected or could not be set up: the carrier's words or a code. */
+    reason: text('reason'),
+    provider: text('provider').notNull(),
+    carrier_account: text('carrier_account', { enum: ['install', 'workspace'] }).notNull(),
+    e164: text('e164'),
+    order_ref: text('order_ref'),
+    phone_number_id: text('phone_number_id'),
+    /** The carrier's monthly price when it was requested, in US cents (country-coverage.ts). */
+    monthly_cents: integer('monthly_cents'),
+    requested_by: text('requested_by').notNull(),
+    created_at: createdAt(),
+    updated_at: ts('updated_at').notNull().defaultNow(),
+    decided_at: ts('decided_at'),
+    checked_at: ts('checked_at'),
+  },
+  t => [
+    index('number_requests_ws').on(t.workspace_id, t.created_at),
+    index('number_requests_order').on(t.order_ref),
+    index('number_requests_group').on(t.group_id),
+    index('number_requests_status').on(t.status),
+  ],
+)
+
 // Provider keys set in the admin area, one row per provider field. Provider and field are plain text: the
 // list of providers lives in code (packages/actions/src/admin.ts), so a new one needs no migration.
 // Not synced to browsers. `workspace_id` is null for the value of the whole install; a per-workspace
@@ -1946,7 +2141,30 @@ export const syncedTables = {
   call_events,
   knowledge_questions,
   mail_connections,
+  text_messages,
 } as const
+
+/**
+ * Rows deleted from a synced table, for read sync without Electric (READ_SYNC=poll, apps/api/src/poll-sync.ts): a
+ * statement trigger on every table in `syncedTables` adds one row per deleted row (migration 0200), with a version
+ * from the same `row_version` sequence, so a polling client learns of the delete in the same order as of writes. The
+ * same migration adds an index on (workspace_id, version) to every synced table for the poll's read. Pruned after
+ * SYNC_DELETES_KEEP_DAYS (jobs.ts); a client whose last poll is older loads its tables afresh.
+ */
+export const sync_deletes = pgTable(
+  'sync_deletes',
+  {
+    version: bigint('version', { mode: 'number' }).primaryKey().default(sql`nextval('row_version')`),
+    table_name: text('table_name').notNull(),
+    row_id: text('row_id').notNull(),
+    workspace_id: text('workspace_id').notNull(),
+    deleted_at: ts('deleted_at').notNull().defaultNow(),
+  },
+  t => [
+    index('sync_deletes_ws_table_version').on(t.workspace_id, t.table_name, t.version),
+    index('sync_deletes_at').on(t.deleted_at),
+  ],
+)
 
 // A member's answer to the GitHub star prompt (apps/api/src/star-prompt.ts): once answered, it is
 // never shown to them again, in any browser. Not synced; one row per user, not per workspace.
@@ -2582,6 +2800,9 @@ export const call_reservations = pgTable(
     limit_seconds: integer('limit_seconds').notNull().default(3600),
     /** The included allowance this call holds while it runs, in Standard seconds. */
     included_reserved_seconds: integer('included_reserved_seconds').notNull().default(0),
+    /** The carrier surcharge a minute of the called number's country, fixed when the call started (micro-dollars;
+     *  0 for none, a number on the workspace's own carrier account or a call not to one of our numbers). */
+    surcharge_micros_per_minute: integer('surcharge_micros_per_minute').notNull().default(0),
     created_at: createdAt(),
   },
   t => [
@@ -3024,6 +3245,10 @@ export const partner_invitations = pgTable(
  * team sees its draft. A change of name, logo, support email or links makes a new revision that waits for review; the
  * color is not reviewed and applies at once.
  */
+/** The language model's verdict on a partner's brand revision. */
+export const PARTNER_BRAND_AI_VERDICTS = ['approve', 'flag', 'failed', 'held'] as const
+export type PartnerBrandAiVerdict = (typeof PARTNER_BRAND_AI_VERDICTS)[number]
+
 export const partner_branding = pgTable(
   'partner_branding',
   {
@@ -3061,10 +3286,21 @@ export const partner_branding = pgTable(
      */
     support_email_verified: text('support_email_verified'),
     approved_at: ts('approved_at'),
-    /** The instance admin who approved it; no foreign key, like `updated_by`. */
+    /** The instance admin who approved it; no foreign key, like `updated_by`. Null when the AI review approved it. */
     approved_by: text('approved_by'),
+    /**
+     * The language model's review of a revision: the revision it judged, and its verdict: `approve` (approved
+     * at once), `flag` (serious concerns: waits for an instance admin) `failed` (no model, or the request failed:
+     * waits for an instance admin too) or `held` (the partner is not approved: no check until it is). Null while no review has ended for any revision.
+     */
+    ai_review_revision: integer('ai_review_revision'),
+    ai_review_verdict: text('ai_review_verdict', { enum: PARTNER_BRAND_AI_VERDICTS }),
+    /** The model's concerns, short sentences for the admin; [] on `approve`. */
+    ai_review_concerns: jsonb('ai_review_concerns').$type<string[]>().notNull().default([]),
+    ai_review_at: ts('ai_review_at'),
   },
   t => [
+    check('partner_branding_ai_verdict', oneOf(t.ai_review_verdict, PARTNER_BRAND_AI_VERDICTS)),
     check('partner_branding_color', sql`${t.color} is null or ${t.color} ~ '^#[0-9a-f]{6}$'`),
     check(
       'partner_branding_approved',

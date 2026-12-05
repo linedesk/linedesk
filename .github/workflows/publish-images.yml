@@ -7,6 +7,7 @@
 #   ghcr.io/linedesk/linedesk/web
 #   ghcr.io/linedesk/linedesk/proxy
 #   ghcr.io/linedesk/linedesk/agent
+#   ghcr.io/linedesk/linedesk/app    (api + web + proxy in one container; docs/self-hosting.md)
 #
 # Keeping the repository prefix (`linedesk/linedesk/<service>`) keeps public self-hosting images
 # separate from the maintainers' staging/production packages (`ghcr.io/linedesk/linedesk-<service>`)
@@ -38,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api, web, proxy, agent]
+        service: [api, web, proxy, agent, app]
         target:
           - arch: amd64
             runner: ubuntu-24.04
@@ -111,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [api, web, proxy, agent]
+        service: [api, web, proxy, agent, app]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

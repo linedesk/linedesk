@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { outboundCallIdOf } from '../outbound/model.ts'
-import { DIALOG_PLACES, dialogOf, hasFlag, withFlag } from './dialogAddress.ts'
+import { DIALOG_PLACES, dialogOf, hasFlag, queryValue, withFlag, withoutValue } from './dialogAddress.ts'
 import { contactIdOf, parseHash } from './useRoute.ts'
 
 describe('dialogs with an address', () => {
@@ -32,5 +32,18 @@ describe('dialogs with an address', () => {
     // The page under the flag is still the page.
     expect(parseHash('#calls/done?help')).toMatchObject({ route: 'calls', tab: 'done', known: true })
     expect(parseHash('#calls?q=leak&help')).toMatchObject({ search: 'leak', known: true })
+  })
+
+  it('a record named in the query (Manage a number, LIN-957) goes on and off and keeps the page', () => {
+    expect(queryValue('#workspace/phone?number=pn_1', 'number')).toBe('pn_1')
+    expect(queryValue('#workspace/phone?help&number=pn%201', 'number')).toBe('pn 1')
+    expect(queryValue('#workspace/phone', 'number')).toBeNull()
+    expect(queryValue('#workspace/phone?number=', 'number')).toBeNull()
+    expect(queryValue('#workspace/phone?numbers=pn_1', 'number')).toBeNull()
+    expect(withoutValue('#workspace/phone?number=pn_1', 'number')).toBe('#workspace/phone')
+    expect(withoutValue('#workspace/phone?help&number=pn_1', 'number')).toBe('#workspace/phone?help')
+    // The page under it is still the section.
+    expect(parseHash('#workspace/phone?number=pn_1')).toMatchObject({ route: 'workspace', known: true })
+    expect(parseHash('#assistant/as_1/phone?number=pn_1')).toMatchObject({ route: 'assistant', known: true })
   })
 })

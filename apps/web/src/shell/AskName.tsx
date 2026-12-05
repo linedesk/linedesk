@@ -23,7 +23,10 @@ function laterChosen() {
  */
 export const asksNameIn = (me: Pick<Me, 'workspace'>) => !me.workspace?.viaPartner
 
-/** Shown while the signed-in user has no name (not while an admin is signed in as them). */
+/**
+ * Shown while the signed-in user has no name. During an instance admin's support access too, as the person sees it, but
+ * the name is theirs to give (the server refuses /update-user then): Save is disabled with the note.
+ */
 export function AskName({ impersonating }: { impersonating: boolean }) {
   const t = useT()
   const session = auth.useSession()
@@ -32,7 +35,7 @@ export function AskName({ impersonating }: { impersonating: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const user = session.data?.user
-  if (!user || user.name?.trim() || impersonating || later) return null
+  if (!user || user.name?.trim() || later) return null
 
   function postpone() {
     try {
@@ -45,6 +48,7 @@ export function AskName({ impersonating }: { impersonating: boolean }) {
   async function save(e: FormEvent) {
     e.preventDefault()
     const trimmed = name.trim()
+    if (impersonating) return
     if (!trimmed) return setError(t('shell.askName.empty'))
     setBusy(true)
     setError(null)
@@ -67,15 +71,23 @@ export function AskName({ impersonating }: { impersonating: boolean }) {
           <Button variant="ghost" onClick={postpone} disabled={busy}>
             {t('shell.askName.later')}
           </Button>
-          <Button busy={busy} type="submit" variant="primary" disabled={busy || !name.trim()}>
+          <Button busy={busy} type="submit" variant="primary" disabled={busy || !name.trim() || impersonating}>
             {busy ? t('common.action.saving') : t('common.action.save')}
           </Button>
         </>
       }
     >
       <FormField id="ask-name" label={t('shell.askName.label')}>
-        <Input id="ask-name" value={name} autoComplete="name" maxLength={80} onChange={e => setName(e.target.value)} />
+        <Input
+          id="ask-name"
+          value={name}
+          autoComplete="name"
+          maxLength={80}
+          disabled={impersonating}
+          onChange={e => setName(e.target.value)}
+        />
       </FormField>
+      {impersonating && <p className="help">{t('settings.readOnly.supportAccess')}</p>}
       {error && <FormMessage>{error}</FormMessage>}
     </Dialog>
   )

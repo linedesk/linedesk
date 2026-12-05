@@ -6,6 +6,7 @@ import type { Step } from '../inbox/changes.ts'
 import { callTitle } from '../inbox-model.ts'
 import { parseTs, timeLabel } from '../time.ts'
 import { Button, cx } from '../ui/kit.tsx'
+import { SubPageArea } from '../ui/SubPage.tsx'
 import { Loading, SkeletonRows, useLoading, useLoadState } from '../ui/LoadStates.tsx'
 import { ColumnHeads } from '../ui/list.tsx'
 import { PageTitle, SearchButton, SearchEmpty, SearchField, ShortcutHints, ZeroState } from '../ui/listPage.tsx'
@@ -100,6 +101,10 @@ export function Contacts({ menu, toast, openCall, runUndoable }: Props) {
   const t = useT()
   const remove = (contactId: string) =>
     runUndoable([['contact.delete', { contactId }]], [['contact.restore', { contactId }]], t('contacts.deleted'), '#')
+  // Import has its own address (`#contacts/import`): a link opens it, Back closes it. It is a sub page in place of the
+  // list and the open contact (LIN-957); shell/keys.ts keeps the list's keys off while it is open.
+  const [importing, showImporting, hideImporting] = useDialogPlace('contacts/import')
+  const setImporting = (on: boolean) => (on ? showImporting() : hideImporting())
   const page = useContactsPage({ remove })
   const loadState = useLoadState('contacts')
   const listView = useLoading(loadState === 'loading')
@@ -109,9 +114,6 @@ export function Contacts({ menu, toast, openCall, runUndoable }: Props) {
   const withCompany = useMemo(() => page.all.some(r => r.contact.company?.trim()), [page.all])
   const { rows, cursor, opened, query } = page
   const empty = !waiting && rows.length === 0
-  // Import has its own address (`#contacts/import`): a link opens it, Back closes it.
-  const [importing, showImporting, hideImporting] = useDialogPlace('contacts/import')
-  const setImporting = (on: boolean) => (on ? showImporting() : hideImporting())
   const [merging, setMerging] = useState<{ first: ContactRow; second: ContactRow | null } | null>(null)
   const duplicates = useMemo(() => {
     const byId = new Map(page.all.map(r => [r.contact.id, r]))
@@ -165,86 +167,89 @@ export function Contacts({ menu, toast, openCall, runUndoable }: Props) {
           </>
         )}
       </div>
-      <div className={cx('cv-main', 'cust-main', (opened || page.creating) && 'has-rec')}>
-        <div className="cv-center">
-          {duplicates.length > 0 && !query && (
-            <div className="ct-dupes">
-              <span>
-                {duplicates.length === 1
-                  ? t('contacts.duplicates.one', {
-                      first: contactLabel(duplicates[0]![0].contact),
-                      second: contactLabel(duplicates[0]![1].contact),
-                    })
-                  : t('contacts.duplicates.many', { count: duplicates.length })}
-              </span>
-              <Button size="sm" onClick={() => setMerging({ first: duplicates[0]![0], second: duplicates[0]![1] })}>
-                {t('contacts.duplicates.review')}
-              </Button>
-            </div>
-          )}
-          <div
-            className={cx(
-              'ib-list',
-              'ct-list',
-              !withCompany && 'no-company',
-              empty && 'is-zero',
-              listView.fadeIn && 'ld-rows-in',
+      {/* Where Import opens as a sub page: in place of the list and the open contact, under the header. */}
+      <SubPageArea className="ct-area">
+        <div className={cx('cv-main', 'cust-main', (opened || page.creating) && 'has-rec')}>
+          <div className="cv-center">
+            {duplicates.length > 0 && !query && (
+              <div className="ct-dupes">
+                <span>
+                  {duplicates.length === 1
+                    ? t('contacts.duplicates.one', {
+                        first: contactLabel(duplicates[0]![0].contact),
+                        second: contactLabel(duplicates[0]![1].contact),
+                      })
+                    : t('contacts.duplicates.many', { count: duplicates.length })}
+                </span>
+                <Button size="sm" onClick={() => setMerging({ first: duplicates[0]![0], second: duplicates[0]![1] })}>
+                  {t('contacts.duplicates.review')}
+                </Button>
+              </div>
             )}
-            ref={listRef}
-            role="list"
-            aria-label={t('contacts.title')}
-          >
-            {/* The headings stand over the skeleton, the rows and the empty state alike (as in the inbox). */}
-            <ColumnHeads
-              className="ct-cols"
-              labels={(withCompany ? CONTACT_COLUMNS : COLUMNS_WITHOUT_COMPANY).map(key => t(key))}
-            />
-            {!waiting &&
-              rows.map(row => (
-                <Row
-                  key={row.contact.id}
-                  row={row}
-                  isCursor={cursor === row}
-                  withCompany={withCompany}
-                  onOpen={() => page.open(row.contact.id)}
-                  onHover={() => page.hover(row.contact.id)}
-                />
-              ))}
-            {waiting ? (
-              <Loading
-                what={t('contacts.title')}
-                loading
-                error={loadState === 'slow'}
-                skeleton={<SkeletonRows rows={8} columns={withCompany ? 5 : 4} />}
+            <div
+              className={cx(
+                'ib-list',
+                'ct-list',
+                !withCompany && 'no-company',
+                empty && 'is-zero',
+                listView.fadeIn && 'ld-rows-in',
+              )}
+              ref={listRef}
+              role="list"
+              aria-label={t('contacts.title')}
+            >
+              {/* The headings stand over the skeleton, the rows and the empty state alike (as in the inbox). */}
+              <ColumnHeads
+                className="ct-cols"
+                labels={(withCompany ? CONTACT_COLUMNS : COLUMNS_WITHOUT_COMPANY).map(key => t(key))}
               />
-            ) : (
-              empty &&
-              (query.trim() ? (
-                <SearchEmpty message={contactsEmptyCopy(query).title} onClear={page.clearQuery} />
+              {!waiting &&
+                rows.map(row => (
+                  <Row
+                    key={row.contact.id}
+                    row={row}
+                    isCursor={cursor === row}
+                    withCompany={withCompany}
+                    onOpen={() => page.open(row.contact.id)}
+                    onHover={() => page.hover(row.contact.id)}
+                  />
+                ))}
+              {waiting ? (
+                <Loading
+                  what={t('contacts.title')}
+                  loading
+                  error={loadState === 'slow'}
+                  skeleton={<SkeletonRows rows={8} columns={withCompany ? 5 : 4} />}
+                />
               ) : (
-                <ZeroState {...contactsEmptyCopy(query)} />
-              ))
-            )}
+                empty &&
+                (query.trim() ? (
+                  <SearchEmpty message={contactsEmptyCopy(query).title} onClear={page.clearQuery} />
+                ) : (
+                  <ZeroState {...contactsEmptyCopy(query)} />
+                ))
+              )}
+            </div>
+            <Hints open={!!opened} />
           </div>
-          <Hints open={!!opened} />
+          {page.creating ? (
+            <NewContact existing={numbers} onAdded={page.added} onClose={page.stopCreate} />
+          ) : (
+            opened && (
+              <ContactDetail
+                row={opened}
+                toast={toast}
+                onOpenCall={openCall}
+                onClose={page.close}
+                onDelete={remove}
+                onMerge={() => setMerging({ first: opened, second: null })}
+                runUndoable={runUndoable}
+              />
+            )
+          )}
         </div>
-        {page.creating ? (
-          <NewContact existing={numbers} onAdded={page.added} onClose={page.stopCreate} />
-        ) : (
-          opened && (
-            <ContactDetail
-              row={opened}
-              toast={toast}
-              onOpenCall={openCall}
-              onClose={page.close}
-              onDelete={remove}
-              onMerge={() => setMerging({ first: opened, second: null })}
-              runUndoable={runUndoable}
-            />
-          )
-        )}
-      </div>
-      {importing && <ImportContacts onClose={() => setImporting(false)} toast={toast} />}
+        {importing && <ImportContacts onClose={() => setImporting(false)} toast={toast} />}
+      </SubPageArea>
       {merging && (
         <MergeContacts
           first={merging.first}

@@ -46,7 +46,7 @@ import {
 import { billingOwnerEmail } from './emails/billing.ts'
 import { rechargeSetupAlert } from './emails/billing-alerts.ts'
 import { queueBillingAlert } from './jobs.ts'
-import { extraNumbersOnBill, lockBalance, trialSecondsUsed } from './ledger.ts'
+import { lockBalance, paidNumberCentsOnBill, trialSecondsUsed } from './ledger.ts'
 import { requireLedgerGuards } from './ledger-guards.ts'
 import { canAddCallsStep } from './extra-calls.ts'
 import { signupRules } from './self-serve.ts'
@@ -490,16 +490,16 @@ export async function sendBillingAlert(
     const invoiceUrl = job.needsOwner ? await invoicePage(db, job.ref, options.provider) : null
     content = { ...base, kind: 'recharge_failed', amountCents: attempt?.amount_cents ?? 0, invoiceUrl }
   } else if (job.kind === 'recharge_cap_reached') {
-    // The cap as the decision computed it (with the extra numbers), and what this month's recharges came to: the cap
+    // The cap as the decision computed it (with the paid numbers), and what this month's recharges came to: the cap
     // is "reached" when what is left under it is below the minimum recharge, not only when it is used up (billing
     // review of 16.11., B7: "recharged up to its cap of $50" after $40).
     const workspaces = await workspacesOf(db, job.bill)
-    const extraNumbers = await db.transaction(tx => extraNumbersOnBill(tx, job.bill))
+    const numberCents = await db.transaction(tx => paidNumberCentsOnBill(tx, job.bill))
     content = {
       ...base,
       kind: 'recharge_cap_reached',
       capCents:
-        rechargeCapCents(bill.bill.recharge_cap_base_cents, workspaces, rules) + rules.extraNumberCents * extraNumbers,
+        rechargeCapCents(bill.bill.recharge_cap_base_cents, workspaces, rules) + numberCents,
       rechargedCents: await rechargedInMonth(db, job.bill, job.ref),
       minimumCents: RECHARGE_LIMITS.amountCents.min,
     }
@@ -551,12 +551,15 @@ async function sendActivationNudge(
     .from(user)
     .where(and(eq(user.id, bill.owner_user_id), isNull(user.disabledAt)))
   const [workspace] = await db
-    .select({ id: organization.id, name: organization.name })
+    .select({ id: organization.id, name: organization.name, createdAt: organization.createdAt })
     .from(organization)
     .where(and(eq(organization.billingAccountId, bill.id), isNull(organization.disabledAt)))
     .orderBy(asc(organization.createdAt))
     .limit(1)
   if (!owner || !workspace) return { sent: 'nobody' as const }
+  // A workspace older than its bill (it left its partner, or an instance admin required Checkout for it) is never swept
+  // (sweepBill): the email would name a delete date that never comes.
+  if (workspace.createdAt.getTime() < Date.parse(bill.created_at)) return { sent: 'nobody' as const }
   const [assistant] = await db
     .select({ name: assistants.name })
     .from(assistants)

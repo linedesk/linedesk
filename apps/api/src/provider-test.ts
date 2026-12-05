@@ -3,6 +3,7 @@
 // bucket exists; for voice and transcription a one-character synthesis or a fraction of a second of audio when
 // the quota cannot be read otherwise. The result is ok, warning (works, but soon will not) or error, with a reason
 // and a message that names the fix. It never contains a key: provider text is only searched for known codes.
+import { isLivekitCloud } from '@linedesk/telephony'
 import {
   DEFAULT_VOICE_MODELS,
   type LlmProvider,
@@ -133,6 +134,16 @@ const telnyx: Check = async (values, http) => {
   if (available <= 0) return error('quota', said('server.api.providerTest.telnyx.usedUp', { amount }))
   if (available < LOW_BALANCE) return warning('quota', said('server.api.providerTest.telnyx.low', { amount }))
   return ok(said('server.api.providerTest.connectedBalance', { amount }))
+}
+
+// Text messages (LIN-941): reading the messaging profile proves the key and the profile ID; it sends nothing and is free.
+const telnyxSms: Check = async (values, http) => {
+  const answer = await http.json(
+    `https://api.telnyx.com/v2/messaging_profiles/${encodeURIComponent(values.messaging_profile_id!.trim())}`,
+    { headers: { authorization: `Bearer ${values.api_key}` } },
+  )
+  if (!answer.ok && answer.status === 404) return error('config', said('server.api.providerTest.telnyxSms.profileId'))
+  return answer.ok ? ok() : failed(answer.problem)
 }
 
 const twilio: Check = async (values, http) => {
@@ -634,6 +645,7 @@ const checks: Record<HttpProvider, Check> = {
   cloudflare_saas: cloudflareSaas,
   apns,
   fcm,
+  telnyx_sms: telnyxSms,
 }
 
 // --- Billing ------------------------------------------------------------------------------------
@@ -994,6 +1006,9 @@ async function testRecordingStore(
   const secrets = [values.secret_access_key, values.access_key_id].filter((v): v is string => !!v && v.length >= 4)
   const scrub = (text: string) =>
     secrets.reduce((t, value) => t.replaceAll(value, '[redacted]'), text).slice(0, MAX_MESSAGE)
+  // LiveKit Cloud's egress records on LiveKit's machines: it cannot write to this server's disk.
+  if (provider === 'file' && isLivekitCloud(env.LIVEKIT_URL))
+    return error('config', said('server.api.recording.localDiskOnCloud'))
   try {
     // Never to link-local or metadata addresses (s3-endpoint.ts).
     const refused = provider === 's3' && values.endpoint ? await s3EndpointProblem(values.endpoint) : null

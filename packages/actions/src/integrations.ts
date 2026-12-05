@@ -177,7 +177,7 @@ export type IntegrationCall = z.infer<typeof integrationCallSchema>
 /**
  * What an integration gets when a phone call comes in (`call_started`), a few seconds after it rings, so the
  * call-start webhook's caller details are in. Spam and calls that are not answered (busy, over the cap) send nothing.
- * `caller` only when the caller ID names the caller (the carrier vouched for it, or the owner turned that check off).
+ * `caller`: the contact the caller ID names, if any.
  */
 export const integrationCallStartedSchema = z.object({
   id: z.string().describe("The call's id (same as call_id)."),
@@ -191,7 +191,6 @@ export const integrationCallStartedSchema = z.object({
   started_at: z.string(),
   caller: callerSchema,
   ...callerFlat,
-  caller_verified: z.boolean().describe('False when the caller ID may be faked: `caller` is null then.'),
   caller_details: detailValues.nullable().describe('What the call-start webhook answered, if it did in time.'),
 })
 export type IntegrationCallStarted = z.infer<typeof integrationCallStartedSchema>

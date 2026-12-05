@@ -18,6 +18,8 @@ import { formatNumber } from '../onboarding/flow.ts'
 import { WORKSPACE_VIEWS, type WorkspaceView, workspaceViewOfHash, workspacesHref } from './route.ts'
 import { NewWorkspaceDialog } from '../shell/NewWorkspace.tsx'
 import { FilterChips, FilterChip } from '../ui/FilterChips.tsx'
+import { Switch } from '../ui/controls.tsx'
+import { SettingRow } from '../ui/SettingRow.tsx'
 
 type Translate = ReturnType<typeof useT>
 
@@ -241,10 +243,21 @@ export function WorkspaceDetail({
           <Fact label={t('admin.workspaces.fact.partner')}>
             {w.partner_name ?? t('admin.workspaces.fact.noPartner')}
           </Fact>
+          {w.on_bill !== undefined && (
+            <Fact label={t('admin.workspaces.fact.bill')}>
+              {w.on_bill ? t('admin.workspaces.fact.onBill') : t('admin.workspaces.fact.noBill')}
+            </Fact>
+          )}
           <Fact label={t('admin.workspaces.fact.created')}>{day(w.created_at)}</Fact>
         </dl>
       </Card>
       <SpendingCapCard workspace={w} notify={notify} reload={reload} />
+      <FeaturesCard
+        key={`${w.id}:${w.outbound_calls_enabled}:${w.texts_enabled}`}
+        workspace={w}
+        notify={notify}
+        reload={reload}
+      />
       <WorkspaceMembersCard workspace={w} users={users} notify={notify} reload={reload} />
       {runner.dialog}
     </>
@@ -324,6 +337,78 @@ function SpendingCapCard({
           {t('admin.workspaces.cap.reached')}
         </Note>
       )}
+    </Card>
+  )
+}
+
+/** The features a server admin turns on per workspace: outbound calls (LIN-873) and text links (LIN-941). */
+const FEATURES = [
+  {
+    action: 'workspace.setOutboundCalls',
+    field: 'outbound_calls_enabled',
+    label: msg('admin.workspaces.features.outboundCalls'),
+    help: msg('admin.workspaces.features.outboundCallsHelp'),
+  },
+  {
+    action: 'workspace.setTexts',
+    field: 'texts_enabled',
+    label: msg('admin.workspaces.features.texts'),
+    help: msg('admin.workspaces.features.textsHelp'),
+  },
+] as const
+
+function FeaturesCard({
+  workspace: w,
+  notify,
+  reload,
+}: {
+  workspace: AdminWorkspace
+  notify: Notify
+  reload: () => Promise<void>
+}) {
+  const t = useT()
+  // The switch moves at once; the list loads again behind it (a refusal puts it back, a new value renews the card).
+  const [shown, setShown] = useState<Partial<Record<(typeof FEATURES)[number]['field'], boolean>>>({})
+  async function change(feature: (typeof FEATURES)[number], on: boolean) {
+    setShown(s => ({ ...s, [feature.field]: on }))
+    try {
+      await runAdmin(feature.action, { workspaceId: w.id, enabled: on })
+      await reload()
+      notify(
+        t(on ? 'admin.workspaces.features.on' : 'admin.workspaces.features.off', {
+          feature: t(feature.label),
+          name: w.name,
+        }),
+      )
+    } catch (err) {
+      setShown(s => ({ ...s, [feature.field]: undefined }))
+      notify(errorText(err))
+    }
+  }
+  return (
+    <Card
+      title={t('admin.workspaces.features.title')}
+      description={t('admin.workspaces.features.description')}
+      className="adm-detail"
+    >
+      {FEATURES.map(feature => {
+        const on = shown[feature.field] ?? w[feature.field] === true
+        return (
+          <SettingRow
+            key={feature.field}
+            title={t(feature.label)}
+            description={t(feature.help)}
+            control={
+              <Switch
+                on={on}
+                onChange={next => void change(feature, next)}
+                label={t(feature.label)}
+                title={t(feature.label)}
+              />
+            }
+          />
+        )
+      })}
     </Card>
   )
 }

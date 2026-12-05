@@ -3,7 +3,7 @@
 import { AUDIT_KINDS, type AuditKind, isAuditCursor, isCalendarDay, listAudit } from './audit.ts'
 import { adminPasskeyRefusal, secondFactorRefusal } from './admin-second-factor.ts'
 import { avatarUrlOf, NEEDS_REVIEW_MAX_SCORE, type Permission } from '@linedesk/actions'
-import type { Tx } from '@linedesk/db'
+import { commands, type Tx } from '@linedesk/db'
 import { sql } from 'drizzle-orm'
 import type { Context, Hono, Next } from 'hono'
 import { getT } from '@linedesk/i18n/server'
@@ -13,6 +13,7 @@ import { adminAgentSetupCounts, countsKind } from './agent-setup-counts.ts'
 import { adminHealth, adminOverview, costEstimate, noteAgentSeen } from './admin-overview.ts'
 import type { Actor } from './context.ts'
 import { db } from './db.ts'
+import { impersonatorOf } from './impersonation-guard.ts'
 import { localeForUserId } from './email-locale.ts'
 import { isEnvAdmin } from './instance-admin.ts'
 import { serverEnv } from './instance-env.ts'
@@ -71,6 +72,9 @@ const listWorkspaces = (tx: Tx) =>
     sql`
   select o.id, o.name, ${utc('o.created_at')} as created_at, ${utc('o.disabled_at')} as disabled_at, o.spending_cap_cents,
     o.partner_id, (select p.name from partners p where p.id = o.partner_id) as partner_name,
+    o.billing_account_id is not null as on_bill,
+    coalesce((select ws.outbound_calls_enabled from workspace_settings ws where ws.workspace_id = o.id), false) as outbound_calls_enabled,
+    coalesce((select ws.texts_enabled from workspace_settings ws where ws.workspace_id = o.id), false) as texts_enabled,
     (select count(*)::int from member m where m.organization_id = o.id) as members,
     (select count(*)::int from member m join "user" u on u.id = m.user_id where m.organization_id = o.id
       and not u.instance_admin and not exists (select 1 from member other where other.user_id = m.user_id
@@ -365,13 +369,15 @@ export function registerAdminRoutes(app: Hono<Env>) {
 
   // A workspace's agent setup (agent-setup.ts, workspace keys): the caller's working setup link for the session's
   // workspace (never the key) and that workspace's steps as its agent sees them, nothing of the server's. The owner
-  // and admins (settings:write; never through an API key, a setup key or the voice agent, refused below), each with
+  // and admins (settings:write; never through an API key, a setup key or the voice agent, refused below; support access
+  // reads it as the person), each with
   // their own link that acts with their own role.
   app.get('/v1/workspace/agent-setup', requirePermission('settings:write'), async c => {
     const actor = c.get('actor')
     const workspaceId = actor.workspaceId
-    const person =
-      !actor.apiKeyId && !actor.setupKeyId && !actor.callId && !actor.impersonation && Boolean(actor.sessionId)
+    // Also an admin signed in as the person (support access): the page as they see it; making or ending a link stays
+    // refused (agent-setup.ts, refuseNonPerson).
+    const person = !actor.apiKeyId && !actor.setupKeyId && !actor.callId && Boolean(actor.sessionId)
     const asAgent =
       person && workspaceId && (actor.role === 'owner' || actor.role === 'admin')
         ? await workspaceSetupActor(actor.actorId, 'page', workspaceId, actor.role)
@@ -379,6 +385,7 @@ export function registerAdminRoutes(app: Hono<Env>) {
     if (!workspaceId || !asAgent)
       return c.json({ ok: false, error: 'only the workspace owner or an admin sets it up' }, 403)
     const progress = await setupProgress(asAgent, workspaceId, await readerWords(c))
+    await logSupportRead(actor, 'workspace.agentSetup.read', {})
     return c.json({ ...(await agentSetupState(actor.actorId, workspaceId)), progress })
   })
 
@@ -389,14 +396,16 @@ export function registerAdminRoutes(app: Hono<Env>) {
   app.get('/v1/partner/agent-setup', async c => {
     const actor = c.get('actor')
     const partnerId = c.req.query('partnerId') ?? ''
-    const person =
-      !actor.apiKeyId && !actor.setupKeyId && !actor.callId && !actor.impersonation && Boolean(actor.sessionId)
+    // Also an admin signed in as the person (support access): the page as they see it; making or ending a link stays
+    // refused (agent-setup.ts, refuseNonPerson).
+    const person = !actor.apiKeyId && !actor.setupKeyId && !actor.callId && Boolean(actor.sessionId)
     const asAgent =
       person && partnerId && actor.permissions.includes('partner')
         ? await partnerSetupActor(actor.actorId, 'page', partnerId)
         : null
     if (!asAgent) return c.json({ ok: false, error: PARTNER_OWNER_ONLY }, 403)
     const progress = await setupProgress(asAgent, c.req.query('workspace') ?? null, await readerWords(c))
+    await logSupportRead(actor, 'partner.agentSetup.read', { partnerId, workspace: c.req.query('workspace') ?? null })
     return c.json({ ...(await agentSetupState(actor.actorId, null, partnerId)), progress })
   })
 
@@ -457,5 +466,23 @@ export function registerAdminRoutes(app: Hono<Env>) {
         return c.json({ ok: false, error: 'the partner keys cannot be read on this server' }, 409)
       throw e
     }
+  })
+}
+
+/**
+ * A read during support access that is no registry action: a command row with `impersonated_by`, as run-action.ts
+ * keeps for READS_LOGGED_WHEN_IMPERSONATED, so the audit log shows it. Who, when, what was asked; never the data read.
+ */
+async function logSupportRead(actor: Actor, action: string, input: Record<string, unknown>) {
+  const impersonator = impersonatorOf(actor)
+  if (!impersonator) return
+  await db.insert(commands).values({
+    id: crypto.randomUUID(),
+    workspace_id: actor.workspaceId,
+    actor_id: actor.actorId,
+    impersonated_by: impersonator,
+    action,
+    input,
+    result: { ok: true, rows: {} },
   })
 }
