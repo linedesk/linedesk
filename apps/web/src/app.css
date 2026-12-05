@@ -1677,24 +1677,6 @@ a.k-btn {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nr-areas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.nr-area {
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-.nr-area:hover,
-.nr-area:focus-visible {
-  border-color: currentColor;
-}
 .nr-note .help {
   margin: 0;
 }
