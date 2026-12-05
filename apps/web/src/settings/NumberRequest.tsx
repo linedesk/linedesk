@@ -37,6 +37,7 @@ import { Card, DateInput, FormField, Input, Textarea } from '../ui/form.tsx'
 import { Button, Note } from '../ui/kit.tsx'
 import { PhoneInput } from '../ui/PhoneInput.tsx'
 import { callAction, readAction } from './settings-api.ts'
+import { areaForCity, areaName, samePlace } from './numberRequestArea.ts'
 import { SuggestInput } from './SuggestInput.tsx'
 
 type Loaded = { form: NumberRequirementsData; profile: RegulatoryProfileData; list: NumberRequestListData }
@@ -784,19 +785,11 @@ function DocumentField({
   )
 }
 
-/** A place as the carrier writes it (often in capitals: LONDON), as people write it (London). */
-const areaName = (area: string) =>
-  area === area.toUpperCase() ? area.toLowerCase().replace(/(^|[\s-])\p{L}/gu, m => m.toUpperCase()) : area
-
-/** Accents and case aside: "Tegucigalpa" is "TEGUCIGALPA", "San Pedro Sula" is "san pedro sula". */
-const samePlace = (a: string, b: string) => {
-  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
-  return !!plain(a) && plain(a) === plain(b)
-}
-
 /**
- * The area of the number (a carrier that orders by area): picked from the carrier's places in the list under the field (typing filters it). The
- * business's own city is picked at once when the carrier has it; else the line under the field says to pick one.
+ * The area of the number (a carrier that orders by area): picked from the carrier's places in the list under the field
+ * (typing filters it). The business's own city picks its area when the carrier has it, when the form opens and again
+ * whenever the city changes, until the owner picks or types an area (areaForCity); else the line under the field says
+ * to pick one.
  */
 function AreaPicker({
   country,
@@ -809,7 +802,7 @@ function AreaPicker({
   country: string
   numberType: string
   value: string
-  /** The business's city (its address): picked when it is one of the carrier's areas. */
+  /** The business's city (its address): picks its area when it is one of the carrier's areas. */
   city: string
   /** Show the letter or Send was pressed without an area. */
   missing: boolean
@@ -820,11 +813,11 @@ function AreaPicker({
   const [areas, setAreas] = useState<string[]>([])
   // The query the areas shown are for.
   const [searched, setSearched] = useState<string | null>(null)
-  // Only the first list (the business's city) picks by itself; after that, what the owner types decides.
-  const [prefilled, setPrefilled] = useState(!!value || !city.trim())
-  // The latest pick handler and city, without a new search each render.
-  const latest = useRef({ onPick, city })
-  latest.current = { onPick, city }
+  // The owner picked or typed an area: the city no longer decides it. An area there already when the form opens is one.
+  const [byHand, setByHand] = useState(!!value)
+  // The latest pick handler and area, without a new search each render.
+  const latest = useRef({ onPick, value })
+  latest.current = { onPick, value }
   useEffect(() => {
     const timer = setTimeout(() => {
       readAction<NumberAreasData>('numberRequest.areas', {
@@ -837,18 +830,30 @@ function AreaPicker({
         .then(data => {
           setAreas(data.areas)
           setSearched(query)
-          if (prefilled) return
-          setPrefilled(true)
-          const own = data.areas.find(area => samePlace(area, latest.current.city))
-          if (own) {
-            latest.current.onPick(own)
-            setQuery(areaName(own))
-          }
         })
         .catch(() => setAreas([]))
     }, 200)
     return () => clearTimeout(timer)
-  }, [country, numberType, query, prefilled, value])
+  }, [country, numberType, query, value])
+  // The city as it is now (typed, or a street suggestion picked) picks its area, until the owner picked one.
+  useEffect(() => {
+    if (byHand || !city.trim()) return
+    let gone = false
+    const timer = setTimeout(() => {
+      readAction<NumberAreasData>('numberRequest.areas', { country, numberType, query: city, limit: 50 })
+        .then(data => {
+          const own = areaForCity(data.areas, city, latest.current.value, false)
+          if (gone || !own) return
+          latest.current.onPick(own)
+          setQuery(areaName(own))
+        })
+        .catch(() => {})
+    }, 400)
+    return () => {
+      gone = true
+      clearTimeout(timer)
+    }
+  }, [country, numberType, city, byHand])
   // Typed, and the carrier has no area of that name: say so rather than show nothing.
   const none = !value && areas.length === 0 && !!query.trim() && searched === query
   return (
@@ -871,12 +876,13 @@ function AreaPicker({
         suggestions={areas.map(area => ({ key: area, label: areaName(area) }))}
         onText={text => {
           setQuery(text)
-          setPrefilled(true)
+          setByHand(true)
           // A place typed in full is taken without picking it ("tegucigalpa").
           const typed = areas.find(area => samePlace(area, text))
           onPick(typed ?? '')
         }}
         onPick={s => {
+          setByHand(true)
           onPick(s.key)
           setQuery(areaName(s.key))
         }}
