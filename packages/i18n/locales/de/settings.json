@@ -1749,7 +1749,6 @@
   "phone.request.useCasePlaceholder": "Kunden rufen uns an, um Termine zu buchen; ein KI-Assistent nimmt ab.",
   "phone.request.valueProblem": "{problem, select, choice {Wähle eine der aufgelisteten Optionen.} length {Für den Anbieter zu kurz oder zu lang.} other {Nicht in dem Format, das der Anbieter annimmt.}}",
   "phone.request.website": "Website",
-  "phone.request.whatCounts": "Was zählt",
   "phone.requests.cancel": "Abbrechen",
   "phone.requests.item": "Nummer aus {country}",
   "phone.requests.itemArea": "Nummer aus {country}, {locality}",

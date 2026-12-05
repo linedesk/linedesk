@@ -1749,7 +1749,6 @@
   "phone.request.useCasePlaceholder": "顧客が予約のために電話をかけ、AIアシスタントが応答します。",
   "phone.request.valueProblem": "{problem, select, choice {一覧の選択肢から選んでください。} length {通信事業者の受け付ける長さではありません。} other {通信事業者の受け付ける形式ではありません。}}",
   "phone.request.website": "ウェブサイト",
-  "phone.request.whatCounts": "対象となるもの",
   "phone.requests.cancel": "キャンセル",
   "phone.requests.item": "{country}の番号",
   "phone.requests.itemArea": "{country}の番号（{locality}）",

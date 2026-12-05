@@ -1749,7 +1749,6 @@
   "phone.request.useCasePlaceholder": "Los clientes nos llaman para reservar citas; un asistente de IA contesta.",
   "phone.request.valueProblem": "{problem, select, choice {Elige una de las opciones de la lista.} length {Demasiado corto o demasiado largo para el operador.} other {No tiene el formato que acepta el operador.}}",
   "phone.request.website": "Sitio web",
-  "phone.request.whatCounts": "Qué cuenta",
   "phone.requests.cancel": "Cancelar",
   "phone.requests.item": "Número de {country}",
   "phone.requests.itemArea": "Número de {country}, {locality}",

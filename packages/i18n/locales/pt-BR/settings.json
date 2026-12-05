@@ -1749,7 +1749,6 @@
   "phone.request.useCasePlaceholder": "Os clientes ligam para agendar horários; um assistente de IA atende.",
   "phone.request.valueProblem": "{problem, select, choice {Escolha uma das opções listadas.} length {Muito curto ou muito longo para a operadora.} other {Não está no formato que a operadora aceita.}}",
   "phone.request.website": "Site",
-  "phone.request.whatCounts": "O que vale",
   "phone.requests.cancel": "Cancelar",
   "phone.requests.item": "Número de {country}",
   "phone.requests.itemArea": "Número de {country}, {locality}",
