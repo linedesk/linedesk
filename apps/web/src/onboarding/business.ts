@@ -433,3 +433,17 @@ export const timeZoneToSave = (
   const expected = country && follows ? (workspaceTimeZoneFor(country, saved) ?? saved) : saved
   return shown && shown !== expected ? { timeZone: shown } : {}
 }
+
+/**
+ * What the step puts into the cached workspace settings when it saves `locale` (country and/or time zone, as
+ * workspace.updateSettings gets them): the time zone shown is the workspace's from now on, also when it is not sent
+ * because it follows the new country (the API moves it, timeZoneToSave). Without it the next steps read the zone the
+ * workspace had before (Berlin for a Toronto business set up from a browser in Germany) until a reload.
+ */
+export const savedTimeZonePatch = (
+  locale: { timeZone?: string },
+  shown: string | null,
+): { timeZone?: string; timeZoneFollowsCountry?: boolean } => ({
+  ...(shown ? { timeZone: shown } : {}),
+  ...(locale.timeZone ? { timeZoneFollowsCountry: false } : {}),
+})

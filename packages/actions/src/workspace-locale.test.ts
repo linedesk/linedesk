@@ -12,7 +12,6 @@ import {
   countryOfTimeZone,
   defaultPhoneCountry,
   currencyOfCountry,
-  emergencyNumberOf,
   isVoiceLanguage,
   MAIN_TIME_ZONES,
   mainTimeZoneOf,
@@ -281,26 +280,7 @@ describe('phone numbers from spoken digits', () => {
   })
 })
 
-describe('the emergency number of the workspace country', () => {
-  test('911 in North America, 112 in the EU, 999 in the UK, 000 in Australia, the local number elsewhere', () => {
-    expect(['US', 'CA', 'MX', 'FR', 'IE', 'CH', 'GB', 'AU', 'NZ'].map(emergencyNumberOf)).toEqual([
-      '911',
-      '911',
-      '911',
-      '112',
-      '112',
-      '112',
-      '999',
-      '000',
-      '111',
-    ])
-    expect(emergencyNumberOf('JP')).toBe('110 for the police or 119 for fire and an ambulance')
-    expect(emergencyNumberOf('KR')).toBe('112 for the police or 119 for fire and an ambulance')
-    expect(emergencyNumberOf('PR')).toBe('911')
-    expect(emergencyNumberOf('BR')).toBe('the local emergency number')
-    expect(emergencyNumberOf(null)).toBe('the local emergency number')
-  })
-
+describe('the emergency rule', () => {
   test('the emergency rule is the same in every country and names no number', () => {
     expect(EMERGENCY_RULE).toBe(
       "A problem that can't wait, even serious damage to property, is urgent: it is for the team, so do not mention the emergency services. Only if the caller says a person is in danger right now (someone hurt, a fire, a break-in happening, a gas smell), tell them at once, before any question, to contact the emergency services now, and keep helping them if they stay on the call.",

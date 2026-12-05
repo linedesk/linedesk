@@ -193,8 +193,8 @@ describe('the workspace’s steps, from Workspace settings', () => {
 
   test('the business details as saved, to look over and change', () => {
     const html = render()
-    expect(html).toMatch(/id="ob-biz-name"[^>]*value="Brightwater Plumbing &amp; Heating"/)
-    // The website given before shows as set, like the country, with Change to edit it.
+    // The name and website given before show as set, like the country, with Change to edit them: not asked twice.
+    expect(html).toMatch(/<span id="ob-biz-name">Brightwater Plumbing &amp; Heating<\/span>/)
     expect(html).toMatch(/<span id="ob-biz-web">brightwater-plumbing.example<\/span>/)
     expect(html).toContain('Plumbing and heating in Portland')
     // One primary button: Continue.

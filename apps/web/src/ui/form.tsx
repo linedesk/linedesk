@@ -292,9 +292,14 @@ export function DateInput({
   )
 }
 
+/**
+ * A multi-line text field. `dir="auto"`: a text in a right-to-left language (an Arabic greeting) shows in its own order,
+ * with the Latin names in it where they belong; left-to-right text looks the same as without it.
+ */
 export function Textarea({ invalid, className, ...rest }: ComponentProps<'textarea'> & { invalid?: boolean }) {
   return (
     <textarea
+      dir="auto"
       className={cx('ta', invalid && 'k-input-invalid', className)}
       aria-invalid={invalid || undefined}
       {...rest}

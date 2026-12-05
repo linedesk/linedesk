@@ -6,6 +6,7 @@ import {
   activationTimeline,
   trialSteps,
   EMERGENCY_NOTE,
+  emergencyWords,
   ALSO_PERSON,
   areaCodeIn,
   areaCodeOf,
@@ -691,7 +692,18 @@ test('the emergency note under "Urgent means" names the workspace country\'s num
     'Emergencies (danger to people, fire, a gas smell): Maya tells the caller to hang up and call 911.',
   )
   expect(EMERGENCY_NOTE('Maya', 'AU')).toContain('call 000.')
-  expect(EMERGENCY_NOTE('Maya', 'BR')).toContain('call the local emergency number.')
+  expect(EMERGENCY_NOTE('Maya', 'HN')).toContain('call 911.')
+  expect(EMERGENCY_NOTE('Maya', 'AE')).toContain('call 999 for the police, 998 for an ambulance or 997 for fire.')
+  expect(EMERGENCY_NOTE('Maya', 'JP')).toContain('call 110 for the police or 119 for fire and an ambulance.')
+  expect(EMERGENCY_NOTE('Maya', 'TM')).toContain('call the local emergency number.')
+})
+
+test('the emergency words name each service only where its number differs', () => {
+  expect(emergencyWords('US')).toBe('911')
+  expect(emergencyWords('CN')).toBe('110 for the police, 120 for an ambulance or 119 for fire')
+  expect(emergencyWords('SG')).toBe('999 for the police or 995 for fire and an ambulance')
+  expect(emergencyWords('RW')).toBe('912 for an ambulance or 112 for the police and fire')
+  expect(emergencyWords(null)).toBe('the local emergency number')
 })
 
 test('"no number available in area code" becomes the sentence that offers the nearby area codes (LIN-313)', () => {

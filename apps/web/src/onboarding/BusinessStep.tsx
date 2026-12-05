@@ -49,6 +49,7 @@ import {
   providerProblem,
   renameBusiness,
   savedProposal,
+  savedTimeZonePatch,
   shownProblems,
   shownTimeZone,
   sourcesLine,
@@ -190,7 +191,8 @@ function FindBusiness({
     setError(null)
     setSearching(true)
     try {
-      const found = await callAction<BusinessSearchData>('business.search', { query: text })
+      // The listings in the language the owner reads Linedesk in ("Canada", not the workspace's "Kanada").
+      const found = await callAction<BusinessSearchData>('business.search', { query: text, language: i18n().locale })
       if (!found.lookup) {
         // Business lookup was turned off since the page loaded, or Google refused its key: name and website instead,
         // with who can fix it.
@@ -634,7 +636,9 @@ function ReviewProfile({
   // the owner picks one (Change) or picks another country (the zone then follows it, zoneForCountry).
   const savedZone = settings?.timeZone ?? null
   const [pickedZone, setPickedZone] = useState<string | null>(null)
-  // The website given before (typed by hand or from the listing) shows as set, like the country; Change edits it.
+  // The name and website given before (typed by hand on the page before, or from the listing) show as set, like the
+  // country, so the step does not ask for them twice; Change edits them.
+  const [changingName, setChangingName] = useState(false)
   const [changingWebsite, setChangingWebsite] = useState(false)
   const zone = shownTimeZone(pickedZone, draft, savedZone)
   function pickCountry(next: string) {
@@ -677,7 +681,11 @@ function ReviewProfile({
     if (Object.keys(locale).length) {
       void run('workspace.updateSettings', locale)
       // The next step (the assistant) greets and suggests voices in the country's language at once, not after a reload.
-      const patch = { ...locale, ...(locale.country ? explicitCountryPatch(locale.country) : {}) }
+      const patch = {
+        ...locale,
+        ...(locale.country ? explicitCountryPatch(locale.country) : {}),
+        ...savedTimeZonePatch(locale, zone),
+      }
       patchWorkspaceSettings(patch)
       if (patch.resolvedLanguage && patch.resolvedLanguage !== 'en') void preloadVoiceCatalog()
     }
@@ -754,15 +762,30 @@ function ReviewProfile({
           <ProblemNote key={f.provider} problem={providerProblem(f, 'listing')} admin={admin} />
         ))}
         <FormField id="ob-biz-name" label={t('onboarding.business.field.name')} error={problems.name}>
-          <TextInput
-            id="ob-biz-name"
-            value={draft.name}
-            onChange={v => {
-              touch('name')
-              setDraft(d => renameBusiness(d, v))
-            }}
-            invalid={!!problems.name}
-          />
+          {changingName || !draft.name.trim() || problems.name ? (
+            <TextInput
+              id="ob-biz-name"
+              value={draft.name}
+              onChange={v => {
+                setChangingName(true)
+                touch('name')
+                setDraft(d => renameBusiness(d, v))
+              }}
+              invalid={!!problems.name}
+            />
+          ) : (
+            <span className="ob-biz-country">
+              <span id="ob-biz-name">{draft.name.trim()}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                title={t('onboarding.business.field.nameChangeTip')}
+                onClick={() => setChangingName(true)}
+              >
+                {t('onboarding.business.field.countryChange')}
+              </Button>
+            </span>
+          )}
         </FormField>
         <FormField
           id="ob-biz-kind"
