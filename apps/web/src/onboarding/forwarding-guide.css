@@ -4,13 +4,14 @@
   width: 100%;
   max-width: 420px;
 }
-/* Country, then carrier, in the width the carrier picker alone had. */
+/* Country, then carrier, as wide as the cards above them (the onboarding column): at 420px the carrier field cut its
+   placeholder ("Search carriers and phone syst", LIN-1020). */
 .fg-pickers {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 8px;
   width: 100%;
-  max-width: 420px;
+  max-width: 560px;
 }
 .fg-pickers .fg-picker {
   min-width: 0;
