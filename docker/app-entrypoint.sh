@@ -62,6 +62,10 @@ if [ -n "$public_url" ]; then
   export PUBLIC_URL="${PUBLIC_URL:-$WEB_ORIGIN}"
 fi
 
+# Caddy and the API share this environment: the API may check the CSP's LIVEKIT_PUBLIC_URL against a LiveKit URL
+# stored in the app (provider-test.ts). With docker compose the proxy has its own environment.
+export LINEDESK_PROXY_ENV=shared
+
 stopping=
 caddy_pid=
 api_pid=

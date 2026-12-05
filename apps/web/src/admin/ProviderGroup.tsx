@@ -191,26 +191,24 @@ export function ProviderGroup({ group, data, lines, health, onOpen, onOneKey, em
           onSelect={setPickedWay}
         />
       )}
-      {group.id !== 'call-audio' && (
-        <div
-          className="adm-provlists"
-          {...(answering ? { id: wayPanelId, role: 'tabpanel', 'aria-labelledby': wayTabId(way) } : {})}
-        >
-          {lists.map(({ key, category, providers }) => (
-            <ProviderList
-              key={key}
-              title={listTitle(lists.length, providerCategoryLabel(category, i18n()), group.label)}
-              category={category}
-              providers={offered(providers)}
-              data={data}
-              lines={lines}
-              onOpen={onOpen}
-              open={folds?.isOpen(key)}
-              onOpenChange={folds ? next => folds.setOpen(key, next) : undefined}
-            />
-          ))}
-        </div>
-      )}
+      <div
+        className="adm-provlists"
+        {...(answering ? { id: wayPanelId, role: 'tabpanel', 'aria-labelledby': wayTabId(way) } : {})}
+      >
+        {lists.map(({ key, category, providers }) => (
+          <ProviderList
+            key={key}
+            title={listTitle(lists.length, providerCategoryLabel(category, i18n()), group.label)}
+            category={category}
+            providers={offered(providers)}
+            data={data}
+            lines={lines}
+            onOpen={onOpen}
+            open={folds?.isOpen(key)}
+            onOpenChange={folds ? next => folds.setOpen(key, next) : undefined}
+          />
+        ))}
+      </div>
     </section>
   )
 }
@@ -336,6 +334,7 @@ function CallAudio({ group, health }: { group: GroupStatus; health: AdminHealth 
   const t = useT()
   const cloud = health?.livekitCloud ?? false
   const allowlist = health?.sipAllowlist ?? null
+  const trusted = health?.sipTrusted ?? null
   type Row = { label: string; status?: AdminHealth['sip']; notOk: StatusState; docs?: string }
   const rows: Row[] = [
     {
@@ -352,6 +351,17 @@ function CallAudio({ group, health }: { group: GroupStatus; health: AdminHealth 
             status: allowlist,
             notOk: 'partly' as const,
             docs: cloud ? LIVEKIT_CLOUD_ALLOWLIST_URL : undefined,
+          },
+        ]
+      : []),
+    // Workspaces' phone systems on trusted addresses take calls from anyone until the lists apply: the same fix.
+    ...(trusted
+      ? [
+          {
+            label: t('admin.providers.callAudio.trusted'),
+            status: trusted,
+            notOk: 'partly' as const,
+            docs: LIVEKIT_CLOUD_ALLOWLIST_URL,
           },
         ]
       : []),

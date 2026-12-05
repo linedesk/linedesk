@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { ProviderConfig } from './provider-settings.ts'
-import { fromDomain, s3Problem, silentWav, testProvider } from './provider-test.ts'
+import { cspAllows, fromDomain, s3Problem, silentWav, testProvider } from './provider-test.ts'
 import { S3RequestError } from './recording-store.ts'
 
 const KEY = 'KEY-made-up-0123456789'
@@ -901,5 +901,88 @@ describe('email: Resend over its HTTPS API', () => {
       reason: 'network',
       message: expect.stringMatching(/no answer from api\.resend\.com \(ETIMEDOUT\).*port 443/),
     })
+  })
+})
+
+describe('call audio: LiveKit', () => {
+  const values = { url: 'wss://brightwater-x1y2.livekit.cloud', api_key: 'APImadeup', api_secret: KEY }
+  const reachable = () =>
+    provider({ 'POST ListRooms': [200, { rooms: [{}, {}] }], 'POST ListSIPInboundTrunk': [200, { items: [] }] })
+
+  test('reachable with the key and secret; the browsers may connect to it (CSP)', async () => {
+    vi.stubEnv('LIVEKIT_PUBLIC_URL', 'wss://brightwater-x1y2.livekit.cloud wss://*.livekit.cloud')
+    const fake = reachable()
+    expect(await testProvider('livekit', config(values), fake.doFetch)).toEqual({
+      ok: true,
+      status: 'ok',
+      message: 'Reachable, 2 rooms open',
+    })
+    expect(fake.calls).toEqual([
+      'POST https://brightwater-x1y2.livekit.cloud/twirp/livekit.RoomService/ListRooms',
+      'POST https://brightwater-x1y2.livekit.cloud/twirp/livekit.SIP/ListSIPInboundTrunk',
+    ])
+    expect(JSON.stringify(fake.requests)).not.toContain(KEY)
+    vi.unstubAllEnvs()
+  })
+
+  test('a refused key is an auth error; a LiveKit Cloud address the CSP does not allow is a warning', async () => {
+    const refused = provider({ 'POST ListRooms': [401, { msg: 'invalid token' }] })
+    expect(await testProvider('livekit', config(values), refused.doFetch)).toMatchObject({
+      ok: false,
+      reason: 'auth',
+      message: 'LiveKit rejected the API key and secret (HTTP 401)',
+    })
+    vi.stubEnv('LIVEKIT_PUBLIC_URL', 'wss://desk.example.com')
+    // With docker compose the proxy has its own LIVEKIT_PUBLIC_URL, which this process cannot know: nothing is said.
+    expect(await testProvider('livekit', config(values), reachable().doFetch)).toMatchObject({ status: 'ok' })
+    // In the all-in-one image Caddy shares this environment.
+    vi.stubEnv('LINEDESK_PROXY_ENV', 'shared')
+    expect(await testProvider('livekit', config(values), reachable().doFetch)).toMatchObject({
+      ok: true,
+      status: 'warning',
+      reason: 'config',
+      message: expect.stringContaining('LIVEKIT_PUBLIC_URL=wss://brightwater-x1y2.livekit.cloud'),
+    })
+    vi.stubEnv('LIVEKIT_PUBLIC_URL', 'wss://brightwater-x1y2.livekit.cloud wss://*.livekit.cloud')
+    expect(
+      await testProvider('livekit', config({ ...values, url: 'wss://other-a1b2.livekit.cloud' }), reachable().doFetch),
+    ).toMatchObject({ status: 'ok' })
+    // The deploy files put the wildcard into the CSP's extra connect sources instead.
+    vi.stubEnv('LIVEKIT_PUBLIC_URL', '')
+    vi.stubEnv('LINEDESK_CSP_CONNECT', 'wss://*.livekit.cloud https://*.livekit.cloud')
+    expect(await testProvider('livekit', config(values), reachable().doFetch)).toMatchObject({ status: 'ok' })
+    vi.unstubAllEnvs()
+  })
+
+  test('never a stored URL with the server’s own key and secret, never a link-local address', async () => {
+    const fake = reachable()
+    const mixed: ProviderConfig = {
+      url: { value: values.url, source: 'app' },
+      api_key: { value: 'APIown', source: 'env' },
+      api_secret: { value: 'own-secret', source: 'env' },
+    }
+    expect(await testProvider('livekit', mixed, fake.doFetch)).toMatchObject({
+      ok: false,
+      reason: 'config',
+      message: expect.stringContaining('lack the URL, API key or API secret'),
+    })
+    expect(
+      await testProvider('livekit', config({ ...values, url: 'ws://169.254.169.254' }), fake.doFetch),
+    ).toMatchObject({
+      ok: false,
+      reason: 'config',
+      message: expect.stringContaining('link-local'),
+    })
+    expect(fake.calls).toEqual([])
+  })
+
+  test('cspAllows reads the source list as a browser does', () => {
+    const url = 'wss://brightwater-x1y2.livekit.cloud'
+    expect(cspAllows('wss://brightwater-x1y2.livekit.cloud', url)).toBe(true)
+    expect(cspAllows('ws://localhost:7880 wss://*.livekit.cloud https://*.livekit.cloud', url)).toBe(true)
+    expect(cspAllows('brightwater-x1y2.livekit.cloud', url)).toBe(true)
+    expect(cspAllows('', url)).toBe(false)
+    expect(cspAllows('wss://other.livekit.cloud wss://desk.example.com', url)).toBe(false)
+    expect(cspAllows('wss://*.example.com', url)).toBe(false)
   })
 })

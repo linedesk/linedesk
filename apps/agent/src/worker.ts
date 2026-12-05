@@ -75,6 +75,7 @@ import {
 } from './config.ts'
 import { ALL_PARTICIPANT_KINDS, waitForCounterpart } from './counterpart.ts'
 import { earlyOrigin, livekitParticipants } from './early-origin.ts'
+import { applyStoredLivekit, livekitSignature, livekitWatcher, type StoredLivekit } from './livekit-settings.ts'
 import { retryEmptyReplies } from './empty-reply.ts'
 import { livekitHttpUrl, requireLivekitEnv, slowLoopMonitor, turnOffLocalInference, workerAgentName } from './env.ts'
 import { initErrorReporting } from './error-reporting.ts'
@@ -169,12 +170,47 @@ import { describeLoadPolicy, describeProcessWait, loadPolicy, reportedLoad } fro
 initErrorReporting()
 
 let configLoader: (() => Promise<CallConfig>) | undefined
+/** In the worker's main process only (main): restarts it when the stored LiveKit settings change. */
+let watchLivekit: ((stored: StoredLivekit) => void) | undefined
 /** The effective provider config: Linedesk's provider settings first, the environment as fallback, cached briefly per process. */
 function loadAgentConfig(): Promise<CallConfig> {
   configLoader ??= createConfigLoader({
-    fetchSettings: async () => parseProviderSettings(await apiClientFromEnv().providerSettings()),
+    fetchSettings: async () => {
+      const settings = parseProviderSettings(await apiClientFromEnv().providerSettings())
+      watchLivekit?.(settings.call_audio)
+      return settings
+    },
   })
   return configLoader()
+}
+
+/**
+ * The LiveKit values stored in Server admin, put into the environment before the worker connects (livekit-settings.ts).
+ * Without an answer from the API (three tries), the agent's own variables; then the first answer that has stored
+ * values restarts it.
+ */
+async function useStoredLivekit() {
+  let stored: StoredLivekit = null
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      stored = parseProviderSettings(await apiClientFromEnv().providerSettings()).call_audio
+      break
+    } catch (e) {
+      if (attempt === 3)
+        console.warn(
+          `LiveKit settings from the API not read (${e instanceof Error ? e.message : String(e)}): using LIVEKIT_* of this server until they are`,
+        )
+      else await sleep(2000)
+    }
+  }
+  const set = applyStoredLivekit(stored)
+  if (set.length) console.log(`LiveKit as stored in Server admin › Providers › Call audio: ${set.join(', ')}`)
+  watchLivekit = livekitWatcher(livekitSignature(stored), () => {
+    console.log(
+      'LiveKit settings changed in Server admin: the agent takes no new calls, finishes the ones it has, and restarts with them',
+    )
+    process.kill(process.pid, 'SIGTERM')
+  })
 }
 
 /** Flags the call once, from the tool or from the guard below. */
@@ -1383,6 +1419,7 @@ async function main() {
       production: process.env.NODE_ENV === 'production',
     })
     if (tokenProblem) throw new Error(tokenProblem)
+    await useStoredLivekit()
     requireLivekitEnv()
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e)

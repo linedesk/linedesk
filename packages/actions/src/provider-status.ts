@@ -79,7 +79,8 @@ export const providerGroups: readonly ProviderGroupSpec[] = [
     id: 'call-audio',
     labelKey: msg('admin.provider.group.callAudio.label'),
     needed: true,
-    categories: [],
+    // LiveKit's own entry (its URL and keys, stored or from the env); the group's state is still the health check's.
+    categories: ['call_audio'],
     whyKey: msg('admin.provider.group.callAudio.why'),
   },
   {

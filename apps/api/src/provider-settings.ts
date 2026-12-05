@@ -3,6 +3,8 @@
 // Read on every use, so a change in the admin area applies without a restart.
 import {
   categoryEnv,
+  LIVEKIT_CONNECTION_FIELDS,
+  livekitConnectionComplete,
   anyModeLanguages,
   heardLanguages,
   type HearingModel,
@@ -267,6 +269,8 @@ export type VoiceProviderConfig = Record<(typeof agentCategories)[number], Voice
   tts_providers: VoiceEntry[]
   /** Deepgram while AssemblyAI is `stt`: a call in a language AssemblyAI can't understand hears with it. */
   stt_fallback?: VoiceEntry | null
+  /** The LiveKit values stored in Server admin › Providers › Call audio (storedLivekit); null: the agent's own. */
+  call_audio?: VoiceEntry | null
 }
 
 /** A provider's values for the agent; without its secret fields when `withSecrets` is false. */
@@ -342,12 +346,14 @@ export async function pipelinesSetUp(tx: Tx, env: Env = serverEnv()): Promise<Pi
 }
 
 /**
- * Whether the server has what the voice agent needs to answer a call: LiveKit in env, and a realtime model or a
+ * Whether the server has what the voice agent needs to answer a call: LiveKit (stored or in env), and a realtime model or a
  * speech, language model and voice provider (an assistant whose choice is not set up uses the other). Says nothing
  * about whether the worker runs. Never throws.
  */
 export async function voiceReady(tx: Tx, env: Env = serverEnv()): Promise<boolean> {
-  if (!env.LIVEKIT_URL || !env.LIVEKIT_API_KEY || !env.LIVEKIT_API_SECRET) return false
+  // LiveKit as Server admin › Providers › Call audio has it: stored, else the server's variables.
+  const livekit = await resolveProvider(tx, 'livekit', env).catch(() => null)
+  if (!livekit?.url || !livekit.api_key || !livekit.api_secret) return false
   const setUp = await pipelinesSetUp(tx, env)
   return setUp.realtime || setUp.three_stage
 }
@@ -370,7 +376,24 @@ export async function voiceProviderConfig(tx: Tx): Promise<VoiceProviderConfig> 
   // AssemblyAI answers: Deepgram's key too, for a call in a language AssemblyAI can't understand (sttHears).
   const fallback = config.stt?.provider === 'assemblyai_stt' ? await deepgramFallback(tx) : null
   if (fallback) config.stt_fallback = entryOf(fallback.provider, fallback.config)
+  config.call_audio = await storedLivekit(tx)
   return config
+}
+
+/**
+ * The LiveKit values an admin stored, for the voice agent, which puts them over its own variables field by field.
+ * Only the stored ones, never the API's own variables: an agent on another server may reach LiveKit at another
+ * address. Null when none is stored.
+ */
+async function storedLivekit(tx: Tx): Promise<VoiceEntry | null> {
+  const all = Object.entries(await resolveProvider(tx, 'livekit')).filter(([, v]) => v?.source === 'app')
+  // The URL, key and secret only all three together: a stored URL never goes with the agent's own key and secret.
+  const complete = livekitConnectionComplete(all.map(([field]) => field))
+  const stored = complete
+    ? all
+    : all.filter(([field]) => !(LIVEKIT_CONNECTION_FIELDS as readonly string[]).includes(field))
+  if (!stored.length) return null
+  return { provider: 'livekit', ...Object.fromEntries(stored.map(([field, v]) => [field, v!.value])) }
 }
 
 export type FieldStatus = {

@@ -243,10 +243,11 @@ export function movedHash(hash: string): string | null {
 export function providersTarget(id: string | null): { group: ProviderGroupId } | { provider: ProviderName } | null {
   if (!id) return null
   if (isProviderGroupId(id)) return { group: id }
+  // Links from before the groups (the setup checklist's parts) keep going to the group, also now that LiveKit is a
+  // provider of its own.
+  if (id === 'livekit') return { group: 'call-audio' }
   if (id in providerRegistry) return { provider: id as ProviderName }
   if (id in providerCategoryKeys) return { group: groupOfCategory(id as ProviderCategory) }
-  // Links from before the groups: the setup checklist's parts.
-  if (id === 'livekit') return { group: 'call-audio' }
   if (id === 'ai') return { group: 'answering' }
   return null
 }

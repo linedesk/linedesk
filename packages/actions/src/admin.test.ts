@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import {
+  livekitConnectionComplete,
   actions,
   categoryNames,
   noPrivateEndpointText,
@@ -71,7 +72,7 @@ test('provider.setKeys accepts only fields of that provider and never repeats a 
     { provider: 'telnyx', values: {} },
     { provider: 'telnyx', values: { api_key: '' } },
     { provider: 'unknown', values: { api_key: SECRET } },
-    { provider: 'livekit', values: { api_secret: SECRET } },
+    { provider: 'livekit', values: { url: SECRET } },
     { provider: 'openai', values: { api_key: SECRET.repeat(200) } },
     { provider: 'openai', values: { api_key: 42, extra: { nested: SECRET } } },
   ]
@@ -80,6 +81,34 @@ test('provider.setKeys accepts only fields of that provider and never repeats a 
     expect(parsed.success, JSON.stringify(input).slice(0, 80)).toBe(false)
     expect(parsed.error?.message).not.toContain(SECRET)
   }
+})
+
+test('a LiveKit URL is scheme, host and port only', () => {
+  const parses = (url: string) => providerSetKeys.input.safeParse({ provider: 'livekit', values: { url } }).success
+  for (const url of [
+    'wss://brightwater.livekit.cloud',
+    'ws://livekit:7880',
+    'https://10.0.0.5:7880/',
+    'wss://[fd00::5]:7880',
+  ])
+    expect(parses(url), url).toBe(true)
+  for (const url of [
+    'wss://user:pass@livekit.example.com',
+    'wss://brightwater.livekit.cloud?x=1',
+    'wss://brightwater.livekit.cloud#x',
+    'wss://brightwater.livekit.cloud/path',
+    'ftp://brightwater.livekit.cloud',
+  ])
+    expect(parses(url), url).toBe(false)
+})
+
+test('the LiveKit URL, key and secret count only all together', () => {
+  expect(livekitConnectionComplete([])).toBe(true)
+  expect(livekitConnectionComplete(['sip_endpoint'])).toBe(true)
+  expect(livekitConnectionComplete(['url', 'api_key', 'api_secret', 'sip_endpoint'])).toBe(true)
+  expect(livekitConnectionComplete(['url'])).toBe(false)
+  expect(livekitConnectionComplete(['url', 'api_key'])).toBe(false)
+  expect(livekitConnectionComplete(['api_key', 'api_secret'])).toBe(false)
 })
 
 test('every provider has a category, and the first of each category is the default', () => {
@@ -99,6 +128,7 @@ test('every provider has a category, and the first of each category is the defau
     ['domains', ['cloudflare_saas']],
     ['mobile', ['apns', 'fcm']],
     ['messaging', ['telnyx_sms']],
+    ['call_audio', ['livekit']],
   ])
   // Sign-in apps are all in use at once: nothing to pick.
   expect(providerSetActive.input.safeParse({ category: 'sign_in', provider: 'google' }).success).toBe(false)
