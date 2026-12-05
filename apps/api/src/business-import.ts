@@ -421,10 +421,7 @@ export const businessHandlers: Record<string, Handler> = {
   },
 
   /** Read-only: the picked address's parts (one Place Details, counted like a lookup); null when it can't be read. */
-  'numberRequest.addressDetails': async (
-    { actor },
-    input: { placeId: string; session: string; language?: string },
-  ) => {
+  'numberRequest.addressDetails': async ({ actor }, input: { placeId: string; session: string; language?: string }) => {
     const workspaceId = workspaceOf(actor.workspaceId)
     const none = { rows: {}, data: { address: null } satisfies AddressDetailsData }
     const key = await placesKey()

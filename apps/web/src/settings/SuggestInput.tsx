@@ -65,6 +65,7 @@ export function SuggestInput({
     return () => document.removeEventListener('mousedown', outside)
   }, [open])
   // New suggestions: none highlighted, so Enter still sends the form until an arrow key picks one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list changes, which is what it resets for
   useEffect(() => setActive(-1), [suggestions])
 
   function pick(s: Suggestion) {
@@ -77,9 +78,7 @@ export function SuggestInput({
       e.preventDefault()
       e.stopPropagation()
       if (!open) return setOpen(true)
-      setActive(i =>
-        e.key === 'ArrowDown' ? Math.min(suggestions.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1),
-      )
+      setActive(i => (e.key === 'ArrowDown' ? Math.min(suggestions.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1)))
     } else if (e.key === 'Enter' && shown && suggestions[active]) {
       e.preventDefault()
       e.stopPropagation()

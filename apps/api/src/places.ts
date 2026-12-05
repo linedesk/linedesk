@@ -305,7 +305,9 @@ export function addressOfPlace(details: PlaceDetails): AddressParts {
   const address: AddressParts = {}
   if (street)
     address.street =
-      WITH_NEIGHBOURHOOD.has(country) && neighbourhood && neighbourhood !== city ? `${street}, ${neighbourhood}` : street
+      WITH_NEIGHBOURHOOD.has(country) && neighbourhood && neighbourhood !== city
+        ? `${street}, ${neighbourhood}`
+        : street
   const extended = part('subpremise')
   if (extended) address.extended = extended
   if (city) address.city = city
@@ -314,4 +316,3 @@ export function addressOfPlace(details: PlaceDetails): AddressParts {
   if (country) address.country = country
   return address
 }
-

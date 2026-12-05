@@ -319,7 +319,8 @@ export function requirementLabel(name: string): { label: string; hint: string | 
       .filter(Boolean)
       .map((word, i) => {
         const lower = word.toLowerCase()
-        if (i === 0) return word === word.toUpperCase() && word.length > 1 ? word : word[0]!.toUpperCase() + word.slice(1)
+        if (i === 0)
+          return word === word.toUpperCase() && word.length > 1 ? word : word[0]!.toUpperCase() + word.slice(1)
         return /^[A-Z][a-z]+$/.test(word) && LABEL_WORDS.has(lower) ? lower : word
       })
       .join(' ')
@@ -645,7 +646,7 @@ export const numberRequestAddressSuggestions = defineAction({
   name: 'numberRequest.addressSuggestions',
   // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
   description:
-    "Addresses in `country` that start like `query`, from Google Places (when the install has business lookup), to fill the business address of a number request faster. Read only; typing the address by hand always works. `session`: one random id per address typed, passed again to numberRequest.addressDetails.",
+    'Addresses in `country` that start like `query`, from Google Places (when the install has business lookup), to fill the business address of a number request faster. Read only; typing the address by hand always works. `session`: one random id per address typed, passed again to numberRequest.addressDetails.',
   input: z
     .object({
       query: z.string().trim().min(3).max(200),
