@@ -2,14 +2,15 @@
 // install by hand (InstallSetup.tsx) and the AI agent setup pages (AgentSetup.tsx), also when they are gone through
 // again from the settings (StepByStep.tsx, settings/ChangeWithAgent.tsx). Logo and product name on the left; on the
 // right, in this order: where the person is ("Step n of m · Name", or what the page is), "Set up with AI" (the AI button, settings/AgentChange.tsx) where
-// there is an agent path, the way out ("Finish later" while setting up, "Close" from the settings) and the account
-// menu. Under it a 2 px line: how far the steps got, (n − 1) / (m − 1), the last step full.
+// there is an agent path, the way out ("Finish later" while setting up, "Close" from the settings), the app's language
+// (SetupLanguage.tsx) and the account menu. Under it a 2 px line: how far the steps got, (n − 1) / (m − 1), the last step full.
 import { useT } from '@linedesk/i18n/react'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { brandName, installBrandName } from '../brand.ts'
 import { AiButton } from '../settings/AgentChange.tsx'
 import { SetupAccountMenu } from '../shell/SetupAccountMenu.tsx'
 import { BrandMark, Button, cx } from '../ui/kit.tsx'
+import { SetupLanguage } from './SetupLanguage.tsx'
 
 /** Where the person is in a counted walkthrough: step `n` of `m`, named. */
 export type SetupStepCount = { n: number; m: number; name: string }
@@ -122,6 +123,8 @@ export function SetupTopBar({
             )}
           </Button>
         )}
+        {/* The app's language, on every setup page: a new account that got the wrong one changes it here (2026-12-05). */}
+        <SetupLanguage />
         {/* Sign out or another workspace, on every setup page: there is no other navigation here. */}
         <SetupAccountMenu workspaceId={workspaceId} away={away} />
       </div>

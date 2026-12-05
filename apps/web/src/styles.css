@@ -816,6 +816,11 @@ body { font-size: 13px; }
 .ob-count { margin-left: auto; font-size: 12px; color: var(--ink-muted); }
 /* The setup pages' account menu (shell/SetupAccountMenu.tsx): a round button with the person's initials, last in the top bar. On a phone the step count shortens to "1/7", the brand shows its mark only and "Set up with AI" its agents' marks (the words stay its name and tooltip). */
 .ob-count-short { display: none; font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+/* The setup pages' language (onboarding/SetupLanguage.tsx): a quiet select, no frame until hovered or focused, the small control height (beats `.ob .k-select-btn`, the onboarding's fields). On a phone only the globe and the arrow. */
+.ob-lang { flex: none; }
+.ob-top .ob-lang .k-select-btn { height: var(--control-h-sm); border-color: transparent; background: transparent; color: var(--ink-muted); }
+.ob-top .ob-lang .k-select-btn:hover:not(:disabled), .ob-top .ob-lang .k-select.open .k-select-btn { background: var(--surface-hover); color: var(--ink); }
+.ob-top .ob-lang .k-select-btn:focus-visible { border-color: var(--focus); }
 .ob-me { flex: none; width: auto; }
 .ob-me-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-full); background: transparent; cursor: pointer; }
 .ob-me-btn:hover, .ob-me-btn[aria-expanded="true"] { background: var(--surface-hover); }
@@ -846,7 +851,7 @@ body { font-size: 13px; }
    tooltips keep their keys where a pointer hovers; the "Next time, press …" tips stay off too (shell/useToast.ts). */
 @media (hover: none) and (pointer: coarse) { button .k-kbds { display: none; } }
 /* On a phone the long step count is out of sight only: screen readers still read it (the short one is aria-hidden). */
-@media (max-width: 719px) { .ob h1 { font-size: 23px; line-height: 29px; } .ob-count { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .ob-top > b { display: none; } .ob-top .ws-mark { margin-right: auto; } .ob-count-short { display: inline; } .ob-top .ob-agent .ai-marks { display: none; } .ob-top .ob-agent .ai-spark { display: inline-block; } .ob-agent { min-width: 0; } .ob-agent .ai-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ob-top .ob-exit-full { display: none; } .ob-top .ob-exit-short { display: inline-flex; } .ob-count.ob-count-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: inline; margin-left: 0; } }
+@media (max-width: 719px) { .ob h1 { font-size: 23px; line-height: 29px; } .ob-count { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .ob-top > b { display: none; } .ob-top .ws-mark { margin-right: auto; } .ob-count-short { display: inline; } .ob-top .ob-agent .ai-marks { display: none; } .ob-top .ob-agent .ai-spark { display: inline-block; } .ob-agent { min-width: 0; } .ob-agent .ai-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ob-top .ob-exit-full { display: none; } .ob-top .ob-lang .k-select-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .ob-top .ob-exit-short { display: inline-flex; } .ob-count.ob-count-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: inline; margin-left: 0; } }
 
 .sum-grid { grid-template-columns: minmax(0, 1fr); }
 

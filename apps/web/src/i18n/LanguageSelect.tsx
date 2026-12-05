@@ -1,5 +1,5 @@
 /**
- * The language list (Account › Preferences, the sign-in page's footer): Automatic first, naming what it resolves to,
+ * The language list (Account › Preferences, the sign-in page's footer, the setup pages' top bar): Automatic first, naming what it resolves to,
  * then each language in its own name and in the current one ("Español · Spanish", languageLabel), with "Beta" until
  * a native speaker reviewed it.
  */
@@ -14,6 +14,7 @@ import {
 } from '@linedesk/i18n'
 import { useLocale, useT } from '@linedesk/i18n/react'
 import { Select, type SelectOption } from '../ui/controls.tsx'
+import type { IconName } from '../ui/icons.ts'
 import { browserLanguages } from './locale.ts'
 
 export const AUTOMATIC = 'auto'
@@ -46,9 +47,11 @@ type Props = {
   size?: 'sm' | 'md'
   align?: 'start' | 'end'
   disabled?: boolean
+  /** A globe before the value, where the select stands alone (the setup pages' top bar). */
+  icon?: IconName
 }
 
-export function LanguageSelect({ value, onChange, withAutomatic, id, size, align, disabled }: Props) {
+export function LanguageSelect({ value, onChange, withAutomatic, id, size, align, disabled, icon }: Props) {
   const t = useT()
   const options = useLanguageOptions(withAutomatic)
   return (
@@ -61,6 +64,7 @@ export function LanguageSelect({ value, onChange, withAutomatic, id, size, align
       size={size}
       align={align}
       disabled={disabled}
+      icon={icon}
     />
   )
 }
