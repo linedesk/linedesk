@@ -21,7 +21,7 @@ Which types you see depends on your country and server: local, national, mobile,
 
 ## Business check
 
-Some countries need the carrier to check your business first. Pick the number type, then fill in the form once: legal business name, address, contact person, website and what the number is for. Some countries also ask for a document or a signed letter. Your details go only to the carrier.
+Some countries need the carrier to check your business first. Pick the number type, then fill in the form once: legal business name, address, contact person, website and what the number is for. Most of it is filled in from your business details already. Where the carrier orders by area, pick the area from its list. While you type the street, addresses from Google Maps show below it (when your server has business lookup); pick one to fill in the rest, or just type the address yourself. Some countries also ask for a document or a signed letter. Your details go only to the carrier.
 
 The check usually takes 1 to 3 business days. You get an email, and the number appears under **Phone numbers** by itself. Until then your other numbers keep working. Open requests show under **Local numbers on their way**, where you can cancel them.
 
