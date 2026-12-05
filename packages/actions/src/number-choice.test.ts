@@ -49,8 +49,10 @@ describe('numberChoices', () => {
       ['HN', 'toll_free', 'days', 2500, false, 49_000],
       ['US', 'local', 'now', 0, true, 0],
     ])
-    // $60 at 200 minutes is above $30: the US number is preselected.
-    expect(preselectedChoice(rows)).toBe(2)
+    // The Honduran local number (cheaper at 200 minutes than toll-free) is preselected, though it needs a business
+    // check and costs $60 (LIN-1020); the US number stays in the table.
+    expect(preselectedChoice(rows)).toBe(0)
+    expect(rows[2]).toMatchObject({ country: 'US', foreign: true })
     expect(breakEven(rows)).toMatchObject({
       cheaperBelow: { numberType: 'toll_free' },
       cheaperAbove: { numberType: 'local' },
@@ -75,6 +77,30 @@ describe('numberChoices', () => {
     expect(numberChoices('CA', billed).map(r => r.country)).toEqual(['CA'])
     expect(numberChoices('AQ', billed).map(r => [r.country, r.foreign])).toEqual([['US', true]])
     expect(preselectedChoice(numberChoices('AQ', billed))).toBe(0)
+  })
+
+  it('preselects the cheapest own type, also a dear one, and the US one only where nothing local is sold', () => {
+    const mobile = {
+      numberType: 'mobile',
+      tier: 'documents',
+      monthlyCents: 4000,
+      inboundMilliCentsPerMin: 1000,
+      inStockAtRead: true,
+    } as const
+    setLiveCoverage({
+      XK: row({ numberType: 'national', monthlyCents: 5000, inboundMilliCentsPerMin: 3000, others: [mobile] }),
+      US: row({ tier: 'instant', inboundMilliCentsPerMin: 850 }),
+      AQ: { tier: 'foreign' },
+    })
+    const rows = numberChoices('XK', billed)
+    expect(rows.map(r => [r.country, r.numberType])).toEqual([
+      ['XK', 'national'],
+      ['XK', 'mobile'],
+      ['US', 'local'],
+    ])
+    expect(preselectedChoice(rows)).toBe(1)
+    expect(preselectedChoice(numberChoices('AQ', billed))).toBe(0)
+    expect(preselectedChoice([])).toBe(-1)
   })
 
   it('lists a type without requirements as ready now where the country is bought at once (LIN-963)', () => {

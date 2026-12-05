@@ -101,7 +101,7 @@ describe('step 1: a new number', () => {
     expect(html).toMatch(/class="pn-price-amount">\$3</)
   })
 
-  test('a country with several number types: the table with prices, where they cross, the US number picked (LIN-962)', async () => {
+  test('a country with several number types: the table with prices, where they cross, the local number picked (LIN-962, LIN-1020)', async () => {
     const { setLiveCoverage } = await import('@linedesk/actions')
     setLiveCoverage({
       HN: {
@@ -133,10 +133,9 @@ describe('step 1: a new number', () => {
       expect(html).toContain(
         'A toll-free number is cheaper up to 71 minutes of calls a month, a local number above that.',
       )
-      expect(html).toMatch(/class="nc-row on">(?:(?!<\/tr>)[\s\S])*United States \+1/)
-      expect(html).toContain(
-        'Calls forwarded to the number in the United States are international calls on your phone bill.',
-      )
+      // The Honduran local number is picked; the US number stays in the table (LIN-1020).
+      expect(html).toMatch(/class="nc-row on">(?:(?!<\/tr>)[\s\S])*Local number(?:(?!<\/tr>)[\s\S])*Honduras/)
+      expect(html).toContain('United States +1')
       // The table replaces the links to the request and the number abroad.
       expect(html).not.toContain('Get a local number from')
     } finally {

@@ -213,7 +213,7 @@ describe('the phone step by country', () => {
     expect(elsewhere).not.toMatch(/<button[^>]*disabled/)
   })
 
-  test('a country with dear numbers: every type with its price, where they cross, the US number picked (LIN-958)', async () => {
+  test('a country with dear numbers: every type with its price, where they cross, the local number picked (LIN-958, LIN-1020)', async () => {
     const { setLiveCoverage } = await import('@linedesk/actions')
     setLiveCoverage({
       HN: {
@@ -244,15 +244,13 @@ describe('the phone step by country', () => {
       expect(html).toContain(
         'A toll-free number is cheaper up to 71 minutes of calls a month, a local number above that.',
       )
-      // $60 a month is unreasonably dear: the US number (included in the plan) is the one picked.
-      expect(html).toMatch(/class="nc-row on">(?:(?!<\/tr>)[\s\S])*United States \+1/)
+      // The Honduran local number is the one picked, though $60 a month and after a business check (LIN-1020); the
+      // US number (included in the plan) stays in the table.
+      expect(html).toMatch(/class="nc-row on">(?:(?!<\/tr>)[\s\S])*Local number(?:(?!<\/tr>)[\s\S])*Honduras/)
       expect(html).toContain('Included')
-      expect(html).toContain(
-        'Calls forwarded to the number in the United States are international calls on your phone bill.',
-      )
       expect(html).not.toContain('so the number in the United States is selected')
-      // The US number is bought by area code: its field shows, else Continue asks for a code there is no field for.
-      expect(html).toContain('id="ob-area"')
+      // A number ordered after a business check takes no area code here.
+      expect(html).not.toContain('id="ob-area"')
     } finally {
       setLiveCoverage(null)
     }

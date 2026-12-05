@@ -27,7 +27,7 @@ export type NumberChoice = {
   surchargeMilliCentsPerMin: number
 }
 
-/** Above this, at COMPARE_MINUTES a month, the local number counts as unreasonably dear: the foreign one is preselected. */
+/** Above this, at COMPARE_MINUTES a month, the local number counts as dear: the foreign one is offered next to it. */
 export const LOCAL_TOO_DEAR_CENTS = 3000
 
 /** How a workspace pays for the number about to be bought (numberPrice in the web app). */
@@ -108,18 +108,16 @@ export const choiceCostCents = (c: NumberChoice, minutes: number): number =>
   c.monthlyCents + (c.surchargeMilliCentsPerMin * minutes) / 1000
 
 /**
- * The row preselected: the cheapest of the business's own country at COMPARE_MINUTES, unless even that costs more than
- * LOCAL_TOO_DEAR_CENTS; then the foreign one (Janik: "the local number only if it is just super expensive and
- * unreasonable"). -1 for no rows.
+ * The row preselected: the cheapest of the business's own country at COMPARE_MINUTES, also where it needs a business
+ * check or is dear (Janik, 2026-12-05: a Honduran business is shown its Honduran number first; the number abroad
+ * stays one click away). The foreign one only where nothing of the business's own country is sold. -1 for no rows.
  */
 export function preselectedChoice(rows: readonly NumberChoice[]): number {
   const own = rows.map((r, i) => [r, i] as const).filter(([r]) => !r.foreign)
-  const foreign = rows.findIndex(r => r.foreign)
-  if (!own.length) return foreign
-  const [best, at] = own.reduce((a, b) =>
-    choiceCostCents(b[0], COMPARE_MINUTES) < choiceCostCents(a[0], COMPARE_MINUTES) ? b : a,
-  )
-  return foreign >= 0 && choiceCostCents(best, COMPARE_MINUTES) > LOCAL_TOO_DEAR_CENTS ? foreign : at
+  if (!own.length) return rows.findIndex(r => r.foreign)
+  const cheaper = (a: (typeof own)[number], b: (typeof own)[number]) =>
+    choiceCostCents(b[0], COMPARE_MINUTES) < choiceCostCents(a[0], COMPARE_MINUTES) ? b : a
+  return own.reduce(cheaper)[1]
 }
 
 /**
