@@ -387,7 +387,8 @@ describe('business.import', () => {
     const system = JSON.parse(calls.find(c => c.url.includes('openrouter'))!.init.body as string).messages[0].content
     expect(system).toMatch(/in Spanish/)
     // The listing (address, hours) in the owner's UI language.
-    expect(calls.find(c => c.url.includes('places.googleapis.com'))!.url).toContain('languageCode=en')
+    const place = calls.map(c => new URL(c.url)).find(u => u.hostname === 'places.googleapis.com')
+    expect(place?.searchParams.get('languageCode')).toBe('en')
   })
 
   test('without a key or a model: the name alone gives a template and a greeting; a listing says the key is missing', async () => {
