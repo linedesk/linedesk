@@ -52,6 +52,7 @@ function operation(def: ActionDef) {
     requestBody: { required: true, content: { 'application/json': { schema: inputSchema(def) } } },
     responses: {
       200: { description: 'Done.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Result' } } } },
+      400: errorResponse('The request body is not valid JSON (code: invalid_json).'),
       401: errorResponse('Missing, unknown or revoked API key.'),
       403: errorResponse("The key's role lacks the permission."),
       409: errorResponse('Refused, for example the call does not exist in this workspace.'),

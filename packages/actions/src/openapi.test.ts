@@ -25,6 +25,7 @@ describe('OpenAPI document', () => {
 
   test("each operation carries the action's input schema and Bearer auth", () => {
     const remind = doc.paths['/v1/actions/call.remind']!.post!
+    expect(remind.responses[400].description).toContain('invalid_json')
     expect(remind.requestBody.content['application/json'].schema).toMatchObject({
       type: 'object',
       required: expect.arrayContaining(['callId', 'at']),
