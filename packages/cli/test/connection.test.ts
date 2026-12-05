@@ -14,4 +14,10 @@ describe('the server address', () => {
     expect(code).toBe(1)
     expect(err.join('\n')).toContain('https://')
   })
+  it('shows usage for --help instead of running a command', async () => {
+    const out: string[] = []
+    const code = await main(['--help'], { out: t => out.push(t), err: () => {} })
+    expect(code).toBe(0)
+    expect(out.join('\n')).toContain('linedesk: run Linedesk from the terminal')
+  })
 })
