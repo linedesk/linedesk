@@ -59,7 +59,7 @@ import { Input } from './ui/form.tsx'
 import { AuthPage, Button, cx, Icon, Spinner } from './ui/kit.tsx'
 import { NO_PASSWORD_MANAGER } from './ui/passwordManager.ts'
 import { brandName, useBrandKnown } from './brand.ts'
-import { leftAndDeleted, readDeleted, signedOutOfWorkspace, signInEmail, forgetSignInEmail } from './session.ts'
+import { leftAndDeleted, readDeleted, signedOutOfWorkspace, signInEmail } from './session.ts'
 import { isUiLocale, PSEUDO_LOCALE } from '@linedesk/i18n'
 import { useLocale } from '@linedesk/i18n/react'
 import { activate } from './i18n/index.tsx'
@@ -115,7 +115,6 @@ export function Login({ onDone, reauth }: { onDone: () => Promise<void>; reauth?
   const [step, setStep] = useState<Step>('start')
   // Signing in again (signInAgain: a recent sign-in is needed) starts with the account's email.
   const [form, setForm] = useState(() => ({ email: signInEmail(), password: '' }))
-  useEffect(forgetSignInEmail, [])
   // A failed provider sign-in comes back with ?error=CODE: read once, then shown like any other error.
   const [redirectError] = useState(takeRedirectError)
   const [error, setError] = useState<string | null>(redirectError?.message ?? null)

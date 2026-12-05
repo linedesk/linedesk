@@ -166,7 +166,7 @@ export function signInEmail(): string {
   }
 }
 
-/** Once the sign-in page has it: a later sign-in page in this tab (after signing out) starts empty. */
+/** Once signed in again (forgetBeyond): a later sign-in page in this tab (after signing out) starts empty. */
 export function forgetSignInEmail() {
   try {
     sessionStorage.removeItem(SIGN_IN_AGAIN_EMAIL_KEY)
