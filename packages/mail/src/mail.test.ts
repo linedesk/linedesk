@@ -404,4 +404,23 @@ describe('Microsoft Graph', () => {
 test('addressOf takes the bare address', () => {
   expect(addressOf('Mike Brennan <Mike@Brightwater.example>')).toBe('mike@brightwater.example')
   expect(addressOf('jane@example.com')).toBe('jane@example.com')
+  expect(addressOf('"Jane" jane@example.com, x')).toBe('jane@example.com')
+})
+
+test('htmlToText drops scripts, styles, the head and tags', () => {
+  const html =
+    '<html><HEAD><title>x</title></head><style>p{}</style><p>Hi <b>Jane</b>,</p><script>alert(1)</SCRIPT><p>1 &lt; 2 &amp;amp;</p>'
+  expect(htmlToText(html)).toBe('Hi Jane,\n1 < 2 &amp;')
+  expect(htmlToText('a <script> b')).toBe('a  b')
+  expect(htmlToText('a < b')).toBe('a < b')
+})
+
+test('hostile headers and bodies are read quickly', () => {
+  const started = Date.now()
+  htmlToText('<head'.repeat(50_000))
+  htmlToText('<'.repeat(50_000))
+  htmlToText(`${' '.repeat(50_000)}x`)
+  addressOf(`<${'!@'.repeat(50_000)}`)
+  addressOf('!'.repeat(50_000))
+  expect(Date.now() - started).toBeLessThan(1000)
 })

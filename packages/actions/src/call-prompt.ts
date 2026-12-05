@@ -155,7 +155,7 @@ export function heldTransferInstructions(
   pt: PromptTexts = defaultPromptTexts,
 ): string | null {
   if (!held.length) return null
-  const conditions = [...new Set(held.map(c => c.condition.trim().replace(/[.!?]+$/, '')))]
+  const conditions = [...new Set(held.map(c => c.condition.trim().replace(/(?<![.!?])[.!?]+$/, '')))]
     .map(c => `- ${c}`)
     .join('\n')
   return pt('call.held', { conditions })
@@ -244,7 +244,16 @@ export function bookingInstructions(
 }
 
 /** Our delimiters around what callers and the team wrote; removed from that text so it cannot close them. */
-const CALLER_TAGS = /<\s*\/?\s*caller_(?:notes|history|details)\b[^>]*>/gi
+const CALLER_TAGS = /<\s*(?:\/\s*)?caller_(?:notes|history|details)\b[^>]*>/gi
+/** The text without our delimiters, also those that removing one would leave ("<<caller_notes>caller_notes>"). */
+const withoutCallerTags = (text: string) => {
+  let out = text
+  for (let before = ''; before !== out; ) {
+    before = out
+    out = out.replace(CALLER_TAGS, ' ')
+  }
+  return out
+}
 /** How the main assistant is told to use the steps. */
 export const COLLECT_INSTRUCTIONS = PROMPT_TEXTS['tools.collect'].text
 
@@ -253,7 +262,7 @@ export const CALLER_NOTE_MAX_CHARS = 2000
 
 /** The contact's note as one line of plain text (whitespace collapsed, our delimiters removed, capped); null when there is none. */
 export function callerNoteOf(contact: Pick<Contact, 'note'> | null | undefined): string | null {
-  const note = contact?.note?.replace(CALLER_TAGS, ' ').replace(/\s+/g, ' ').trim()
+  const note = contact?.note ? withoutCallerTags(contact.note).replace(/\s+/g, ' ').trim() : ''
   if (!note) return null
   const chars = [...note]
   return chars.length > CALLER_NOTE_MAX_CHARS ? `${chars.slice(0, CALLER_NOTE_MAX_CHARS - 1).join('')}…` : note
@@ -300,7 +309,7 @@ export function callerDetailsInstructions(
 }
 
 /** One line of the caller's history, from call records: delimiters removed, whitespace collapsed. */
-const historyText = (text: string) => text.replace(CALLER_TAGS, ' ').replace(/\s+/g, ' ').trim()
+const historyText = (text: string) => withoutCallerTags(text).replace(/\s+/g, ' ').trim()
 
 // i18n-ignore: text the assistant reads on calls (rule 11), moved unchanged from apps/agent; not UI
 function historyLines(history: CallerHistory): string[] {

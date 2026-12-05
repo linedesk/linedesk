@@ -165,7 +165,8 @@ export function aiDisclosureRisk(
   return { level, eu: inEeaOrUk(country) }
 }
 
-const DISCLOSURE = /,?\s*(?:the|an|your|a)\s+(?:virtual|AI)\s+assistant\b/i
+// The comma, or the start of the spaces before the words: a match never starts inside a run of spaces (linear time).
+const DISCLOSURE = /(?:,|(?<!\s))\s*(?:the|an|your|a)\s+(?:virtual|AI)\s+assistant\b/i
 export const disclosesAi = (greeting: string) => DISCLOSURE.test(greeting)
 
 /** The greeting with "…, the AI assistant" after the assistant's name, or a sentence that says it. */
@@ -271,7 +272,7 @@ export function withoutRecordingSentence(greeting: string): string {
 }
 
 /** Sentences, also with the full stops and question marks of Hindi and Japanese. */
-const SENTENCE = /[^.!?。！？।]+[.!?。！？।]+|[^.!?。！？।]+$/g
+const SENTENCE = /(?<![^.!?。！？।])[^.!?。！？।]+(?:[.!?。！？।]+|$)/g
 
 /** A greeting in a language other than English with that language's AI sentence after its first sentence, unless it says it already. */
 function withLocalDisclosure(greeting: string, name: string, language: Language): string {

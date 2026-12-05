@@ -72,7 +72,7 @@ const en: SpokenLines = {
   greeting: (b, n, ai) => `Thanks for calling ${b}. This is ${n}${ai ? ', the AI assistant' : ''}. How can I help?`,
   fallbackGreeting: 'Thanks for calling. How can I help?',
   aiSentence: n => `This is ${n}, the AI assistant.`,
-  aiNote: /,?\s*(?:the|an|your|a)\s+(?:virtual|AI)\s+assistant\b/i,
+  aiNote: /(?:,|(?<!\s))\s*(?:the|an|your|a)\s+(?:virtual|AI)\s+assistant\b/i,
   consentQuestion: 'Is that okay with you?',
   goodbye: 'Thanks for calling. Goodbye!',
   outboundGoodbye: 'Thank you for your time. Goodbye!',
@@ -1073,7 +1073,7 @@ export const mentionsRecording = (text: string): boolean => RECORDING_WORDS.test
 const beforeClosingQuestion = (text: string, sentence: string): string => {
   const parts = text
     .trim()
-    .match(/[^.!?。！？।]+[.!?。！？।]+|[^.!?。！？।]+$/g)
+    .match(/(?<![^.!?。！？।])[^.!?。！？।]+(?:[.!?。！？।]+|$)/g)
     ?.map(s => s.trim()) ?? [text.trim()]
   const question = parts.length > 1 && /[?？]$/.test(parts.at(-1) ?? '') ? parts.pop() : undefined
   return [...parts, sentence, ...(question ? [question] : [])].join(' ')

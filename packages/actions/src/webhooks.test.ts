@@ -134,6 +134,18 @@ describe('greeting templates', () => {
     expect(fillTemplate('You have {{visits}} visits.', { visits: 3 })).toBe('You have 3 visits.')
   })
 
+  it('reads placeholders as before, also odd ones, and long texts quickly', () => {
+    expect(templateNames('{{{name}}} {{ a_1 |x|y}} {{1x}} {{name|}} {{ab cd}}')).toEqual(['name', 'a_1'])
+    expect(templateNames(`{{${'x'.repeat(40)}}} {{${'y'.repeat(41)}}}`)).toEqual(['x'.repeat(40)])
+    expect(fillTemplate('Hi {{name|a{b}}!', null)).toBe('Hi a{b!')
+    expect(fillTemplate('Hi {{name|x} }}', null)).toBe('Hi {{name|x} }}')
+    const started = Date.now()
+    templateNames('{{A|'.repeat(50_000))
+    fillTemplate(`{{A|${'{{{{A||'.repeat(50_000)}`, null)
+    fillTemplate(`{{a}}${' '.repeat(50_000)}x`, null)
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
   it('leaves a text without placeholders exactly as it is', () => {
     expect(fillTemplate('Thanks  for calling , Brightwater.', { name: 'Sam' })).toBe('Thanks  for calling , Brightwater.')
   })

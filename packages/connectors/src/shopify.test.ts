@@ -316,6 +316,9 @@ describe('notes and text', () => {
     expect(
       plainText('<p>Returns within <b>30 days</b>.</p><ul><li>Unused</li><li>With receipt &amp; tags</li></ul>'),
     ).toBe('Returns within 30 days.\n- Unused\n- With receipt & tags')
+    // Decoded once: an escaped entity stays an entity.
+    expect(plainText('Write &amp;lt;b&amp;gt; for bold')).toBe('Write &lt;b&gt; for bold')
+    expect(plainText(`a <${'<'.repeat(50_000)}`)).toBe(`a <${'<'.repeat(50_000)}`)
   })
   it('compares phone numbers however they are written', () => {
     expect(samePhone('+15035550142', '(503) 555-0142')).toBe(true)

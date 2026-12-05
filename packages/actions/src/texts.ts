@@ -107,7 +107,7 @@ const IPV4_IN_TEXT = /(?<![\w.])\d{1,3}(\.\d{1,3}){3}(?![\w.])/
 const LINK_IN_TEXT =
   /\b[a-z][a-z0-9+.-]*:\/\/\S*|(?<![\w@./-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/\S*)?/gi
 /** Punctuation after a link that belongs to the sentence ("…/book."). */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]'"]+$/
+const TRAILING_PUNCTUATION = /(?<![.,;:!?)\]'"])[.,;:!?)\]'"]+$/
 /** Control and format characters (zero-width ones too); a line break is allowed in a text the business writes. */
 const CONTROL_CHARS = /[\p{Cc}\p{Cf}]/gu
 const CONTROL_ANY = /[\p{Cc}\p{Cf}]/u

@@ -41,7 +41,7 @@ export const maskPhoneNumbers = (text: string) =>
  */
 /** Postgres errors that quote the rejected value: invalid input syntax/value, malformed literals, out-of-range dates. */
 const QUOTED_PG_VALUE =
-  /((?:invalid input syntax for type [\w ]+|invalid input value for enum [\w."]+|malformed [\w ]+ literal|date\/time field value out of range|time zone "[^"]*" not recognized|value too long for type [\w ()]+)\s*:?\s*)"(?:[^"\\]|\\.)*"/g
+  /((?:invalid input syntax for type [\w ]+|invalid input value for enum [\w."]+|malformed [\w ]+ literal|date\/time field value out of range|time zone "[^"]*" not recognized|value too long for type [\w ()]+)\s*(?::\s*)?)"(?:[^"\\]|\\.)*"/g
 
 export const scrubText = (text: string) =>
   maskPhoneNumbers(

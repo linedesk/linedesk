@@ -271,11 +271,66 @@ export function callerDetailsFrom(reply: unknown): CallerDetails | null {
   return Object.keys(details).length ? details : null
 }
 
-const placeholder = /\{\{\s*([A-Za-z][A-Za-z0-9_]{0,39})\s*(?:\|([^}]*))?\}\}/g
+type Placeholder = { start: number; end: number; name: string; fallback: string | undefined }
+const SPACE = /\s/
+const NAME_START = /[A-Za-z]/
+const NAME_CHAR = /[A-Za-z0-9_]/
+const NAME_MAX = 40
+
+/**
+ * The `{{name}}` and `{{name|fallback}}` in a text, left to right: a name of up to 40 letters, digits and `_` that
+ * starts with a letter, spaces allowed around it; the fallback runs to the first `}`. Read in one pass, without a
+ * regular expression, so a long text full of `{{` never takes long.
+ */
+function placeholdersIn(text: string): Placeholder[] {
+  const found: Placeholder[] = []
+  // The first "}" at or after `closeFrom` (text.length: none), so the text after a "|" is searched once.
+  let closeFrom = -1
+  let closeAt = -1
+  const firstClose = (from: number) => {
+    if (from < closeFrom || from > closeAt) {
+      const i = text.indexOf('}', from)
+      closeFrom = from
+      closeAt = i < 0 ? text.length : i
+    }
+    return closeAt
+  }
+  const skipSpaces = (i: number) => {
+    while (i < text.length && SPACE.test(text[i]!)) i++
+    return i
+  }
+  let at = text.indexOf('{{')
+  while (at >= 0) {
+    const nameStart = skipSpaces(at + 2)
+    let i = nameStart
+    let ok = NAME_START.test(text[i] ?? '')
+    if (ok) {
+      i++
+      while (i < text.length && i - nameStart < NAME_MAX && NAME_CHAR.test(text[i]!)) i++
+      // A longer name is no placeholder.
+      ok = !NAME_CHAR.test(text[i] ?? '')
+    }
+    const name = text.slice(nameStart, i)
+    let fallback: string | undefined
+    if (ok) {
+      i = skipSpaces(i)
+      if (text[i] === '|') {
+        const close = firstClose(i + 1)
+        fallback = text.slice(i + 1, close)
+        i = close
+      }
+    }
+    if (ok && text.startsWith('}}', i)) {
+      found.push({ start: at, end: i + 2, name, fallback })
+      at = text.indexOf('{{', i + 2)
+    } else at = text.indexOf('{{', at + 1)
+  }
+  return found
+}
 
 /** The caller details a text uses as `{{name}}` or `{{name|fallback}}`. */
 export function templateNames(text: string): string[] {
-  return [...new Set([...text.matchAll(placeholder)].map(m => m[1]!))]
+  return [...new Set(placeholdersIn(text).map(p => p.name))]
 }
 
 /**
@@ -283,14 +338,18 @@ export function templateNames(text: string): string[] {
  * else by nothing; spaces left around a missing value are tidied ("Hi {{name}}, …" becomes "Hi, …").
  */
 export function fillTemplate(text: string, details: CallerDetails | null): string {
-  if (!templateNames(text).length) return text
-  return text
-    .replace(placeholder, (_, name: string, fallback?: string) => {
-      const value = details?.[name]
-      return value === undefined || value === '' ? (fallback ?? '').trim() : String(value)
-    })
+  const found = placeholdersIn(text)
+  if (!found.length) return text
+  let filled = ''
+  let from = 0
+  for (const { start, end, name, fallback } of found) {
+    const value = details?.[name]
+    filled += text.slice(from, start) + (value === undefined || value === '' ? (fallback ?? '').trim() : String(value))
+    from = end
+  }
+  return (filled + text.slice(from))
     .replace(/[ \t]{2,}/g, ' ')
-    .replace(/ +([,.!?;:])/g, '$1')
+    .replace(/(?<! ) +([,.!?;:])/g, '$1')
     .replace(/([,;:])(?=[,.!?;:])/g, '')
     .trim()
 }

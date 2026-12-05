@@ -5,7 +5,11 @@ const crypto = require('node:crypto')
 const CLOUD_URL = 'https://app.linedesk.ai'
 
 /** The install's address without a trailing slash; Linedesk Cloud when none is given. */
-const baseUrl = bundle => (bundle.authData.linedesk_url || CLOUD_URL).trim().replace(/\/+$/, '')
+const baseUrl = bundle => {
+  let url = (bundle.authData.linedesk_url || CLOUD_URL).trim()
+  while (url.endsWith('/')) url = url.slice(0, -1)
+  return url
+}
 
 /** POST /v1/actions/<name>: every Linedesk write is an action. A retry of the same step sends the same idempotency key. */
 async function runAction(z, bundle, name, input, idempotencyKey = crypto.randomUUID()) {

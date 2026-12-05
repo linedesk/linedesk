@@ -702,7 +702,7 @@ export const isStoreKey = (key: string) => isRecordingKey(key) || isDocumentKey(
 const PREFIX_PATTERN = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/
 /** True for an S3 path prefix such as `linedesk/recordings` (plain segments, no `.` or `..` segment). Slashes around it are ignored. */
 export const isRecordingPrefix = (prefix: string) => {
-  const trimmed = prefix.replace(/^\/+|\/+$/g, '')
+  const trimmed = prefix.replace(/^\/+|(?<!\/)\/+$/g, '')
   return !trimmed || (PREFIX_PATTERN.test(trimmed) && !trimmed.split('/').some(part => part === '.' || part === '..'))
 }
 /** The object key in an S3 bucket: the optional prefix, then the recording key. Egress writes it, the API reads it. */
@@ -710,7 +710,7 @@ export function recordingObjectKey(prefix: string | null | undefined, key: strin
   if (!isStoreKey(key)) throw new Error(`not a recording key: ${key}`)
   if (prefix && !isRecordingPrefix(prefix))
     throw new Error('the S3 path prefix may only hold letters, digits, - _ . and /')
-  const trimmed = (prefix ?? '').replace(/^\/+|\/+$/g, '')
+  const trimmed = (prefix ?? '').replace(/^\/+|(?<!\/)\/+$/g, '')
   return trimmed ? `${trimmed}/${key}` : key
 }
 

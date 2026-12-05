@@ -42,4 +42,11 @@ describe('namesOf', () => {
     expect(namesOf('"Porter, Jane" <jane@example.com>')).toEqual(['Porter', 'Jane'])
     expect(namesOf('jane@example.com')).toEqual([])
   })
+
+  test('long hostile input is read quickly', () => {
+    const started = Date.now()
+    namesOf('<'.repeat(50_000))
+    redactPersonal('+'.repeat(50_000))
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
 })

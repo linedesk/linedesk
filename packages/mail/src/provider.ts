@@ -283,24 +283,67 @@ function base64url(bytes: Uint8Array): string {
 
 /** The bare address of a header value ("Mike Brennan <mike@example.com>" → mike@example.com), lower case. */
 export function addressOf(value: string): string {
-  const angled = /<([^<>\s]+@[^<>\s]+)>/.exec(value)
-  const bare = angled?.[1] ?? /[^\s<>,;"]+@[^\s<>,;"]+/.exec(value)?.[0] ?? value.trim()
+  const angled = /<([^<>\s][^<>\s@]*@[^<>\s]+)>/.exec(value)
+  // Without the brackets: the first word (between spaces, <>, commas, semicolons and quotes) with an @ inside it.
+  const bare = angled?.[1] ?? value.split(/[\s<>,;"]+/).find(word => word.slice(1, -1).includes('@')) ?? value.trim()
   return bare.toLowerCase()
+}
+
+const BLOCK_OPEN = /<(script|style|head)/gi
+const BLOCK_CLOSE: Record<string, RegExp> = { script: /<\/script>/gi, style: /<\/style>/gi, head: /<\/head>/gi }
+
+/** The HTML without its <script>, <style> and <head> blocks (an unclosed one stays). Linear: each end tag is looked for once past the last. */
+function withoutBlocks(html: string): string {
+  let out = ''
+  let from = 0
+  const unclosed = new Set<string>()
+  const open = new RegExp(BLOCK_OPEN)
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const name = m[1]!.toLowerCase()
+    if (unclosed.has(name)) continue
+    const close = new RegExp(BLOCK_CLOSE[name]!)
+    close.lastIndex = open.lastIndex
+    if (!close.exec(html)) {
+      unclosed.add(name)
+      continue
+    }
+    out += html.slice(from, m.index)
+    from = close.lastIndex
+    open.lastIndex = from
+  }
+  return out + html.slice(from)
+}
+
+/**
+ * The text without its tags: each "<" up to the next ">" (with at least `minInside` characters between them) goes; a
+ * "<" without a ">" after it stays. One pass, so a text full of "<" never takes long.
+ */
+export function withoutTags(text: string, minInside: 0 | 1 = 1): string {
+  let out = ''
+  let from = 0
+  let at = text.indexOf('<')
+  while (at >= 0) {
+    const end = text.indexOf('>', at + 1)
+    if (end < 0) break
+    if (end - at - 1 >= minInside) {
+      out += text.slice(from, at)
+      from = end + 1
+      at = text.indexOf('<', from)
+    } else at = text.indexOf('<', at + 1)
+  }
+  return out + text.slice(from)
 }
 
 /** Plain text of an HTML body: no tags, scripts or styles; entities that matter decoded; blank runs collapsed. */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+  return withoutTags(withoutBlocks(html).replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n'))
     .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&amp;/g, '&')
-    .replace(/[ \t]+\n/g, '\n')
+    .replace(/(?<![ \t])[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }

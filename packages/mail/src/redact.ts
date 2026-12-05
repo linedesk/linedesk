@@ -2,6 +2,8 @@
 // business's customers comes out: email addresses, phone numbers, links, street addresses, card-like numbers and the
 // names of the people writing. What is left is enough to learn what customers ask and how support answers.
 
+import { withoutTags } from './provider.ts'
+
 /** The text above a reply's quote of the earlier mail ("On Tue, Jane wrote:", "-----Original Message-----", "> …"). */
 export function stripQuoted(text: string): string {
   const lines = text.split('\n')
@@ -18,7 +20,8 @@ export function stripQuoted(text: string): string {
     .trim()
 }
 
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g
+// Starts only where a run of address characters starts, so a long run without an @ is read once.
+const EMAIL = /(?<![\w.+-])[\w.+-]+@[\w-]+(\.[\w-]+)+/g
 const URL_RE = /\bhttps?:\/\/\S+|\bwww\.\S+/gi
 // Card and account numbers: 12 or more digits, spaces or dashes between groups allowed.
 const LONG_NUMBER = /\b\d(?:[ -]?\d){11,}\b/g
@@ -39,7 +42,7 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Names of a header value ("Jane Porter <jane@example.com>" → Jane, Porter); words of 2+ letters. */
 export function namesOf(header: string): string[] {
-  const display = header.replace(/<[^>]*>/g, '').replace(/["']/g, '')
+  const display = withoutTags(header, 0).replace(/["']/g, '')
   return display
     .split(/[\s,]+/)
     .map(w => w.trim())

@@ -588,18 +588,32 @@ function toOrder(row: Json): ShopifyOrder {
   }
 }
 
-/** Shopify's policies are HTML: plain text for the assistant. */
+/** The text without its tags: each "<" up to the next ">" with something between them; a "<" without a ">" stays. One pass. */
+function withoutTags(text: string): string {
+  let out = ''
+  let from = 0
+  let at = text.indexOf('<')
+  while (at >= 0) {
+    const end = text.indexOf('>', at + 1)
+    if (end < 0) break
+    if (end > at + 1) {
+      out += text.slice(from, at)
+      from = end + 1
+      at = text.indexOf('<', from)
+    } else at = text.indexOf('<', at + 1)
+  }
+  return out + text.slice(from)
+}
+
+/** Shopify's policies are HTML: plain text for the assistant. `&amp;` is decoded last, so "&amp;lt;" stays "&lt;". */
 export function plainText(html: string): string {
-  return html
-    .replace(/<\s*(br|\/p|\/li|\/h\d|\/div)\s*\/?>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '- ')
-    .replace(/<[^>]+>/g, '')
+  return withoutTags(html.replace(/<\s*(br|\/p|\/li|\/h\d|\/div)\s*\/?>/gi, '\n').replace(/<li[^>]*>/gi, '- '))
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
     .replace(/[ \t]+/g, ' ')
     .replace(/\n\s*\n+/g, '\n')
     .trim()

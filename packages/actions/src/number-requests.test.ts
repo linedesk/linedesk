@@ -9,6 +9,7 @@ import {
   type RequirementField,
   requirementLabel,
   requirementSource,
+  withoutBrackets,
 } from './number-requests.ts'
 
 const field = (id: string, name: string, type: string): RequirementField => ({
@@ -114,6 +115,21 @@ describe('addressFromLine', () => {
     expect(addressFromLine('Colonia Palmira')).toEqual({ street: 'Colonia Palmira' })
     expect(addressFromLine('  ')).toEqual({})
     expect(addressFromLine(undefined)).toEqual({})
+  })
+})
+
+describe('withoutBrackets', () => {
+  test('drops each bracketed part and the spaces before it; an unclosed bracket stays', () => {
+    expect(withoutBrackets('Proof of Address (National)')).toBe('Proof of Address')
+    expect(withoutBrackets('A (b) c (d (e) f)')).toBe('A c f)')
+    expect(withoutBrackets('A (b')).toBe('A (b')
+  })
+
+  test('a long name full of brackets or spaces is read quickly', () => {
+    const started = Date.now()
+    withoutBrackets('('.repeat(50_000))
+    withoutBrackets(`${' '.repeat(50_000)}x`)
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 })
 

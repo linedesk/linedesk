@@ -227,7 +227,7 @@ export function addressFromLine(line: string | null | undefined): Partial<Regula
   const address: Partial<RegulatoryAddress> = { street }
   const POSTAL = /^\d{4,6}(?:-\d{4})?$/
   if (cityPart) {
-    const lead = cityPart.match(/^(\d{4,6})\s+(.+)$/)
+    const lead = cityPart.match(/^(\d{4,6})\s+(\S.*)$/)
     // A postal code after the city: "London NW1 6XE" (UK), "Toronto M5X 1A9" (Canada), "Tegucigalpa 11101".
     const trail = postalAfterCity(cityPart)
     if (lead) {
@@ -257,7 +257,7 @@ export function addressFromLine(line: string | null | undefined): Partial<Regula
 const REGION_PREFIX =
   /^(?:(?:departamento|département|provincia|província|province|estado|état|región|region|région|regione|distrito|governorate|prefectura)\s+(?:de\s+la|de\s+los|de\s+las|del|de|do|da|di|du|des|of)\s+|(?:departamento|département|provincia)\s+)/iu
 /** The same word after the name, as Google writes it in English ("Francisco Morazán Department"). */
-const REGION_SUFFIX = /\s+(?:department|province|governorate|prefecture)$/iu
+const REGION_SUFFIX = /(?<!\s)\s+(?:department|province|governorate|prefecture)$/iu
 
 /**
  * A region (state, province, department) as forms and Stripe write it: its name without the administrative word,
@@ -345,6 +345,24 @@ const LABEL_WORDS = new Set(
 )
 
 /**
+ * The text without its bracketed parts and the spaces before them ("Proof of Address (National)" → "Proof of
+ * Address"): a part runs from "(" to the next ")"; an unclosed "(" stays. One pass, so a long name never costs more.
+ */
+export function withoutBrackets(text: string): string {
+  let out = ''
+  let from = 0
+  for (;;) {
+    const open = text.indexOf('(', from)
+    const close = open < 0 ? -1 : text.indexOf(')', open + 1)
+    if (close < 0) return out + text.slice(from)
+    let start = open
+    while (start > from && /\s/.test(text[start - 1]!)) start--
+    out += text.slice(from, start)
+    from = close + 1
+  }
+}
+
+/**
  * A carrier requirement's name as a short label and the rest of it as a hint: "Proof of Address (National), Recent
  * Utility Bill or Invoice" → { label: "Proof of address", hint: "Recent utility bill or invoice" }. The carrier writes
  * Title Case with qualifiers in brackets; the label drops the brackets and keeps only what comes before the first comma,
@@ -352,8 +370,7 @@ const LABEL_WORDS = new Set(
  */
 export function requirementLabel(name: string): { label: string; hint: string | null } {
   const sentence = (text: string) =>
-    text
-      .replace(/\s*\([^)]*\)/g, '')
+    withoutBrackets(text)
       .replace(/\s+/g, ' ')
       .trim()
       .split(' ')
