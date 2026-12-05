@@ -435,7 +435,18 @@ async function converse(
   )
   const speed = talkingSpeedOf(call.assistant)
   const pipeline =
-    stages && createPipeline(stages, call.assistant?.voice, silence.firstGapS, languages, speed, !!call.outbound)
+    stages &&
+    createPipeline(
+      stages,
+      call.assistant?.voice,
+      silence.firstGapS,
+      languages,
+      speed,
+      !!call.outbound,
+      call.assistant?.interruptions,
+    )
+  if (pipeline && call.assistant?.interruptions && call.assistant.interruptions !== 'normal')
+    console.log(`call ${call.callId}: interruptions ${call.assistant.interruptions}`)
   // An outbound call's first sentence waits for the end of the person's greeting (outbound-opening.ts); it starts
   // counting at the pickup, which came before this. A realtime model answers their greeting itself.
   const opening: OpeningGate | null = stages && call.outbound ? openingGate() : null
