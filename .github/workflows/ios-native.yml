@@ -4,7 +4,8 @@ name: iPhone app
 # against the demo server inside the app and opens a call, and keeps the screenshots (inbox, call, contacts, settings)
 # as an artifact. Then the Release build: on a pull request (or a run by hand on another branch) only built, unsigned;
 # on main (a push, or by hand on main: Actions › iPhone app › Run workflow) signed and uploaded to
-# TestFlight, after the tests passed. It has the same bundle id as the Capacitor app (apps/mobile, mobile.yml) but its
+# TestFlight, after the tests passed, and each uploaded build goes to the public beta (group "Public Beta", public link
+# https://testflight.apple.com/join/8pxzfUsa) and to Apple's beta review (apps/ios-native/scripts/testflight-public.mjs). It has the same bundle id as the Capacitor app (apps/mobile, mobile.yml) but its
 # own version (NATIVE_VERSION), so its builds never mix with the Capacitor builds; an upload releases nothing.
 # Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64 (the App Store Connect API key mobile.yml uses); IOS_DEV_CERT_P12_B64,
 # IOS_DEV_CERT_PASSWORD (the one CI signing identity, as in mobile.yml: scripts/ios-signing-keychain.sh).
@@ -28,7 +29,7 @@ env:
   TEAM: GSQ3VDC7Y2
   # The native app's version in App Store Connect (the Capacitor app is on 1.x).
   NATIVE_VERSION: '2.0.0'
-  # Build numbers only go up: 1000 + this workflow's run number.
+  # Build numbers: 2000 + this workflow's run number (the private repository's runs already used 1001 to 1050).
   NATIVE_BUILD_NUMBER: ${{ github.run_number }}
   # Sign and upload only on main, never for a pull request or another branch.
   UPLOAD: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
@@ -93,7 +94,7 @@ jobs:
           set -o pipefail
           xcodebuild -project Linedesk.xcodeproj -scheme Linedesk -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" CODE_SIGNING_ALLOWED=NO \
-            CURRENT_PROJECT_VERSION="$((1000 + NATIVE_BUILD_NUMBER))" MARKETING_VERSION="$NATIVE_VERSION" archive | tail -40
+            CURRENT_PROJECT_VERSION="$((2000 + NATIVE_BUILD_NUMBER))" MARKETING_VERSION="$NATIVE_VERSION" archive | tail -40
       - name: API key
         if: env.UPLOAD == 'true'
         env:
@@ -119,7 +120,7 @@ jobs:
           xcodebuild -project Linedesk.xcodeproj -scheme Linedesk -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            CURRENT_PROJECT_VERSION="$((1000 + NATIVE_BUILD_NUMBER))" MARKETING_VERSION="$NATIVE_VERSION" archive | tail -40
+            CURRENT_PROJECT_VERSION="$((2000 + NATIVE_BUILD_NUMBER))" MARKETING_VERSION="$NATIVE_VERSION" archive | tail -40
       - name: Upload to TestFlight
         if: env.UPLOAD == 'true'
         env:
@@ -141,7 +142,18 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Linedesk.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -40
-          echo "Uploaded $NATIVE_VERSION ($((1000 + NATIVE_BUILD_NUMBER))). It shows in TestFlight after Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+          echo "Uploaded $NATIVE_VERSION ($((2000 + NATIVE_BUILD_NUMBER))). It shows in TestFlight after Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: env.UPLOAD == 'true'
+        with:
+          node-version: 22
+      - name: Public beta
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_BUNDLE_ID: ai.linedesk.app
+        run: BUILD="$((2000 + NATIVE_BUILD_NUMBER))" node apps/ios-native/scripts/testflight-public.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove the keys
         if: always()
         run: |

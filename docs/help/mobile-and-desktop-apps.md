@@ -3,10 +3,15 @@ title: Mobile and desktop apps
 description: Use Linedesk in the apps for iPhone, Android, Mac and Windows: sign-in, notifications, links from emails, and what the phone apps leave out.
 topic: workspace
 order: 5
-updated: 2026-12-05
+updated: 2026-12-07
 ---
 
 The mobile apps (iPhone, Android) and desktop apps (Mac, Windows) open the same Linedesk as the browser, with every feature and update. Use them to get notified about calls and open your [inbox](app:calls) in one tap.
+
+## Get the apps
+
+- **iPhone:** [Linedesk: AI Receptionist](https://apps.apple.com/app/linedesk-ai-receptionist/id6840383626) on the App Store.
+- **Public beta of the new native apps:** on iPhone, [join with TestFlight](https://testflight.apple.com/join/8pxzfUsa) (install the TestFlight app first). On Android, [join the test on Google Play](https://play.google.com/apps/testing/ai.linedesk.app), then install Linedesk from Google Play. The beta replaces the Linedesk app on your phone; sign in again after you install it. Send feedback to [support@linedesk.ai](mailto:support@linedesk.ai).
 
 ## Sign in
 
