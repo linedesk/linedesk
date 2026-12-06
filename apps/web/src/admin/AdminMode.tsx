@@ -46,7 +46,7 @@ import { CallQualityPage } from './Settings.tsx'
 import { SignupAccessPage } from './SignupAccessPage.tsx'
 import { StatusCard } from './StatusCard.tsx'
 import { SystemPrompt } from './SystemPrompt.tsx'
-import { Usage } from './Usage.tsx'
+import { UsageCard } from './Usage.tsx'
 import { UserDetail, UsersList } from './UsersPage.tsx'
 import { useAdminData } from './useAdminData.ts'
 import {
@@ -142,7 +142,7 @@ export function AdminMode({ currentUserId, onExit }: Props) {
   const format = useFormat()
   const { place, go } = useAdminPlace()
   const { name: productName } = useBrand()
-  const { lists, providers, data, listsError, providersError, reload } = useAdminData()
+  const { lists, usage, providers, data, listsError, usageError, providersError, reload, reloadUsage } = useAdminData()
   const { toast, notify, undo } = useAdminToast()
   const listKeys = useRef<ListKeys | null>(null)
   const [workspaceView, setWorkspaceView] = useWorkspaceView()
@@ -285,7 +285,12 @@ export function AdminMode({ currentUserId, onExit }: Props) {
         ) : workspaceView === 'usage' ? (
           <>
             <WorkspaceViews view={workspaceView} onPick={setWorkspaceView} />
-            <Usage workspaces={ready.workspaces} usage={ready.usage} months={ready.usageMonths} />
+            <UsageCard
+              workspaces={ready.workspaces}
+              usage={usage}
+              error={usageError}
+              onRetry={() => void reloadUsage()}
+            />
           </>
         ) : (
           <WorkspacesList
