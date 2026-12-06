@@ -7,8 +7,11 @@ import { Backdrop } from '../ui/Backdrop.tsx'
 import { Checkbox } from '../ui/controls.tsx'
 import { FormField, Textarea } from '../ui/form.tsx'
 import { Button, cx, Icon, Note } from '../ui/kit.tsx'
+import { copyText } from '../ui/HelpTip.tsx'
 import { Skeleton } from '../ui/LoadStates.tsx'
 import {
+  agentPrompt,
+  appVersion,
   closeReport,
   type Included,
   MAX_TEXT,
@@ -269,6 +272,30 @@ function SendButton({ r, label, onClick }: { r: Report; label?: string; onClick?
   )
 }
 
+/** The quiet way for a member with a coding agent: a prompt to hand it instead, which files the report on GitHub. */
+function ForYourAgent({ r }: { r: Report }) {
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const onCopy = async () => setCopy(await copyText(agentPrompt(r.kind, r.report.page, appVersion())))
+  return (
+    <p className="fb-muted fb-agent">
+      {copy === 'idle'
+        ? r.t('shell.feedback.agent.hint')
+        : copy === 'copied'
+          ? r.t('shell.feedback.agent.copied')
+          : r.t('shell.feedback.agent.failed')}{' '}
+      <button
+        type="button"
+        className="fb-link"
+        title={r.t('shell.feedback.agent.copyTip')}
+        onClick={() => void onCopy()}
+        disabled={r.phase !== 'edit'}
+      >
+        {r.t('shell.feedback.agent.copy')}
+      </button>
+    </p>
+  )
+}
+
 function Failure({ r }: { r: Report }) {
   return r.error ? <Note tone="danger">{r.t('shell.feedback.failed', { reason: r.error })}</Note> : null
 }
@@ -367,6 +394,7 @@ function Popover({ r }: { r: Report }) {
             {/* Where it goes: FEEDBACK_EMAIL (apps/api/src/feedback.ts), which the app does not know. */}
             <p className="fb-muted">{r.t('shell.feedback.destination')}</p>
             <Failure r={r} />
+            <ForYourAgent r={r} />
           </div>
           <footer className="fb-pop-foot">
             <Button variant="ghost" onClick={r.onClose}>

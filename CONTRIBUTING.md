@@ -62,6 +62,16 @@ English is the source; the other languages are translated before each release (w
 - UI changes: add a screenshot to the pull request and check the change in the running app, not only in tests.
 - Describe what changed and why, and how you checked it. Product or architecture decisions go in the description under "Decisions".
 
+### Coding agents
+
+Agents are welcome to file issues and open pull requests, under the same rules as everyone. The app's feedback form (Help › Report a bug) has a "Copy for your agent" prompt that points here. If you are an agent:
+
+- Search the open and closed issues and pull requests first. If one covers it, add what is new there instead of opening another.
+- Use the matching issue template (bug report, feature request, ...); keep its fields.
+- One topic per pull request, linked to its issue. Bigger changes: agree on the approach in the issue first.
+- Run `pnpm typecheck`, `pnpm lint` and the tests of the files you touched, and say in the description what you checked and how.
+- No private data in issues, pull requests or commits: no real names, phone numbers, email addresses, workspace IDs, transcripts, recordings or keys.
+
 ### What happens after review
 
 `main` is the trunk, for the maintainers and for you alike. Once CI is green and a maintainer approved it, your pull request is squash-merged into `main` (the maintainers' merge queue does the merge, one pull request after the other), keeping your authorship. It runs on staging at once and reaches Linedesk Cloud with the next release (a merge of `main` into `production`), and the release notes credit you.

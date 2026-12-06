@@ -179,3 +179,45 @@ export async function sendFeedback(input: FeedbackInput): Promise<FeedbackSendDa
   const { callAction } = await import('../settings/settings-api.ts') // keeps this module light for the key handler
   return callAction<FeedbackSendData>('feedback.send', input)
 }
+
+// ---- for a coding agent ----
+// The form stays the main way. A member who works with a coding agent can hand the report to it instead: a ready
+// prompt that has the agent follow the contribution guide (search first, the issue templates, a pull request if it
+// can fix it). It goes to the public repository, so it carries only the page's route and this build's version: no
+// IDs, no workspace, no email, nothing the member wrote.
+
+/** The contribution guide the prompt points the agent to. */
+export const CONTRIBUTING_URL = `${STAR_REPO_URL}/blob/main/CONTRIBUTING.md`
+
+/** A segment of the address that names one record (a call, a contact, a member, an assistant), not a place. */
+const looksLikeId = (segment: string): boolean =>
+  /^[0-9a-f-]{8,}$/i.test(segment) || (segment.length >= 12 && /\d/.test(segment)) || segment.length >= 24
+
+/** The page as a route for a public issue: `/#call/<id>`, never the record's id or a search. */
+export function routeForIssue(page: string): string {
+  const [path = '', hash] = page.split('#')
+  if (hash === undefined) return path
+  const route = (hash.split('?')[0] ?? '')
+    .split('/')
+    .map(segment => (looksLikeId(segment) ? '<id>' : segment))
+    .join('/')
+  return `${path}#${route}`
+}
+
+/** What the member copies for their coding agent; the problem itself they tell it after pasting. */
+export function agentPrompt(kind: ReportKind, page: string, version: string): string {
+  const bug = kind === 'bug'
+  // i18n-ignore: a prompt for a coding agent working on the English-language repository, not text of the page
+  return `I want to report ${bug ? 'a bug' : 'a feature request'} in Linedesk (${STAR_REPO_URL}). Please:
+1. Read the contribution guide first and follow it: ${CONTRIBUTING_URL}
+2. Search the existing issues and pull requests. If one already covers it, add what is new there instead of opening another.
+3. Otherwise open an issue with the matching template (${bug ? 'Bug report' : 'Feature request'}).
+4. If you can fix it, open a pull request as the guide describes, one topic per pull request, and link the issue.
+Leave out personal data: no names, phone numbers, email addresses, workspace IDs, transcripts or keys.
+
+Page: ${routeForIssue(page)}
+App version: ${version}
+
+${bug ? 'What went wrong:' : 'What would help:'}
+`
+}
