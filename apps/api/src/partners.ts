@@ -50,7 +50,7 @@ import {
 } from '@linedesk/db'
 import { getT } from '@linedesk/i18n/server'
 import { and, asc, desc, eq, gt, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm'
-import { planPrices } from './billing-checkout.ts'
+import { planPrices, trialOffered } from './billing-checkout.ts'
 import { billingRules } from './billing-rules.ts'
 import { billingSwitchOn, refuseMoneyChange } from './billing-settings.ts'
 import { DEFAULT_TIME_ZONE } from './bookings.ts'
@@ -78,7 +78,7 @@ import {
 import { endSuspendedSenders, senderOffered } from './partner-sender.ts'
 import { createRateLimiter } from './rate-limit.ts'
 import { reloadHosts } from './request-host.ts'
-import { isPendingPayment } from './self-serve.ts'
+import { isPendingPayment, signupRules } from './self-serve.ts'
 import { cancelSentInvitations, lockActiveSender, lockedOwner } from './team.ts'
 import { clientPeriodUsage, limitPercent, queueUsageLimitAlerts, resetUsageLimitAlerts } from './usage-limit.ts'
 import { insertWorkspace } from './workspace-creation-handlers.ts'
@@ -575,6 +575,10 @@ async function billSummary(tx: Tx, partner: PartnerRow, actorId: string): Promis
   return {
     status: bill.status,
     mine: bill.owner_user_id === actorId,
+    trialDays: bill.status === 'pending_payment' && (await trialOffered(tx, bill)) ? rules.trialDays : null,
+    trialClientLimit: (await signupRules(tx)).trialWorkspacesPartner,
+    trialClientsAdded: bill.status === 'trialing' ? bill.trial_clients_added : 0,
+    trialEndsAt: bill.status === 'trialing' ? bill.trial_ends_at : null,
     price: {
       interval: bill.interval,
       planCents: yearly ? Math.round(rules.partnerYearlyCents / 12) : rules.partnerMonthlyCents,

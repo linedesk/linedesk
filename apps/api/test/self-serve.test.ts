@@ -218,7 +218,7 @@ describe('closed unless switched on and billing is in effect', () => {
       open: true,
       // The sign-up page shows the price and the trial (billing tour, G3), from the rules, not written into the page.
       plan: { monthlyCents: 1100, yearlyCents: 10_800, trialDays: 14 },
-      // The partner plan (docs/white-label.md): its base fee, and no free trial (Janik, 2026-11-18).
+      // The partner plan (docs/white-label.md): its base fee; its free trial is `plan.trialDays` (LIN-932).
       partnerPlan: { monthlyCents: 1900, yearlyCents: 16_800 },
       terms: {
         termsUrl: TERMS.TERMS_URL,
@@ -233,12 +233,12 @@ describe('closed unless switched on and billing is in effect', () => {
     })
   })
 
-  test('a stored partner trial limit from before 2026-11-18 is ignored without a problem; the Cloud trial limit stays', () => {
+  test("the partner trial's client limit (LIN-932): 3 by default, a stored one read like the Cloud trial's", () => {
+    expect(mergeSignupRules({}).rules).toMatchObject({ trialWorkspacesPartner: 3 })
     expect(mergeSignupRules({ trialWorkspacesPartner: 2, trialWorkspacesCloud: 3 })).toEqual({
-      rules: expect.objectContaining({ trialWorkspacesCloud: 3 }),
+      rules: expect.objectContaining({ trialWorkspacesCloud: 3, trialWorkspacesPartner: 2 }),
       problems: [],
     })
-    expect(mergeSignupRules({}).rules).not.toHaveProperty('trialWorkspacesPartner')
   })
 
   test('switched on but a terms link or version missing: closed, fail closed (A9)', async () => {
@@ -822,15 +822,16 @@ describe('one free trial per account, and New workspace from the app (decision o
     })
     const asMember = { headers: { ...joined.who.headers, 'x-workspace-id': made.body.data.workspace.id } }
     expect((await request(asMember, 'GET', '/v1/me')).body.newWorkspace).toBeNull()
-    // The owner signs up as a partner too: the partner bill keeps its trial (the rule is Cloud's), and once on a
-    // partner team the menu no longer offers a workspace of their own (clients are made in the partner area).
+    // The owner signs up as a partner too: one free trial per account across both plans (LIN-932), so the partner bill
+    // gets none; once on a partner team the menu no longer offers a workspace of their own (clients are made in the
+    // partner area).
     const partner = await request(who, 'POST', '/v1/signup', {
       ...DETAILS,
       businessName: 'Brightwater Partners',
       plan: 'partner',
     })
     expect(partner.status).toBe(200)
-    expect(await billOf(partner.body.data.billId)).toMatchObject({ kind: 'partner', trial_refused: null })
+    expect(await billOf(partner.body.data.billId)).toMatchObject({ kind: 'partner', trial_refused: 'account_used' })
     const owner = { headers: { ...who.headers, 'x-workspace-id': made.body.data.workspace.id } }
     expect((await request(owner, 'GET', '/v1/me')).body.newWorkspace).toBeNull()
   })

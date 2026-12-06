@@ -60,7 +60,19 @@ const partnerData = (over: {
   members: [],
   invitations: [],
   clients: Array.from({ length: over.clients ?? 0 }, (_, i) => client(i)),
-  bill: over.bill === null ? null : { status: over.bill ?? 'pending_payment', mine: over.mine ?? true, price, prices },
+  bill:
+    over.bill === null
+      ? null
+      : {
+          status: over.bill ?? 'pending_payment',
+          mine: over.mine ?? true,
+          trialDays: null,
+          trialClientLimit: 3,
+          trialClientsAdded: 0,
+          trialEndsAt: null,
+          price,
+          prices,
+        },
   newClientRefused: over.refused ?? null,
   offers: { domain: false, sender: false },
 })
@@ -104,12 +116,14 @@ test('what Checkout charges: the base fee and a seat per client workspace, for a
   expect(partnerChargeCents({ ...price, interval: 'month' }, 2)).toBe(1400 + 2 * 900)
 })
 
-const totalHtml = (interval: 'year' | 'month', clients: number) =>
+const totalHtml = (interval: 'year' | 'month', clients: number, trialDays: number | null = null) =>
   renderToStaticMarkup(
     <PartnerTotal
       price={{ ...price, interval }}
       prices={prices}
       clients={Array.from({ length: clients }, (_, i) => client(i))}
+      trialDays={trialDays}
+      trialClientLimit={3}
     />,
   )
 
@@ -126,13 +140,22 @@ test('Activate: the real charge a month leads, one grey line says what it is mad
   expect(totalHtml('month', 0)).toContain(
     '<span class="plan-card-price">$14 a month</span></b><span class="help">$14 White-label Cloud + $9 a month per client workspace. Charged today, then every month.</span>',
   )
-  // No trial for a partner: the price leads; what each client workspace includes and "See all details", as everywhere.
+  // Without a trial (the account had one): the price leads; what each client workspace includes and "See all details", as everywhere.
   const html = totalHtml('year', 2)
   expect(html).not.toContain('days free')
   expect(html).not.toContain('plan-card-unit')
   expect(html).toContain('Each client workspace includes:')
   expect(html).toContain('50 call minutes each month, then $0.05 a minute')
   expect(html).toContain('See all details')
+})
+
+test('Activate with the free trial (LIN-932): 14 days free leads, charged when it ends, its client limit said', () => {
+  const html = totalHtml('month', 1, 14)
+  expect(html).toContain('14 days free')
+  expect(html).toContain(
+    '$14 White-label Cloud + $9 for Client 0. Charged when your free trial ends, then every month. Your free trial includes up to 3 client workspaces.',
+  )
+  expect(totalHtml('year', 2, 14)).toContain('$384 billed yearly, charged when your free trial ends.')
 })
 
 const activateHtml = (clients: number) =>
@@ -184,18 +207,18 @@ test('Clients: each draft gets the one Set up menu of the partner area; Add clie
   // the cap Add client is greyed with the same words.
   expect(none).toContain(LEDE)
   expect(none).toContain(
-    `<p class="ps-fine">Add up to ${UNPAID_PARTNER_CLIENTS} clients now. You can add more after you activate.</p>`,
+    `<p class="ps-fine">Add up to ${UNPAID_PARTNER_CLIENTS} clients now. More follow once your plan is paid.</p>`,
   )
   const full = clientsStepHtml(UNPAID_PARTNER_CLIENTS)
   expect(full.match(/aria-haspopup="menu"/g)?.length).toBe(UNPAID_PARTNER_CLIENTS)
-  expect(full.match(/You can add more after you activate/g)?.length).toBe(2)
+  expect(full.match(/More follow once your plan is paid/g)?.length).toBe(2)
   expect(full).toMatch(/disabled=""[^>]*>(<[^>]+>)*Add client|title="Add up to[^"]*"[^>]*disabled=""/)
 })
 
 test('once White-label Cloud runs, a client row says who owns it and offers what is next: Invite owner', () => {
   const paid = clientsStepHtml(2, 'active')
   expect(paid).toContain(LEDE)
-  expect(paid).not.toContain('You can add more after you activate')
+  expect(paid).not.toContain('More follow once your plan is paid')
   expect(paid.match(/No owner yet/g)?.length).toBe(2)
   expect(paid.match(/>Invite owner</g)?.length).toBe(2)
   expect(paid).not.toContain('aria-haspopup="menu"')
@@ -229,10 +252,10 @@ test('before payment, no clients: one primary action (New client), Activate next
 test('before payment, drafts: New client still works; at the cap it says why it cannot', () => {
   const some = clientsHtml(partnerData({ clients: 1 }))
   expect(some).not.toContain('disabled=""')
-  expect(some).not.toContain('You can add more after you activate')
+  expect(some).not.toContain('More follow once your plan is paid')
   const full = clientsHtml(partnerData({ clients: UNPAID_PARTNER_CLIENTS }))
   expect(full).toContain('disabled=""')
-  expect(full).toContain(`Add up to ${UNPAID_PARTNER_CLIENTS} clients now. You can add more after you activate.`)
+  expect(full).toContain(`Add up to ${UNPAID_PARTNER_CLIENTS} clients now. More follow once your plan is paid.`)
 })
 
 test('Add client tells a partner without a plan before the form, not after it (B3)', () => {

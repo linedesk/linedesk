@@ -714,7 +714,7 @@ export async function savedCard(
  * What the subscription charges next, before tax: its items' own prices, which may be older than the install's
  * prices now (a changed price applies to new Checkouts only). Null when it cannot be read.
  */
-async function subscriptionCents(db: Db, subscriptionId: string | null, override?: BillingProvider) {
+export async function subscriptionCents(db: Db, subscriptionId: string | null, override?: BillingProvider) {
   if (!subscriptionId) return null
   try {
     const provider = override ?? (await db.transaction(tx => billingProvider(tx)))

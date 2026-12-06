@@ -75,6 +75,11 @@ export type BillingOverviewBill = {
   currentPeriodEnd: string | null
   cancelAtPeriodEnd: boolean
   /**
+   * "End trial now" (`billing.endTrial`): what the first period costs, charged at once when the bill's owner ends the
+   * free trial (plus tax where it applies); null when this person cannot (not the owner, no trial, canceled for its end).
+   */
+  endTrialCents?: number | null
+  /**
    * While a Linedesk Cloud bill is in its trial: the other interval the owner can switch to (`billing.setInterval`),
    * with its price per workspace per that interval before tax; null otherwise (a partner bill, a paid plan). Absent
    * from an older server.

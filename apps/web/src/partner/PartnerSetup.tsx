@@ -112,29 +112,43 @@ export function usePartnerBreakdown() {
  * What Activate costs with these drafts, in the shared plan card (ui/PlanCard.tsx): the real charge a month as the
  * headline ("$30 a month"), then one grey line with what it is made of and when it is charged ("$19 White-label Cloud
  * + $11 for Maple Plumbing. Charged today, then every month."; on the yearly plan the year's total charged today), what
- * each client workspace includes, the tax line and "See all details". No trial for a partner, so the price leads.
+ * each client workspace includes, the tax line and "See all details". With the free trial (LIN-932) "14 days free" leads and
+ * the charge waits for its end.
  */
 export function PartnerTotal({
   price,
   prices,
   clients,
+  trialDays = null,
+  trialClientLimit = null,
 }: {
   price: PartnerPriceInfo
   prices: PlanPrices | null | undefined
   clients: readonly { name: string }[]
+  /** The free trial its Checkout starts (LIN-932): "14 days free" leads, charged when it ends; null: charged today. */
+  trialDays?: number | null
+  /** The most client workspaces during that trial, said under the plan. */
+  trialClientLimit?: number | null
 }) {
   const t = useT()
   const { money } = usePrice()
   const planPrice = usePlanPrice()
   const breakdown = usePartnerBreakdown()
-  const charged =
-    price.interval === 'year'
-      ? t('team.partner.setup.activate.chargedYearlyNow', { total: money(partnerChargeCents(price, clients.length)) })
+  const total = money(partnerChargeCents(price, clients.length))
+  const charged = trialDays
+    ? price.interval === 'year'
+      ? t('team.partner.setup.activate.chargedYearlyAfterTrial', { total })
+      : t('team.partner.setup.activate.chargedMonthlyAfterTrial')
+    : price.interval === 'year'
+      ? t('team.partner.setup.activate.chargedYearlyNow', { total })
       : t('team.partner.setup.activate.chargedMonthlyNow')
+  const limit =
+    trialDays && trialClientLimit ? t('team.partner.setup.activate.trialClients', { limit: trialClientLimit }) : null
   return (
     <PlanCard
+      trialDays={trialDays}
       price={planPrice(money(partnerMonthCents(price, clients.length)))}
-      note={`${breakdown(price, clients)} ${charged}`}
+      note={[breakdown(price, clients), charged, limit].filter(Boolean).join(' ')}
       prices={prices}
       each="client"
     />
@@ -511,7 +525,13 @@ export function ActivateStep({ data, onBack }: { data: PartnerData; onBack: () =
     <>
       <div className="ob-body">
         <StepHead title={t('team.partner.setup.activate.title')} lede={t('team.partner.setup.activate.lede')} />
-        <PartnerTotal price={data.bill!.price} prices={data.bill!.prices} clients={inOrder(data.clients)} />
+        <PartnerTotal
+          price={data.bill!.price}
+          prices={data.bill!.prices}
+          clients={inOrder(data.clients)}
+          trialDays={data.bill!.trialDays}
+          trialClientLimit={data.bill!.trialClientLimit}
+        />
         {problem && <FormMessage>{problem}</FormMessage>}
       </div>
       <SetupFoot
