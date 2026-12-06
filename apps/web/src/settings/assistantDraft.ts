@@ -15,6 +15,8 @@ import {
   DEFAULT_SILENCE_REMINDER,
   localizedDefault,
   talkingSpeedPctOf,
+  INTERRUPTIONS_DEFAULT,
+  type InterruptionLevel,
   SILENCE_CLOSING_MAX,
   SILENCE_FIRST_GAP_MAX_S,
   SILENCE_FIRST_GAP_MIN_S,
@@ -82,6 +84,8 @@ export type Draft = {
   goodbye_line: string
   /** How fast the assistant talks, in percent of the voice's own pace. */
   talking_speed_pct: number
+  /** How it takes a caller who talks over it: patient, normal or quick. */
+  interruptions: InterruptionLevel
   /** The behaviour checklist, every switch with its value (the default where the owner set none). */
   behaviours: Record<BehaviourId, boolean>
   /** Languages besides English; the picked ones are kept while English only is chosen, but saved empty. */
@@ -157,6 +161,8 @@ export function draftOf(a: Assistant, workspaceLanguage?: string | null): Draft 
     goodbye_line: a.goodbye_line ?? localizedDefault(DEFAULT_GOODBYE_LINE, main),
     // A row synced before the columns existed has none: on, with the default sentence.
     talking_speed_pct: talkingSpeedPctOf(a),
+    // A row synced before the column existed has none: normal, as calls were then.
+    interruptions: a.interruptions ?? INTERRUPTIONS_DEFAULT,
     behaviours: behavioursOf(a.behaviours),
     languages: languagesOf(a.languages, workspaceLanguage),
     main_language_follows: !a.languages?.main,

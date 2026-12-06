@@ -14,6 +14,8 @@ import {
   chatJson,
   createPipeline,
   OUTBOUND_MIN_INTERRUPTION_WORDS,
+  INTERRUPTION_TURNS,
+  turnHandlingFor,
   deepgramChoice,
   NOVA_MULTI_ENDPOINTING_MS,
   createRealtimePipeline,
@@ -705,4 +707,65 @@ test("on an outbound call one word does not interrupt the assistant; inbound kee
   const outbound = createPipeline(stages, null, undefined, undefined, undefined, true)
   expect(outbound.turnHandling?.interruption).toEqual({ minWords: OUTBOUND_MIN_INTERRUPTION_WORDS })
   expect(createPipeline(stages).turnHandling?.interruption).toBeUndefined()
+})
+
+test('Interruptions on normal keep the turn handling from before the setting, inbound and outbound', async () => {
+  // The values before the setting, written out: an inbound call with LiveKit's interruption defaults, an outbound one
+  // that takes two words.
+  const before = {
+    turnDetection: 'stt',
+    endpointing: { minDelay: 100, maxDelay: 1000 },
+    preemptiveGeneration: { enabled: true },
+  }
+  expect(turnHandlingFor('normal', false, true)).toEqual(before)
+  expect(turnHandlingFor('normal', true, true)).toEqual({ ...before, interruption: { minWords: 2 } })
+  // No level (an older API) and an unknown one are normal.
+  expect(turnHandlingFor(undefined, false, true)).toEqual(before)
+  expect(turnHandlingFor(null, true, true)).toEqual(turnHandlingFor('normal', true, true))
+  expect(turnHandlingFor('loud' as never, false, true)).toEqual(before)
+  const stages = await configFromEnv({
+    DEEPGRAM_API_KEY: 'dg',
+    LLM_PROVIDER: 'openrouter',
+    OPENROUTER_API_KEY: 'or',
+    ELEVENLABS_API_KEY: 'el',
+  })
+  expect(createPipeline(stages).turnHandling).toEqual(before)
+  expect(createPipeline(stages, null, undefined, undefined, undefined, false, 'normal').turnHandling).toEqual(before)
+})
+
+test('Interruptions: patient takes more words and waits longer, quick answers sooner; outbound never below two words', () => {
+  expect(turnHandlingFor('patient', false, true)).toMatchObject({
+    endpointing: { minDelay: 500, maxDelay: 1000 },
+    interruption: { minWords: 3 },
+  })
+  expect(turnHandlingFor('patient', true, true).interruption).toEqual({ minWords: 3 })
+  const quick = turnHandlingFor('quick', false, true)
+  expect(quick.endpointing).toEqual({ minDelay: 0, maxDelay: 1000 })
+  expect(quick.interruption).toBeUndefined()
+  expect(turnHandlingFor('quick', true, true).interruption).toEqual({ minWords: OUTBOUND_MIN_INTERRUPTION_WORDS })
+  // Each level, inbound or outbound: patient waits longest and takes the most words, quick the least.
+  for (const outbound of [false, true]) {
+    const words = (l: 'patient' | 'normal' | 'quick') => turnHandlingFor(l, outbound, true).interruption?.minWords ?? 0
+    expect(words('patient')).toBeGreaterThan(words('normal'))
+    expect(words('normal')).toBeGreaterThanOrEqual(words('quick'))
+    if (outbound) expect(words('quick')).toBeGreaterThanOrEqual(OUTBOUND_MIN_INTERRUPTION_WORDS)
+  }
+  expect(INTERRUPTION_TURNS.patient.minDelay).toBeGreaterThan(INTERRUPTION_TURNS.normal.minDelay)
+  expect(INTERRUPTION_TURNS.quick.minDelay).toBeLessThan(INTERRUPTION_TURNS.normal.minDelay)
+  // Without Flux the turn detection stays LiveKit's own, on every level.
+  expect(turnHandlingFor('patient', false, false).turnDetection).toBeUndefined()
+})
+
+test("createPipeline passes the assistant's interruption level to the session", async () => {
+  const stages = await configFromEnv({
+    DEEPGRAM_API_KEY: 'dg',
+    LLM_PROVIDER: 'openrouter',
+    OPENROUTER_API_KEY: 'or',
+    ELEVENLABS_API_KEY: 'el',
+  })
+  for (const level of ['patient', 'normal', 'quick'] as const)
+    for (const outbound of [false, true])
+      expect(createPipeline(stages, null, undefined, undefined, undefined, outbound, level).turnHandling).toEqual(
+        turnHandlingFor(level, outbound, true),
+      )
 })

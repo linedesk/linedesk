@@ -185,6 +185,13 @@ export const assistants = pgTable(
      * Replaces `talking_speed`, which is still kept in step (the nearest of the three) for the release before.
      */
     talking_speed_pct: integer('talking_speed_pct').notNull().default(100),
+    /**
+     * How it takes a caller who talks over it (INTERRUPTION_LEVELS in @linedesk/actions): patient, normal (the default,
+     * as before the setting) or quick. The voice agent maps it to LiveKit's turn options (apps/agent/src/pipeline.ts).
+     */
+    interruptions: text('interruptions', { enum: ['patient', 'normal', 'quick'] })
+      .notNull()
+      .default('normal'),
     /** The behaviour checklist (BEHAVIOURS in @linedesk/actions): only the switches the owner changed; the rest use their default. */
     behaviours: jsonb('behaviours').$type<Record<string, boolean>>().notNull().default({}),
     /** Languages the assistant speaks with callers: English only (the default), English + an allow-list, or any it supports. */
