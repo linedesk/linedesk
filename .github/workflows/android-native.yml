@@ -43,9 +43,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # Build numbers only go up: 2000 + this workflow's run number (above the Capacitor app's 100 + run number).
+      # Build numbers only go up: 3000 + this workflow's run number (the private repository's runs used 2001 to 2036; Play has 2010).
       - name: Build number
-        run: echo "LINEDESK_BUILD_NUMBER=$((2000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "LINEDESK_BUILD_NUMBER=$((3000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Text
         run: python3 scripts/check-strings.py
       # The Gradle wrapper jar is the one Gradle published (its distribution is pinned by distributionSha256Sum).
