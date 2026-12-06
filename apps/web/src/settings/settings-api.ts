@@ -2,9 +2,9 @@
 // registry's read-only actions. Changes go through the outbox with useRun, like every other write.
 import type { ActionResult, WorkspaceSettingsData } from '@linedesk/actions'
 import { useCallback } from 'react'
-import { useStore } from '../store.tsx'
 import { fetchQuery, refreshQuery, setQueryData, useQuery } from '../cachedQuery.ts'
 import { i18n } from '../i18n/index.tsx'
+import { useStore } from '../store.tsx'
 import { workspaceHeaders } from '../tabWorkspace.ts'
 
 /** Runs a read-only registry action and returns its `data`. */
@@ -14,9 +14,13 @@ export async function readAction<T>(name: string, input: object = {}): Promise<T
     credentials: 'include',
     headers: { ...workspaceHeaders(), 'content-type': 'application/json' },
     body: JSON.stringify(input),
-  })
-  const body = (await res.json().catch(() => null)) as { ok?: boolean; data?: T } | null
-  if (!res.ok || !body?.ok) throw new Error(i18n().t('settings.load.failed'))
+  }).catch(() => null)
+  const body = (await res?.json().catch(() => null)) as { ok?: boolean; data?: T; error?: string; code?: string } | null
+  if (!res?.ok || !body?.ok)
+    throw Object.assign(new Error((body && !body.ok && body.error) || i18n().t('common.load.noAnswer')), {
+      code: body && !body.ok && 'code' in body ? body.code : undefined,
+      status: res?.status,
+    })
   return body.data as T
 }
 

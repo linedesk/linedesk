@@ -1560,7 +1560,6 @@
   "knowledge.try.tip": "Sieh dir an, was {name} mit dem aktuellen Text antwortet, auch bevor du speicherst",
   "knowledge.writeWithHelp": "Mit Hilfe schreiben",
   "knowledge.writeWithHelpTip": "Ein paar Fragen beantworten und einen Entwurf zum Prüfen bekommen",
-  "load.failed": "Diese Einstellungen konnten nicht geladen werden. Prüf die Verbindung und versuch es noch einmal.",
   "lookups.add": "Abfrage hinzufügen",
   "lookups.atMost": "Höchstens {count, number}",
   "lookups.dialog.description": "Der Assistent sendet diese Felder mit {hook} und in {lookup} ihren Namen. Antworte mit {answer}.",

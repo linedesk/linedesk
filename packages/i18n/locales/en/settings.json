@@ -1560,7 +1560,6 @@
   "knowledge.try.tip": "See what {name} answers with the text as it is now, also before you save",
   "knowledge.writeWithHelp": "Write with help",
   "knowledge.writeWithHelpTip": "Answer a few questions and get a draft to review",
-  "load.failed": "These settings could not be loaded. Check the connection and try again.",
   "lookups.add": "Add lookup",
   "lookups.atMost": "At most {count, number}",
   "lookups.dialog.description": "The assistant sends these fields with {hook} and {lookup} its name. Answer {answer}.",

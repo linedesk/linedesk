@@ -1560,7 +1560,6 @@
   "knowledge.try.tip": "保存前でも、現在の内容で{name}がどう答えるかを確認します",
   "knowledge.writeWithHelp": "サポート付きで作成",
   "knowledge.writeWithHelpTip": "いくつかの質問に答えて、確認用の下書きを受け取る",
-  "load.failed": "この設定を読み込めませんでした。接続を確認して、もう一度お試しください。",
   "lookups.add": "照会を追加",
   "lookups.atMost": "最大{count, number}件",
   "lookups.dialog.description": "アシスタントはこれらの項目を{hook}とともに送り、{lookup}に照会名を入れます。{answer}で応答してください。",
