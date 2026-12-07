@@ -12,12 +12,9 @@ cd "$here"
 python3 scripts/check-strings.py
 xcodegen generate
 
-# The newest simulator this Xcode supports: a newer runtime on the image (for a newer Xcode) crashes CoreSimulator.
-sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
-runtime=$(xcrun simctl list runtimes -j | SDK="$sdk" python3 -c '
-import json, os, sys
-v = lambda s: [int(p) for p in s.split(".")]
-rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["name"].startswith("iOS") and v(r["version"])[:2] <= v(os.environ["SDK"])[:2]]
+runtime=$(xcrun simctl list runtimes -j | python3 -c '
+import json, sys
+rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["name"].startswith("iOS")]
 rs.sort(key=lambda r: [int(p) for p in r["version"].split(".")])
 print(rs[-1]["identifier"])')
 devtype=$(xcrun simctl list devicetypes -j | python3 -c '

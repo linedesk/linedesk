@@ -24,7 +24,7 @@ concurrency:
 jobs:
   live:
     name: Live call test
-    runs-on: depot-macos-27
+    runs-on: depot-macos-latest
     timeout-minutes: 40
     defaults:
       run:
@@ -33,21 +33,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # The image's default Xcode: the newest installed one can be a beta, and App Store Connect refuses beta builds.
-      - name: Xcode
-        run: xcodebuild -version
+      - name: Newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - name: XcodeGen
         run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - name: Simulator and build
         run: |
           set -o pipefail
           xcodegen generate
-          # The newest simulator this Xcode supports: a newer runtime on the image (for a newer Xcode) crashes CoreSimulator.
-          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
-          runtime=$(xcrun simctl list runtimes -j | SDK="$sdk" python3 -c '
-          import json, os, sys
-          v = lambda s: [int(p) for p in s.split(".")]
-          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["name"].startswith("iOS") and v(r["version"])[:2] <= v(os.environ["SDK"])[:2]]
+          runtime=$(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["name"].startswith("iOS")]
           rs.sort(key=lambda r: [int(p) for p in r["version"].split(".")])
           print(rs[-1]["identifier"])')
           devtype=$(xcrun simctl list devicetypes -j | python3 -c '
