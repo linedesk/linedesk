@@ -205,6 +205,34 @@ The trade-off: the install-wide token becomes the only lock on the agent's acces
 
 The API container reads the rest of `.env` as is; only the addresses inside the stack are set by compose. The agent container does not read `.env`: it gets only the variables listed under `agent` in `docker-compose.yml` (its token, LiveKit, the speech, model and voice settings, the call test's numbers), so `SECRETS_KEY`, `BETTER_AUTH_SECRET`, the database password and carrier keys never reach the process that handles calls. A variable the agent should read must be added there; one-off agent commands that need carrier keys (`setup-test-caller`) get them on the command line (`docker compose run --rm -e TELNYX_API_KEY=<key> agent ...`).
 
+### Voice providers
+
+Speech, language model and voice can also be set up in `.env` instead of Server admin › Providers. One key per stage is usually enough: the API picks the provider you name, or the first provider with a key, and a value stored in Server admin wins over the same value in `.env` (see `apps/agent/src/config.ts`, `stages` and `stageEnvVars`; `docker-compose.yml` passes each variable to the agent container). After changing `.env`, run `docker compose up -d` so the agent restarts with the new values.
+
+| Variable | Stage | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `STT_PROVIDER` | Speech recognition | Optional | `deepgram` | `deepgram`, `elevenlabs_stt`, `openai_stt`, `assemblyai_stt`. |
+| `DEEPGRAM_API_KEY` | Speech recognition | Optional | — | Key for Deepgram, the default speech provider. |
+| `ELEVENLABS_STT_API_KEY` | Speech recognition | Optional | — | Key for ElevenLabs speech recognition. |
+| `OPENAI_STT_API_KEY` | Speech recognition | Optional | — | Key for OpenAI speech recognition. |
+| `ASSEMBLYAI_STT_API_KEY` | Speech recognition | Optional | — | Key for AssemblyAI speech recognition. |
+| `ASSEMBLYAI_STT_WAIT_FOR_CALLER` | Speech recognition | Optional | wait | AssemblyAI only: `false` ends turns sooner (balanced mode) instead of waiting for callers to finish (maximum accuracy). |
+| `LLM_PROVIDER` | Language model | Optional | `openai` | `openai`, `openrouter`, `anthropic`, `gemini`, `groq`, `mistral`. |
+| `OPENAI_API_KEY` | Language model | Optional | — | Key for OpenAI. |
+| `OPENROUTER_API_KEY` | Language model | Optional | — | Key for OpenRouter. |
+| `ANTHROPIC_API_KEY` | Language model | Optional | — | Key for Anthropic. |
+| `GEMINI_API_KEY` | Language model | Optional | — | Key for Google Gemini. |
+| `GROQ_API_KEY` | Language model | Optional | — | Key for Groq. |
+| `MISTRAL_API_KEY` | Language model | Optional | — | Key for Mistral. |
+| `LLM_BASE_URL` | Language model | Optional | Provider's own API | Only applies to a language model configured in env: it is ignored when the API sends a language model from Server admin › Providers, so setting it then changes nothing (test: "LLM_BASE_URL only applies to an LLM configured in env"). |
+| `OPENROUTER_ZERO_DATA_RETENTION` | Language model | Optional | on | OpenRouter only: on unless set to `false` — every request then asks for endpoints that keep no data. |
+| `TTS_PROVIDER` | Voice | Optional | `elevenlabs` | `elevenlabs`, `cartesia`. |
+| `ELEVENLABS_API_KEY` | Voice | Optional | — | Key for ElevenLabs, the default voice provider. |
+| `CARTESIA_API_KEY` | Voice | Optional | — | Key for Cartesia. |
+| `OPENAI_REALTIME_API_KEY` | Realtime model | Optional | — | Key for the realtime model; its key switches it on (not `OPENAI_API_KEY`, which the language model may use). |
+
+Each stage needs a key for its provider: set the key for the provider you pick (or the default provider's key). The `*_PROVIDER` variable itself is only needed to pick a non-default provider.
+
 ## Ports
 
 With [LiveKit Cloud](#livekit-cloud) only the first row applies: the call ports are LiveKit's.
