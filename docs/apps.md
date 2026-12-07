@@ -23,7 +23,8 @@ in the web app is in every app. The details of each shell are in [architecture.m
 same bundle id and application id as the Capacitor app, which they replace. They are in public beta:
 [TestFlight](https://testflight.apple.com/join/8pxzfUsa) and [Google Play open testing](https://play.google.com/apps/testing/ai.linedesk.app).
 Builds: `ios-native.yml` (every build on `main` goes to TestFlight, into the group "Public Beta" and to Apple's beta
-review) and `android-native.yml` (the signed bundle for Google Play). Unlike the shells, a new screen there needs a new
+review) and `android-native.yml` (every build on `main` goes to Google Play's open testing track and Google's review,
+`apps/android-native/scripts/play-upload.mjs`). Unlike the shells, a new screen there needs a new
 app build.
 
 ## Where to change what

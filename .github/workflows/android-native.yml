@@ -4,10 +4,13 @@ name: Android app
 # sync, outbox, sign-in flow against the demo server inside the tests) and keeps the screenshots of the real screens
 # (inbox, call, contacts, settings, a tablet with two panes; demo data) as an artifact. On main (a push, or by
 # hand on main: Actions › Android app › Run workflow) it also builds the release bundle (.aab), signed with the
-# upload key, with Firebase's config for push, and keeps it as an artifact for Google Play (uploaded there by hand for
-# now). A pull request or a run on another branch signs nothing. Same application id and upload key as the Capacitor
+# upload key, with Firebase's config for push, keeps it as an artifact and uploads it to Google Play's open testing
+# track (scripts/play-upload.mjs; Google reviews it, then beta testers get it). A pull request or a run on another
+# branch signs and uploads nothing. Same application id and upload key as the Capacitor
 # app (apps/mobile), which this app replaces in Play.
-# Secrets: ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_UPLOAD_KEYSTORE_PASSWORD (the upload key), GOOGLE_SERVICES_JSON_B64.
+# Secrets: ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_UPLOAD_KEYSTORE_PASSWORD (the upload key), GOOGLE_SERVICES_JSON_B64,
+# PLAY_SERVICE_ACCOUNT_JSON_B64 (a Google Cloud service account allowed to release to testing tracks in Play Console;
+# without it the bundle stays an artifact only).
 on:
   pull_request:
     paths: ['apps/android-native/**', '.github/workflows/android-native.yml']
@@ -28,6 +31,8 @@ env:
   LINEDESK_VERSION: '2.0.0'
   # Sign only on main, never for a pull request or another branch.
   RELEASE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+  # Upload to Google Play only when its service account key is there.
+  PLAY_KEY_SET: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_B64 != '' }}
 
 jobs:
   test:
@@ -103,6 +108,19 @@ jobs:
           name: linedesk-android-native-${{ env.LINEDESK_BUILD_NUMBER }}
           path: apps/android-native/app/build/outputs/bundle/release/app-release.aab
           retention-days: 3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: env.RELEASE == 'true' && env.PLAY_KEY_SET == 'true'
+        with:
+          node-version: 22
+      - name: Google Play open testing
+        if: env.RELEASE == 'true' && env.PLAY_KEY_SET == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_B64 }}
+        run: |
+          export PLAY_SERVICE_ACCOUNT_JSON="$(printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON_B64" | base64 -d)"
+          BUNDLE=app/build/outputs/bundle/release/app-release.aab MAPPING=app/build/outputs/mapping/release/mapping.txt \
+            VERSION_NAME="$LINEDESK_VERSION" VERSION_CODE="$LINEDESK_BUILD_NUMBER" \
+            node scripts/play-upload.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks" app/google-services.json
