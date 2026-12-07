@@ -68,7 +68,7 @@ struct InboxScreen: View {
         .background {
             if keysOn { hiddenKeys }
         }
-        .focusedSceneValue(\.inboxKeys, keysOn ? InboxKeys(commands: keyCommands) : nil)
+        .focusedSceneValue(\.inboxKeys, keysOn ? InboxKeys(commands: keyCommands, targets: targets.map(\.id)) : nil)
         .onChange(of: view) { _, _ in
             setEditing(false)
             cursor = nil

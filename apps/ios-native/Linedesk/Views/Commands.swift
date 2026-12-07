@@ -16,6 +16,15 @@ struct KeyCommand: Identifiable {
     var hint: String { key.map { KeyHint.text($0.character, modifiers) } ?? "" }
 }
 
+/// Equal when the menu item would look and act the same: the action itself is left out (a closure), so a list rebuilt
+/// with every redraw compares equal and the menu bar is not rebuilt each time (which redraws again: a busy loop).
+extension KeyCommand: Equatable {
+    static func == (a: KeyCommand, b: KeyCommand) -> Bool {
+        a.id == b.id && a.title == b.title && a.symbol == b.symbol && a.key?.character == b.key?.character
+            && a.modifiers == b.modifiers && a.enabled == b.enabled && a.destructive == b.destructive
+    }
+}
+
 /// A key written the way Apple's menus write it.
 enum KeyHint {
     private static let glyphs: [Character: String] = [
@@ -66,16 +75,20 @@ enum KeyNav {
 }
 
 /// The inbox's keys for the call under the cursor (or the calls picked in Select): the Call menu.
-struct InboxKeys {
+struct InboxKeys: Equatable {
     var commands: [KeyCommand]
+    /// The calls the commands act on: with other calls the actions differ even where the menu looks the same.
+    var targets: [String]
 }
 
 /// The app's keys that work on every tab: the Go menu (tabs, the inbox views, search, the command menu).
-struct AppKeys {
+struct AppKeys: Equatable {
     var go: [KeyCommand]
     var views: [KeyCommand]
     /// Opens the command menu with these commands and the Go menu's.
     var openPalette: ([KeyCommand]) -> Void
+
+    static func == (a: AppKeys, b: AppKeys) -> Bool { a.go == b.go && a.views == b.views }
 }
 
 private struct InboxKeysKey: FocusedValueKey { typealias Value = InboxKeys }
