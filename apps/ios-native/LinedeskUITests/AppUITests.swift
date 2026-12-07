@@ -84,10 +84,11 @@ final class AppUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-stubServer", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad-" : ""
         XCTAssertTrue(app.buttons["provider-google"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["provider-apple"].exists)
         sleep(1)
-        shoot(app, "signin")
+        shoot(app, device + "signin")
 
         app.buttons["server"].tap()
         XCTAssertTrue(app.buttons["serverDone"].waitForExistence(timeout: 5))
@@ -97,7 +98,7 @@ final class AppUITests: XCTestCase {
         address.tap()
         address.typeText("linedesk.example.com")
         sleep(1)
-        shoot(app, "server")
+        shoot(app, device + "server")
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.buttons["provider-google"].waitForExistence(timeout: 5))
     }
