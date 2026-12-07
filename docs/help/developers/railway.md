@@ -1,7 +1,7 @@
 ---
 
 title: Railway
-description: Run Linedesk on Railway from the published images: Postgres, Electric, API, web app, proxy and voice agent on Railway's private network, with LiveKit Cloud for calls.
+description: Run Linedesk on Railway from the published images: Postgres, Electric, API, web app, proxy and voice agent, with LiveKit Cloud for calls.
 topic: dev-install
 order: 12
 updated: 2026-12-05

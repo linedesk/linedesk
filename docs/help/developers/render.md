@@ -1,7 +1,7 @@
 ---
 
 title: Render
-description: Deploy Linedesk on Render with the Blueprint button: the all-in-one image as a web service, the voice agent as a worker, Render Postgres, and LiveKit Cloud for calls.
+description: Deploy Linedesk on Render with the Blueprint button: all-in-one web service, voice agent worker, Render Postgres, and LiveKit Cloud for calls.
 topic: dev-install
 order: 13
 updated: 2026-12-05
