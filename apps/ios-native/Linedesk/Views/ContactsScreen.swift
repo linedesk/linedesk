@@ -164,6 +164,7 @@ struct ContactPage: View {
                                 openURL(url)
                             } label: {
                                 Label(L("contacts.call"), systemImage: "phone.fill").padding(.horizontal, 8)
+                                    .foregroundStyle(Brand.onInk)
                             }
                             .buttonStyle(.glassProminent)
                             .padding(.top, 4)

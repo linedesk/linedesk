@@ -127,7 +127,10 @@ struct ReadableWidth: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contentMargins(.horizontal, width > maxWidth + 40 ? (width - maxWidth) / 2 : nil, for: .scrollContent)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            // The width between the safe areas: in a split view's detail the page runs under the floating sidebar.
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width - proxy.safeAreaInsets.leading - proxy.safeAreaInsets.trailing
+            } action: { width = $0 }
     }
 }
 
