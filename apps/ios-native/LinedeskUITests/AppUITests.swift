@@ -200,12 +200,12 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(sarah.waitForExistence(timeout: 5))
         sarah.tap()
         app.buttons["call-call_david"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["2 selected"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["bulkDone"].firstMatch.isEnabled)
         sleep(1)
         shoot(app, "ipad-select")
         tapSelect(app, "Done")
-        XCTAssertTrue(app.staticTexts["2 selected"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["2 selected"].waitForNonExistence(timeout: 5))
 
         // Contacts: the list on the left, the open contact on the right.
         app.buttons["Contacts"].firstMatch.tap()
