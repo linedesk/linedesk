@@ -9,7 +9,7 @@ export function Toast({ toast, onUndo }: { toast: ToastState; onUndo: () => void
       <span>{toast.text}</span>
       {toast.undo && (
         <button type="button" className="toast-undo" onClick={onUndo}>
-          <Kbd keys={['Z']} />
+          <Kbd keys={['Z']} ariaHidden />
           {t('common.action.undo')}
         </button>
       )}

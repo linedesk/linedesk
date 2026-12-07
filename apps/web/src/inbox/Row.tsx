@@ -215,7 +215,7 @@ function CallBackButton({ call, onCallBack }: { call: Call; onCallBack: (call: C
     >
       <Icon name="phone-out" size={13} />
       <span>{label}</span>
-      <Kbd keys={['C']} />
+      <Kbd keys={['C']} ariaHidden />
     </button>
   )
 }

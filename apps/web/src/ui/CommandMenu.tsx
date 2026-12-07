@@ -171,9 +171,9 @@ export function CommandMenu<T extends CommandItem>({
                     {it.hint && <small className="k-cmd-hint">{it.hint}</small>}
                   </span>
                   {it.shortcut ? (
-                    <Kbd keys={it.shortcut} />
+                    <Kbd keys={it.shortcut} ariaHidden />
                   ) : numbered && me < 9 ? (
-                    <Kbd keys={[String(me + 1)]} />
+                    <Kbd keys={[String(me + 1)]} ariaHidden />
                   ) : null}
                 </div>
               )

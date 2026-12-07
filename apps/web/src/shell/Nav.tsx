@@ -74,7 +74,7 @@ function NavItem({ label, icon, keys, current, sub, muted, tabbed, badge, count,
     <a className={cx('nav-item', sub && 'nav-sub', muted && 'is-admin', tabbed && 'nav-tabbed')} href={href} aria-current={current ? 'page' : undefined} title={tip} onClick={inPlace(onClick)}
       // Space opens it, as it did while this was a button.
       onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); onClick() } }}>
-      <Icon name={icon} size={15} /><span className="lbl">{label}</span>{badge}{keys && <Kbd keys={keys} />}
+      <Icon name={icon} size={15} /><span className="lbl">{label}</span>{badge}{keys && <Kbd keys={keys} ariaHidden />}
     </a>
   )
 }

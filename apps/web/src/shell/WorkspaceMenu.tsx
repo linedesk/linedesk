@@ -118,7 +118,7 @@ export function Item({
     <button type="button" role="menuitem" className="nav-item" title={label} onClick={onClick}>
       <Icon name={icon} size={15} />
       <span className="lbl">{label}</span>
-      {keys && <Kbd keys={keys} />}
+      {keys && <Kbd keys={keys} ariaHidden />}
     </button>
   )
 }
