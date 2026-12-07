@@ -40,7 +40,7 @@ set -e
 grep -E '(error:|Test Case .*(passed|failed)|\*\* TEST|failed)' "$here/build/test.log" | grep -v '^$' || true
 [ "$status" -eq 0 ] || tail -60 "$here/build/test.log"
 
-# A wide screen: the same build on an iPad, only its split-view test (one screenshot).
+# A wide screen: the same build on an iPad, its split-view test and the sign-in.
 if [ "$status" -eq 0 ]; then
   padtype=$(xcrun simctl list devicetypes -j | python3 -c '
 import json, sys
@@ -55,7 +55,7 @@ print(names[-1] if names else "")')
     set +e
     TEST_RUNNER_SCREENSHOT_DIR="$out" xcodebuild test-without-building -project Linedesk.xcodeproj -scheme Linedesk \
       -configuration Debug -destination "id=$pad" -derivedDataPath "$here/build/derived" \
-      -only-testing:LinedeskUITests/AppUITests/testWideScreen > "$here/build/test-ipad.log" 2>&1
+      -only-testing:LinedeskUITests/AppUITests/testWideScreen -only-testing:LinedeskUITests/AppUITests/testSignInScreen > "$here/build/test-ipad.log" 2>&1
     status=$?
     set -e
     grep -E '(error:|Test Case .*(passed|failed|skipped)|\*\* TEST)' "$here/build/test-ipad.log" || true

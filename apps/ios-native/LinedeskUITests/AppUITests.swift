@@ -78,6 +78,30 @@ final class AppUITests: XCTestCase {
         return app
     }
 
+    /// Sign-in: the providers with their marks, and the server choice (Linedesk Cloud or self-hosted).
+    @MainActor
+    func testSignInScreen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-stubServer", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["provider-google"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["provider-apple"].exists)
+        sleep(1)
+        shoot(app, "signin")
+
+        app.buttons["server"].tap()
+        XCTAssertTrue(app.buttons["serverDone"].waitForExistence(timeout: 5))
+        app.buttons["Self-hosted"].firstMatch.tap()
+        let address = app.textFields["serverAddress"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        address.tap()
+        address.typeText("linedesk.example.com")
+        sleep(1)
+        shoot(app, "server")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["provider-google"].waitForExistence(timeout: 5))
+    }
+
     /// A wide screen: the list on the left, the open call on the right, the tab bar kept.
     @MainActor
     func testWideScreen() throws {
@@ -91,6 +115,19 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(sarah.exists)
         sleep(1)
         shoot(app, "ipad")
+
+        // Contacts: the list on the left, the open contact on the right.
+        app.tabBars.buttons["Contacts"].firstMatch.tap()
+        let david = app.staticTexts["David Chen"].firstMatch
+        XCTAssertTrue(david.waitForExistence(timeout: 10))
+        david.tap()
+        sleep(1)
+        shoot(app, "ipad-contacts")
+
+        app.tabBars.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["profile"].waitForExistence(timeout: 10))
+        sleep(1)
+        shoot(app, "ipad-settings")
     }
 
     @MainActor
