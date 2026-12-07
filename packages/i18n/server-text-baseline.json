@@ -30,7 +30,6 @@
   "apps/api/src/calendar-server-fetch.ts": 6,
   "apps/api/src/calendar-tools.ts": 5,
   "apps/api/src/call-export.ts": 10,
-  "apps/api/src/contact-merge.ts": 2,
   "apps/api/src/context.ts": 5,
   "apps/api/src/csrf.ts": 2,
   "apps/api/src/demo-businesses.example.ts": 76,
