@@ -28,7 +28,10 @@ enum DemoData {
         var urgency = "normal"
         var title: String?
         var summary: String?
-        var next: String?
+        /// The next steps, with whether each is ticked off.
+        var steps: [(text: String, done: Bool)] = []
+        /// The member it is assigned to (their user id).
+        var assignee: String?
         var unread = false
         var live = false
         var done = false
@@ -40,21 +43,25 @@ enum DemoData {
             id: "call_sarah", contact: "c_sarah", from: "+15035550142", minutesAgo: 4, seconds: 134, outcome: "callback",
             urgency: "urgent", title: "Water heater leaking in the basement",
             summary: "Sarah's 40-gallon water heater is leaking from the bottom and the basement floor is wet. She turned off the cold-water valve. She wants someone today and is home until 3 PM.",
-            next: "Call Sarah back before noon to send a tech today", unread: true),
+            steps: [("Call Sarah back before noon to send a tech today", false),
+                    ("Bring a 40-gallon replacement tank on the truck", false),
+                    ("Ask Sarah for a photo of the leak", true)],
+            assignee: "u_jenna", unread: true),
         DemoCall(id: "call_live", contact: nil, from: "+15035550147", minutesAgo: 0.7, seconds: 0, outcome: nil, live: true,
                  recording: false),
         DemoCall(
             id: "call_linda", contact: "c_linda", from: "+15035550118", minutesAgo: 38, seconds: 96, outcome: "message",
             title: "Question about invoice #1042",
             summary: "Linda was charged twice for the drain cleaning on Nov 28 and asks for a refund of the second charge.",
-            next: "Check invoice #1042 and call Linda back", unread: true),
+            steps: [("Check invoice #1042 and call Linda back", false)], unread: true),
         DemoCall(
             id: "call_tom", contact: "c_tom", from: "+15035550163", minutesAgo: 95, seconds: 4, outcome: "hangup",
-            title: "Missed call", summary: nil, next: nil, recording: false),
+            title: "Missed call", summary: nil, assignee: "u_mike", recording: false),
         DemoCall(
             id: "call_david", contact: "c_david", from: "+15035550129", minutesAgo: 140, seconds: 182, outcome: "booked",
             title: "Furnace tune-up booked",
-            summary: "David booked a furnace tune-up for tomorrow at 9 AM. The furnace makes a rattling noise at start-up."),
+            summary: "David booked a furnace tune-up for tomorrow at 9 AM. The furnace makes a rattling noise at start-up.",
+            steps: [("Bring a spare blower motor belt", false)], assignee: "u_carlos"),
         DemoCall(
             id: "call_greg", contact: "c_greg", from: "+15035550171", minutesAgo: 260, seconds: 75, outcome: "rescheduled",
             title: "Moved the faucet install to Friday",
@@ -82,6 +89,13 @@ enum DemoData {
         ["id": "c_eva", "name": "Eva Brooks", "phone": "+15035550133", "company": "Brooks Property Management"],
     ]
 
+    /// The team: Mike owns the business; Jenna takes the calls in the office; Carlos is a technician.
+    private static let members: [(String, String, String)] = [
+        ("u_mike", "Mike Brennan", "owner"),
+        ("u_jenna", "Jenna Ortiz", "admin"),
+        ("u_carlos", "Carlos Rivera", "member"),
+    ]
+
     private static let transcript: [(String, String)] = [
         ("agent", "Thanks for calling Brightwater Plumbing & Heating, this is Maya. How can I help?"),
         ("caller", "Hi, my water heater is leaking. There's water all over the basement floor."),
@@ -100,10 +114,11 @@ enum DemoData {
                     "started_at": ago(c.minutesAgo), "status": c.live ? "live" : "completed", "urgency": c.urgency,
                     "answered_by": "ai", "inbox_state": c.done ? "done" : "open", "unread": c.unread ? "true" : "false",
                     "spam_likely": c.outcome == "spam" ? "true" : "false", "assistant_id": "a_maya",
-                    "action_items": json(c.next.map { [["text": $0, "done": false] as [String: Any]] } ?? []), "fields": "[]",
+                    "action_items": json(c.steps.map { ["text": $0.text, "done": $0.done] as [String: Any] }), "fields": "[]",
                 ]
                 if !c.live { row["duration_sec"] = String(c.seconds); row["ended_at"] = ago(c.minutesAgo - Double(c.seconds) / 60) }
                 if let v = c.contact { row["contact_id"] = v }
+                if let v = c.assignee { row["assignee_id"] = v }
                 if let v = c.outcome { row["outcome"] = v }
                 if let v = c.title { row["title"] = v }
                 if let v = c.summary { row["summary"] = v }
@@ -112,6 +127,10 @@ enum DemoData {
             }
         case "contacts":
             return contacts.map { $0 as [String: Any] }
+        case "workspace_members":
+            return members.map { m in
+                ["id": "m_\(m.0)", "user_id": m.0, "name": m.1, "role": m.2, "disabled": "false"] as [String: Any]
+            }
         case "assistants":
             return [["id": "a_maya", "name": "Maya", "created_at": ago(90_000)]]
         case "bookings":

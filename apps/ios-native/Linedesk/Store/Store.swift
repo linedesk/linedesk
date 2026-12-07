@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// Everything the app shows, kept up to date from the server: the signed-in person, their workspace, and the synced
-/// tables (calls, contacts, transcripts, bookings, assistants). Reads come through read sync; writes go only through
-/// the action registry (`CallActions`), applied here first so the screen shows them at once (core rules 1-3).
+/// tables (calls, contacts, transcripts, bookings, assistants, members). Reads come through read sync; writes go only
+/// through the action registry (`CallActions`), applied here first so the screen shows them at once (core rules 1-3).
 @MainActor
 @Observable
 final class Store {
@@ -23,12 +23,16 @@ final class Store {
     /// Assistant names by id; the first is the workspace's main assistant.
     private(set) var assistants: [String: String] = [:]
     private var mainAssistant: String?
+    /// The workspace's members by name, disabled ones too (calls they had still name them).
+    private(set) var members: [Member] = []
     /// The first full read of the calls is in (the inbox shows a spinner until then).
     private(set) var loaded = false
     /// A refused action, said in the reader's words; the screen shows it once.
     var notice: String?
     /// A call a tapped notification or link asks to open.
     var openCallId: String?
+    /// The last change that can be taken back (a deleted call); the screen offers Undo for a few seconds.
+    var undoOffer: UndoOffer?
 
     private let streams: [ShapeStream]
     private var liveTasks: [Task<Void, Never>] = []
@@ -40,7 +44,8 @@ final class Store {
     init(api: APIClient, outboxFile: URL? = Outbox.defaultFile) {
         self.api = api
         auth = Auth(api: api)
-        streams = ["calls", "contacts", "assistants", "bookings", "transcript_segments"].map { ShapeStream(table: $0) }
+        streams = ["calls", "contacts", "assistants", "bookings", "transcript_segments", "workspace_members"]
+            .map { ShapeStream(table: $0) }
         outbox = Outbox(file: outboxFile) { entry in
             _ = try await api.action(entry.action, entry.input, key: entry.id)
         }
@@ -61,6 +66,25 @@ final class Store {
     func contact(of call: Call) -> Contact? { call.contactId.flatMap { contacts[$0] } }
 
     func call(_ id: String) -> Call? { calls.first { $0.id == id } }
+
+    /// The signed-in member's user id.
+    var myId: String? { me?.actorId }
+
+    /// The calls of an inbox view, as the list shows them.
+    func list(_ view: InboxView) -> [Call] { Inbox.list(calls, view, me: myId) }
+
+    /// The members a call can be assigned to: not disabled; you first, then the team by name
+    /// (apps/web/src/inbox/assign.ts).
+    var assignableMembers: [Member] {
+        let open = members.filter { !$0.disabled }
+        return open.filter { $0.userId == myId } + open.filter { $0.userId != myId }
+    }
+
+    /// Assigning exists only once the workspace has a second member: alone there is nobody to hand a call to, so every
+    /// assign control and view is hidden (apps/web/src/team/members.ts useCanAssign).
+    var canAssign: Bool { members.filter { !$0.disabled }.count > 1 }
+
+    func member(_ userId: String?) -> Member? { userId.flatMap { id in members.first { $0.userId == id } } }
 
     // MARK: Session
 
@@ -132,6 +156,8 @@ final class Store {
         segments = [:]
         bookings = []
         assistants = [:]
+        members = []
+        undoOffer = nil
         loaded = false
         phase = .signedOut
     }
@@ -149,6 +175,8 @@ final class Store {
             segments = [:]
             bookings = []
             assistants = [:]
+            members = []
+            undoOffer = nil
             loaded = false
             phase = .starting
             await start()
@@ -236,6 +264,9 @@ final class Store {
             }
             assistants = Dictionary(list.map { ($0.0, $0.1) }, uniquingKeysWith: { a, _ in a })
             mainAssistant = list.min { $0.2 < $1.2 }?.0
+        case "workspace_members":
+            members = rows.compactMap(Member.init(row:))
+                .sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending }
         default: break
         }
     }
@@ -247,19 +278,31 @@ final class Store {
         for stream in streams where stream.table == "calls" || stream.table == "contacts" { rebuild(stream) }
     }
 
-    /// Runs an action through the outbox: shown at once with `patch` on the row, sent in order.
-    func change(_ action: String, _ input: [String: JSONValue], table: String?, rowId: String?, patch: [String: JSONValue]) {
-        guard let workspace = api.workspaceId else { return }
+    /// Runs an action through the outbox: shown at once with `patch` on the row, sent in order. Returns the entry's
+    /// id (to take it back with `outbox.cancel`).
+    @discardableResult
+    func change(_ action: String, _ input: [String: JSONValue], table: String?, rowId: String?,
+                patch: [String: JSONValue]) -> String? {
+        guard let workspace = api.workspaceId else { return nil }
+        let id = UUID().uuidString.lowercased()
         outbox.add(OutboxEntry(
-            id: UUID().uuidString.lowercased(), workspaceId: workspace, action: action, input: input, table: table,
-            rowId: rowId, patch: patch, createdAt: Date()))
+            id: id, workspaceId: workspace, action: action, input: input, table: table, rowId: rowId, patch: patch,
+            createdAt: Date()))
         Task { await sendChanges() }
+        return id
     }
 
     func sendChanges() async {
         guard let workspace = api.workspaceId else { return }
         await outbox.flush(workspace: workspace)
     }
+}
+
+/// A change the screen offers to take back for a few seconds ("Deleted." with Undo).
+struct UndoOffer: Identifiable {
+    let id = UUID()
+    let label: String
+    let undo: @MainActor () -> Void
 }
 
 /// Who was signed in and their workspace, from the last launch that reached the server (names and ids, no secret), so

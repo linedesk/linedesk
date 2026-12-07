@@ -60,6 +60,14 @@ enum JSONValue: Codable, Hashable, Sendable {
         if case .array(let a) = self { return a }
         return nil
     }
+
+    /// An array or an object.
+    var isContainer: Bool {
+        switch self {
+        case .array, .object: return true
+        default: return false
+        }
+    }
 }
 
 /// One row of a synced table, by column name (snake_case, as in packages/db/src/schema.ts).

@@ -29,6 +29,8 @@ final class Outbox {
     private let file: URL?
     private let send: (OutboxEntry) async throws -> Void
     private var flushing = false
+    /// The entry being sent right now: too late to take back.
+    private var sending: String?
     /// How long a sent change still shows when read sync has not brought it back.
     nonisolated static let settleTime: TimeInterval = 30
 
@@ -76,6 +78,8 @@ final class Outbox {
         flushing = true
         defer { flushing = false }
         while let entry = entries.first(where: { $0.sentAt == nil && $0.workspaceId == workspace }) {
+            sending = entry.id
+            defer { sending = nil }
             do {
                 try await send(entry)
                 update(entry.id) { $0.sentAt = Date() }
@@ -92,22 +96,39 @@ final class Outbox {
         return true
     }
 
+    /// Takes back a change that has not gone to the server yet (Undo right after it). False when it is sent or on
+    /// its way: then the change's inverse has to be sent.
+    func cancel(_ id: String) -> Bool {
+        guard sending != id, let i = entries.firstIndex(where: { $0.id == id && $0.sentAt == nil }) else { return false }
+        entries.remove(at: i)
+        save()
+        onChange()
+        return true
+    }
+
     /// Puts the changes over the synced rows of `table` (by id): waiting ones, and sent ones until the row shows
-    /// them or `settleTime` passed. Sent changes the row already shows are dropped here.
+    /// them or `settleTime` passed. Sent changes the row already shows are dropped here, and with them the earlier
+    /// sent changes of that row they overwrite (ticked and unticked again: the tick has nothing more to show).
     func apply(table: String, to rows: [String: Row], now: Date = Date()) -> [String: Row] {
+        let own = entries.filter { $0.table == table }
+        var settled = Set<String>()
+        for (i, entry) in own.enumerated() {
+            guard let sent = entry.sentAt else { continue }
+            let row = entry.rowId.flatMap { rows[$0] }
+            let shown = row.map { Self.shows($0, entry.patch) } ?? false
+            guard shown || now.timeIntervalSince(sent) > Self.settleTime else { continue }
+            settled.insert(entry.id)
+            guard shown else { continue }
+            let keys = Set(entry.patch.keys)
+            let overwritten = own[..<i].filter {
+                $0.sentAt != nil && $0.rowId == entry.rowId && Set($0.patch.keys).isSubset(of: keys)
+            }
+            settled.formUnion(overwritten.map(\.id))
+        }
         var out = rows
-        var settled: [String] = []
-        for entry in entries where entry.table == table {
-            guard let id = entry.rowId, let row = rows[id] else {
-                if let sent = entry.sentAt, now.timeIntervalSince(sent) > Self.settleTime { settled.append(entry.id) }
-                continue
-            }
-            if let sent = entry.sentAt,
-               now.timeIntervalSince(sent) > Self.settleTime || Self.shows(row, entry.patch) {
-                settled.append(entry.id)
-                continue
-            }
-            out[id] = (out[id] ?? row).merging(entry.patch) { $1 }
+        for entry in own where !settled.contains(entry.id) {
+            guard let id = entry.rowId, let row = out[id] else { continue }
+            out[id] = row.merging(entry.patch) { $1 }
         }
         if !settled.isEmpty {
             entries.removeAll { settled.contains($0.id) }
@@ -135,6 +156,11 @@ final class Outbox {
         default: break
         }
         if let x = a.boolValue, let y = b.boolValue { return x == y }
+        // A json column comes as text (`[{"text": "Call back", "done": true}]`): the same when it reads the same.
+        if case .string(let text) = a, b.isContainer, let data = text.data(using: .utf8),
+           let parsed = try? JSONDecoder().decode(JSONValue.self, from: data) {
+            return parsed == b
+        }
         if case .string(let x) = a, case .string(let y) = b, let dx = Timestamp.parse(x), let dy = Timestamp.parse(y),
            x.contains(":"), y.contains(":") {
             return abs(dx.timeIntervalSince(dy)) < 1

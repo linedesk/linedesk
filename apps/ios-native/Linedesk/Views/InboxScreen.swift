@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// A Mail-like list of calls. The view (Needs you, Handled by Maya, Spam, Reminders, Done) is the title menu; a swipe
-/// marks a call done or reminds later, another calls back; pull to refresh. On a wide screen (iPad, a large or
-/// foldable display) the list stays on the left and the open call shows on the right.
+/// A Mail-like list of calls. The view (Needs you, Handled by Maya, Spam, Assigned to me, Unassigned, Reminders, Done)
+/// is the title menu; a swipe marks a call done, reminds later, deletes or assigns it; pull to refresh. On a wide
+/// screen (iPad, a large or foldable display) the list stays on the left and the open call shows on the right.
 struct InboxScreen: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -10,6 +10,7 @@ struct InboxScreen: View {
     @Binding var path: [String]
     @Binding var view: InboxView
     @State private var reminding: Call?
+    @State private var assigning: Call?
 
     var body: some View {
         if sizeClass == .regular {
@@ -41,7 +42,7 @@ struct InboxScreen: View {
     }
 
     private func list(selection: Binding<String?>?) -> some View {
-        let calls = Inbox.list(store.calls, view)
+        let calls = store.list(view)
         return List(selection: selection) {
                 // The views side by side above the calls, with their counts, as on the web (InboxHead's tabs). A row
                 // of the list, so it scrolls away with it (a bar over the list stayed empty after the Duo unfolded).
@@ -61,6 +62,10 @@ struct InboxScreen: View {
                             Button(L("inbox.row.markUnread"), systemImage: "envelope.badge") { store.markUnread(call) }
                                 .tint(Brand.live)
                         }
+                        if store.canAssign, store.canWrite {
+                            Button(L("inbox.action.assign"), systemImage: "person.crop.circle") { assigning = call }
+                                .tint(Brand.ink)
+                        }
                     }
                     .swipeActions(edge: .trailing) {
                         if call.isDone {
@@ -72,6 +77,9 @@ struct InboxScreen: View {
                         }
                         Button(L("inbox.action.remind"), systemImage: "clock") { reminding = call }
                             .tint(.gray)
+                        if store.canWrite, !call.isLive {
+                            Button(L("inbox.action.delete"), systemImage: "trash", role: .destructive) { delete(call) }
+                        }
                     }
                     .contextMenu { menu(for: call) }
                 }
@@ -89,12 +97,23 @@ struct InboxScreen: View {
             .navigationSubtitle(subtitle)
             .toolbarTitleMenu {
                 Picker(L("inbox.views"), selection: $view) {
-                    ForEach(InboxView.allCases) { v in
+                    ForEach(InboxView.allCases.filter { !$0.byAssignee || store.canAssign }) { v in
                         Label(v.title(assistant: store.assistantName), systemImage: v.symbol).tag(v)
                     }
                 }
             }
             .remindSheet(for: $reminding)
+            .assignSheet(for: $assigning)
+            // Assigned to me and Unassigned go away with the team's second member.
+            .onChange(of: store.canAssign) { _, can in
+                if !can, view.byAssignee { view = .all }
+            }
+    }
+
+    /// Deletes from the list; on a wide screen the call open on the right closes with it.
+    private func delete(_ call: Call) {
+        store.delete(call)
+        if path.last == call.id { path = [] }
     }
 
     private var subtitle: String {
@@ -106,6 +125,13 @@ struct InboxScreen: View {
             Button(L("inbox.row.callBack"), systemImage: "phone") { openURL(url) }
         }
         Button(L("inbox.remind.title"), systemImage: "clock") { reminding = call }
+        if store.canAssign, store.canWrite {
+            Menu {
+                AssignPicker(call: call)
+            } label: {
+                Label(L("inbox.action.assign"), systemImage: "person.crop.circle")
+            }
+        }
         if call.unread {
             Button(L("inbox.row.markRead"), systemImage: "envelope.open") { store.markRead(call) }
         } else {
@@ -116,6 +142,9 @@ struct InboxScreen: View {
             Button(L("inbox.action.notSpam"), systemImage: "arrow.uturn.backward") { store.markNotSpam(call) }
         } else {
             Button(L("inbox.action.spam"), systemImage: "xmark.bin", role: .destructive) { store.markSpam(call) }
+        }
+        if store.canWrite, !call.isLive {
+            Button(L("inbox.action.delete"), systemImage: "trash", role: .destructive) { delete(call) }
         }
     }
 }
@@ -194,13 +223,14 @@ extension View {
 }
 
 /// All, Needs you, Handled by the assistant and Spam (only while there is spam) as chips with the number of calls in
-/// each; 1 to 4 on a keyboard. Reminders and Done stay in the title menu (apps/web/src/inbox-model.ts visibleSplits).
+/// each; 1 to 4 on a keyboard. Assigned to me, Unassigned, Reminders and Done stay in the title menu
+/// (apps/web/src/inbox-model.ts visibleSplits).
 struct ViewChips: View {
     @Environment(Store.self) private var store
     @Binding var view: InboxView
 
     private var shown: [InboxView] {
-        [.all, .you, .ai, .spam].filter { $0 != .spam || view == .spam || !Inbox.list(store.calls, .spam).isEmpty }
+        [.all, .you, .ai, .spam].filter { $0 != .spam || view == .spam || !store.list(.spam).isEmpty }
     }
 
     var body: some View {
@@ -221,7 +251,7 @@ struct ViewChips: View {
     }
 
     private func chip(_ v: InboxView, key: Character) -> some View {
-        let count = Inbox.list(store.calls, v).count
+        let count = store.list(v).count
         let on = v == view
         return Button {
             view = v

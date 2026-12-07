@@ -79,6 +79,17 @@
         }
       }
     },
+    "call.assignedTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assigned to %@"
+          }
+        }
+      }
+    },
     "call.booked": {
       "extractionState": "manual",
       "localizations": {
@@ -112,6 +123,17 @@
         }
       }
     },
+    "call.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        }
+      }
+    },
     "call.next": {
       "extractionState": "manual",
       "localizations": {
@@ -119,6 +141,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next call"
+          }
+        }
+      }
+    },
+    "call.nextSteps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next steps"
           }
         }
       }
@@ -295,6 +328,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "common.undo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
           }
         }
       }
@@ -563,6 +607,39 @@
         }
       }
     },
+    "inbox.action.assign": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assign"
+          }
+        }
+      }
+    },
+    "inbox.action.blockNumber": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block number"
+          }
+        }
+      }
+    },
+    "inbox.action.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete call"
+          }
+        }
+      }
+    },
     "inbox.action.done": {
       "extractionState": "manual",
       "localizations": {
@@ -570,6 +647,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "inbox.action.markUrgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark urgent"
           }
         }
       }
@@ -596,6 +684,17 @@
         }
       }
     },
+    "inbox.action.notUrgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not urgent"
+          }
+        }
+      }
+    },
     "inbox.action.remind": {
       "extractionState": "manual",
       "localizations": {
@@ -614,6 +713,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mark as spam"
+          }
+        }
+      }
+    },
+    "inbox.action.unblockNumber": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unblock number"
           }
         }
       }
@@ -651,6 +761,39 @@
         }
       }
     },
+    "inbox.assign.noOne": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No one"
+          }
+        }
+      }
+    },
+    "inbox.assign.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assign to"
+          }
+        }
+      }
+    },
+    "inbox.assign.you": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (you)"
+          }
+        }
+      }
+    },
     "inbox.caller.testCall": {
       "extractionState": "manual",
       "localizations": {
@@ -662,13 +805,13 @@
         }
       }
     },
-    "inbox.column.nextStep": {
+    "inbox.change.deleted": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next step"
+            "value": "Deleted. You can restore it for 30 days."
           }
         }
       }
@@ -706,6 +849,17 @@
         }
       }
     },
+    "inbox.empty.mine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing assigned to you"
+          }
+        }
+      }
+    },
     "inbox.empty.reminders": {
       "extractionState": "manual",
       "localizations": {
@@ -724,6 +878,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "No spam right now"
+          }
+        }
+      }
+    },
+    "inbox.empty.unassigned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every call that needs someone has someone"
           }
         }
       }
@@ -981,6 +1146,17 @@
         }
       }
     },
+    "inbox.view.mine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assigned to me"
+          }
+        }
+      }
+    },
     "inbox.view.reminders": {
       "extractionState": "manual",
       "localizations": {
@@ -999,6 +1175,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spam"
+          }
+        }
+      }
+    },
+    "inbox.view.unassigned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unassigned"
           }
         }
       }
@@ -1791,6 +1978,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        }
+      }
+    },
+    "team.aTeammate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A teammate"
           }
         }
       }

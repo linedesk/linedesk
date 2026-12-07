@@ -6,6 +6,8 @@ import Foundation
 struct ActionItem: Hashable {
     var text: String
     var done: Bool
+    /// `message`: a message the assistant took for the business; nil for any other next step.
+    var kind: String?
 }
 
 struct CallField: Hashable {
@@ -45,6 +47,8 @@ struct Call: Identifiable, Hashable {
     var unread: Bool
     var spamLikely: Bool
     var assistantId: String?
+    /// The member the call is assigned to (their user id), nil while nobody has it.
+    var assigneeId: String?
     var deletedAt: Date?
 
     var isLive: Bool { status == "live" }
@@ -76,7 +80,7 @@ extension Call {
         summary = row.string("summary")
         actionItems = (row.json("action_items")?.arrayValue ?? []).compactMap { item in
             guard let text = item["text"]?.stringValue else { return nil }
-            return ActionItem(text: text, done: item["done"]?.boolValue ?? false)
+            return ActionItem(text: text, done: item["done"]?.boolValue ?? false, kind: item["kind"]?.stringValue)
         }
         fields = (row.json("fields")?.arrayValue ?? []).compactMap { field in
             guard let label = field["label"]?.stringValue, let value = field["value"]?.stringValue else { return nil }
@@ -90,6 +94,7 @@ extension Call {
         unread = row.bool("unread") ?? false
         spamLikely = row.bool("spam_likely") ?? false
         assistantId = row.string("assistant_id")
+        assigneeId = row.string("assignee_id")
         deletedAt = row.date("deleted_at")
     }
 }
@@ -123,6 +128,32 @@ extension Contact {
         blockedAt = row.date("blocked_at")
         deletedAt = row.date("deleted_at")
         mergedInto = row.string("merged_into")
+    }
+}
+
+/// A member of the workspace (workspace_members): who calls can be assigned to. No emails reach the app.
+struct Member: Identifiable, Hashable {
+    var id: String
+    var userId: String
+    var name: String
+    /// `owner`, `admin` or `member`.
+    var role: String
+    /// Disabled by an instance admin: still named on calls they had, never offered to assign.
+    var disabled: Bool
+
+    /// The name, else "A teammate" (apps/web/src/team/members.ts memberLabel).
+    var label: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? L("team.aTeammate") : trimmed
+    }
+}
+
+extension Member {
+    init?(row: Row) {
+        guard let id = row.string("id"), let userId = row.string("user_id") else { return nil }
+        self.init(
+            id: id, userId: userId, name: row.string("name") ?? "", role: row.string("role") ?? "member",
+            disabled: row.bool("disabled") ?? false)
     }
 }
 

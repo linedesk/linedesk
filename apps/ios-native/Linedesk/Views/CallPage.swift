@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One call, opened like a message: header, summary, next step, details, recording, transcript. Done and Remind sit
-/// bottom-left, Call back bottom-right; up and down step through the list it was opened from ("1 of 4").
+/// One call, opened like a message: header, summary, next steps, details, recording, transcript. Done and Remind sit
+/// bottom-left, Call back bottom-right; up and down step through the list it was opened from ("1 of 4"). More (top
+/// right, where Mail keeps its own) holds Assign, Mark urgent, Block number and Delete.
 struct CallPage: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -26,7 +27,7 @@ struct CallPage: View {
         // On a phone the call takes the whole screen; on a wide screen the tab bar stays.
         .toolbar(sizeClass == .regular ? .automatic : .hidden, for: .tabBar)
         .onAppear {
-            if order.isEmpty, let view { order = Inbox.list(store.calls, view).map(\.id) }
+            if order.isEmpty, let view { order = store.list(view).map(\.id) }
             if let call = store.call(callId) { store.markRead(call) }
         }
         .onChange(of: callId) { _, id in
@@ -39,6 +40,21 @@ struct CallPage: View {
     private func step(_ by: Int) {
         guard let i = position, order.indices.contains(i + by), !path.isEmpty else { return }
         path[path.count - 1] = order[i + by]
+    }
+
+    /// Deletes the call and moves on to the next one of the list (else the one before, else back to the list).
+    private func delete(_ call: Call) {
+        let i = position
+        store.delete(call)
+        guard !path.isEmpty else { return }
+        if let i, order.indices.contains(i + 1) {
+            path[path.count - 1] = order[i + 1]
+        } else if let i, i > 0 {
+            path[path.count - 1] = order[i - 1]
+        } else {
+            path.removeLast()
+        }
+        order.removeAll { $0 == call.id }
     }
 
     @ViewBuilder private func content(_ call: Call) -> some View {
@@ -57,15 +73,8 @@ struct CallPage: View {
                 if call.isLive, store.canWrite {
                     LiveControls(call: call)
                 }
-                if let next = call.nextStep {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("inbox.column.nextStep"))
-                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-                        Text(next).font(.headline)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
+                if !call.actionItems.isEmpty {
+                    NextSteps(call: call)
                 }
                 details(call, contact: contact)
                 if call.hasRecording {
@@ -94,6 +103,11 @@ struct CallPage: View {
                 }
             }
             if store.canWrite {
+                ToolbarItem(placement: .topBarTrailing) {
+                    moreMenu(call)
+                }
+            }
+            if store.canWrite {
                 ToolbarItem(placement: .bottomBar) {
                     if call.isDone {
                         Button(L("inbox.action.notDone"), systemImage: "tray.and.arrow.up") { store.markNotDone(call) }
@@ -114,6 +128,38 @@ struct CallPage: View {
         .remindSheet(for: $reminding)
     }
 
+    /// Assign, Mark urgent, Block number, Delete: what Mail keeps behind its own "More".
+    private func moreMenu(_ call: Call) -> some View {
+        Menu {
+            if store.canAssign {
+                Menu {
+                    AssignPicker(call: call)
+                } label: {
+                    Label(L("inbox.action.assign"), systemImage: "person.crop.circle")
+                }
+            }
+            if call.isUrgent {
+                Button(L("inbox.action.notUrgent"), systemImage: "flag.slash") { store.setUrgent(call, false) }
+            } else {
+                Button(L("inbox.action.markUrgent"), systemImage: "flag") { store.setUrgent(call, true) }
+            }
+            if store.canBlock(call) {
+                if store.isBlocked(call) {
+                    Button(L("inbox.action.unblockNumber"), systemImage: "hand.raised.slash") { store.toggleBlock(call) }
+                } else {
+                    Button(L("inbox.action.blockNumber"), systemImage: "hand.raised") { store.toggleBlock(call) }
+                }
+            }
+            if !call.isLive {
+                Divider()
+                Button(L("inbox.action.delete"), systemImage: "trash", role: .destructive) { delete(call) }
+            }
+        } label: {
+            Label(L("call.more"), systemImage: "ellipsis")
+        }
+        .accessibilityIdentifier("more")
+    }
+
     @ViewBuilder private func header(_ call: Call, contact: Contact?, status: CallStatus) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(meta(call))
@@ -129,8 +175,32 @@ struct CallPage: View {
                         Text(Format.phone(call.fromNumber)).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
+                Spacer(minLength: 8)
+                if store.canAssign, let assignee = store.member(call.assigneeId) {
+                    assigneeBadge(call, assignee)
+                }
             }
             .padding(.top, 4)
+        }
+    }
+
+    /// Who has the call, next to the caller; a tap reassigns it.
+    @ViewBuilder private func assigneeBadge(_ call: Call, _ assignee: Member) -> some View {
+        let label = HStack(spacing: 6) {
+            Avatar(name: assignee.label, size: 24)
+            Text(assignee.label).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("call.assignedTo", assignee.label))
+        if store.canWrite {
+            Menu {
+                AssignPicker(call: call)
+            } label: {
+                label
+            }
+            .accessibilityIdentifier("assignee")
+        } else {
+            label
         }
     }
 

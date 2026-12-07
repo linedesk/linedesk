@@ -99,6 +99,8 @@ struct MainTabs: View {
             tab = .inbox
             inboxPath = [call.id]
         })
+        // Undo after a delete, over the list or the call alike.
+        .overlay(alignment: .bottom) { UndoToast().animation(.default, value: store.undoOffer?.id) }
         .onChange(of: store.openCallId) { _, id in
             guard let id else { return }
             store.openCallId = nil

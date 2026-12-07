@@ -1,9 +1,9 @@
 import UIKit
 import XCTest
 
-/// Signs in against the demo server inside the app (`-stubServer`), opens a call, steps to the next one, and takes the
-/// screenshots of inbox, call, contacts and settings. With SCREENSHOT_DIR set (TEST_RUNNER_SCREENSHOT_DIR for
-/// xcodebuild) they are also written there as PNG files.
+/// Signs in against the demo server inside the app (`-stubServer`), opens a call, ticks a next step, opens More, steps to
+/// the next one, and takes the screenshots of inbox, call, its More menu, contacts and settings. With SCREENSHOT_DIR set
+/// (TEST_RUNNER_SCREENSHOT_DIR for xcodebuild) they are also written there as PNG files.
 final class AppUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -36,6 +36,25 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["callBack"].exists)
         sleep(1)
         shoot(app, "call")
+
+        // Next steps tick off; the call has someone (Jenna), and More holds Assign, Mark urgent, Block and Delete.
+        XCTAssertTrue(app.buttons["assignee"].exists)
+        let step = app.buttons["step-0"]
+        XCTAssertTrue(step.exists)
+        XCTAssertFalse(step.isSelected)
+        step.tap()
+        expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: step)
+        waitForExpectations(timeout: 5)
+        app.buttons["more"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Delete call"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Assign"].exists)
+        XCTAssertTrue(app.buttons["Not urgent"].exists)
+        XCTAssertTrue(app.buttons["Block number"].exists)
+        sleep(1)
+        shoot(app, "call-more")
+        // A tap outside closes the menu without choosing anything.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(app.buttons["Delete call"].waitForNonExistence(timeout: 5))
 
         // Down steps to the next call of All.
         let position = app.staticTexts["2 of 7"]
