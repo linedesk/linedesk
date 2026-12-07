@@ -196,7 +196,7 @@ final class AppUITests: XCTestCase {
         XCTAssertFalse(page.staticTexts["Water heater leaking in the basement"].exists)
 
         // Select: two calls picked, the bar at the bottom counts them; Done leaves it.
-        tapSelect(app)
+        tapSelect(app, "Select")
         XCTAssertTrue(sarah.waitForExistence(timeout: 5))
         sarah.tap()
         app.buttons["call-call_david"].firstMatch.tap()
@@ -204,7 +204,7 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["bulkDone"].firstMatch.isEnabled)
         sleep(1)
         shoot(app, "ipad-select")
-        tapSelect(app)
+        tapSelect(app, "Done")
         XCTAssertTrue(app.staticTexts["2 selected"].waitForNonExistence(timeout: 5))
 
         // Contacts: the list on the left, the open contact on the right.
@@ -226,15 +226,19 @@ final class AppUITests: XCTestCase {
         shoot(app, "ipad-insights")
     }
 
-    /// Select (Done while selecting) in the list's toolbar; in a narrow sidebar it sits in the toolbar's overflow menu.
+    /// Select (Done while selecting) in the list's toolbar; in a narrow sidebar it sits in the toolbar's overflow
+    /// menu, whose item has the label but not the identifier.
     @MainActor
-    private func tapSelect(_ app: XCUIApplication) {
+    private func tapSelect(_ app: XCUIApplication, _ label: String) {
         let select = app.buttons["select"].firstMatch
-        if !select.exists {
-            app.buttons["TopOverflowBarButtonItem"].firstMatch.tap()
-            XCTAssertTrue(select.waitForExistence(timeout: 5))
+        if select.exists {
+            select.tap()
+            return
         }
-        select.tap()
+        app.buttons["TopOverflowBarButtonItem"].firstMatch.tap()
+        let item = app.collectionViews.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
     }
 
     @MainActor
