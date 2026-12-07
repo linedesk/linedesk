@@ -1,6 +1,6 @@
 ---
 title: LiveKit Cloud for call audio
-description: Run call audio and phone calls (SIP) on a LiveKit Cloud project instead of your own server, for hosts without public UDP ports such as Railway, Render and Heroku.
+description: Run call audio and phone calls (SIP) on a LiveKit Cloud project, for hosts without public UDP ports such as Railway, Render and Heroku.
 topic: dev-install
 order: 11
 updated: 2026-12-05
