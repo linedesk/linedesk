@@ -152,7 +152,10 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_BUNDLE_ID: ai.linedesk.app
-        run: BUILD="$((2000 + NATIVE_BUILD_NUMBER))" node apps/ios-native/scripts/testflight-public.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        # pipefail: a failure of the script turns the step red (tee alone would pass).
+        run: |
+          set -o pipefail
+          BUILD="$((2000 + NATIVE_BUILD_NUMBER))" node apps/ios-native/scripts/testflight-public.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove the keys
         if: always()
         run: |

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Puts a new TestFlight build of the native iPhone app into the app's public beta group and submits it to Apple's beta review, so everyone with
 // the public TestFlight link gets each build once Apple has passed it. Run by .github/workflows/ios-native.yml after the
-// upload: it waits until App Store Connect has processed the build (up to 40 min), copies "What to Test" from the
+// upload: it waits until App Store Connect has processed the build and made its TestFlight details (up to 40 min), copies "What to Test" from the
 // build before (or a default), adds the build to the group and submits it. A group that does not exist yet is skipped
 // (the public beta is the maintainers' choice: make the external group with its public link in App Store Connect).
 // Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_FILE (the .p8), ASC_BUNDLE_ID (the app's bundle id), BUILD (the build number),
@@ -46,6 +46,28 @@ for (const until = Date.now() + WAIT_MIN * 60_000; Date.now() < until; await new
 }
 if (build?.attributes.processingState !== 'VALID') throw new Error(`Build ${BUILD} was not processed within ${WAIT_MIN} min; add it to ${GROUP} by hand.`);
 
+// A processed build only takes part in TestFlight once Apple has made its beta details, a few minutes later: before,
+// adding it to a group answers 404.
+const deadline = Date.now() + WAIT_MIN * 60_000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+for (;;) {
+  const detail = (await api('GET', `/v1/builds/${build.id}/buildBetaDetail`).catch((e) => { if (e.status === 404) return null; throw e; }))?.data;
+  if (detail?.attributes.internalBuildState) break;
+  if (Date.now() > deadline) throw new Error(`Build ${BUILD} has no TestFlight details after ${WAIT_MIN} min; add it to ${GROUP} by hand.`);
+  await sleep(30_000);
+}
+
+/** Retries a call that answers 404 while Apple is still setting the build up. */
+async function retry(call) {
+  for (let i = 1; ; i++) {
+    try { return await call(); } catch (e) {
+      if (e.status !== 404 || i >= 10) throw e;
+      console.log(`Not ready yet (${e.message.slice(0, 80)}), retry ${i} in 30 s.`);
+      await sleep(30_000);
+    }
+  }
+}
+
 // What to Test: the build before's text, so testers always see one.
 const before = (await api('GET', `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5&include=betaBuildLocalizations`));
 const prior = (before.included ?? []).find((l) => l.type === 'betaBuildLocalizations' && l.attributes.whatsNew && l.attributes.locale === 'en-US');
@@ -55,7 +77,7 @@ const mine = locs.find((l) => l.attributes.locale === 'en-US');
 if (mine) { if (!mine.attributes.whatsNew) await api('PATCH', `/v1/betaBuildLocalizations/${mine.id}`, { data: { type: 'betaBuildLocalizations', id: mine.id, attributes: { whatsNew } } }); }
 else await api('POST', '/v1/betaBuildLocalizations', { data: { type: 'betaBuildLocalizations', attributes: { locale: 'en-US', whatsNew }, relationships: { build: { data: { type: 'builds', id: build.id } } } } });
 
-await api('POST', `/v1/betaGroups/${group.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] });
+await retry(() => api('POST', `/v1/betaGroups/${group.id}/relationships/builds`, { data: [{ type: 'builds', id: build.id }] }));
 try {
   const s = await api('POST', '/v1/betaAppReviewSubmissions', { data: { type: 'betaAppReviewSubmissions', relationships: { build: { data: { type: 'builds', id: build.id } } } } });
   console.log(`Build ${BUILD} is in ${GROUP} and submitted to Apple's beta review (${s.data.attributes.betaReviewState}).`);
