@@ -112,11 +112,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Newest Xcode
-        run: |
-          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
+      # The image's default Xcode: the newest installed one can be a beta, and App Store Connect refuses beta builds.
+      - name: Xcode
+        run: xcodebuild -version
       - run: pnpm install --frozen-lockfile --filter "@linedesk/mobile..."
       - name: Sync
         working-directory: apps/mobile

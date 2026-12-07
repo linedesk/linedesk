@@ -33,11 +33,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Newest Xcode
-        run: |
-          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
+      # The image's default Xcode: the newest installed one can be a beta, and App Store Connect refuses beta builds.
+      - name: Xcode
+        run: xcodebuild -version
       - name: XcodeGen
         run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - name: Simulator and build
