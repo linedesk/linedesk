@@ -122,15 +122,25 @@ struct Dialer {
 /// width, the rows sit in the middle. On a phone it changes nothing.
 struct ReadableWidth: ViewModifier {
     let maxWidth: CGFloat
-    @State private var width: CGFloat = 0
+    @State private var frame = Frame()
+
+    struct Frame: Equatable {
+        var width: CGFloat = 0
+        var leading: CGFloat = 0
+        var trailing: CGFloat = 0
+    }
 
     func body(content: Content) -> some View {
+        // Content margins count from the view's own edges, also where a safe area covers it (in a split view's
+        // detail the page runs under the floating sidebar): the side margin is the safe area plus half the rest.
+        let side = frame.width > maxWidth + 40 ? (frame.width - maxWidth) / 2 : nil
         content
-            .contentMargins(.horizontal, width > maxWidth + 40 ? (width - maxWidth) / 2 : nil, for: .scrollContent)
-            // The width between the safe areas: in a split view's detail the page runs under the floating sidebar.
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width - proxy.safeAreaInsets.leading - proxy.safeAreaInsets.trailing
-            } action: { width = $0 }
+            .contentMargins(.leading, side.map { $0 + frame.leading }, for: .scrollContent)
+            .contentMargins(.trailing, side.map { $0 + frame.trailing }, for: .scrollContent)
+            .onGeometryChange(for: Frame.self) { proxy in
+                Frame(width: proxy.size.width, leading: proxy.safeAreaInsets.leading,
+                      trailing: proxy.safeAreaInsets.trailing)
+            } action: { frame = $0 }
     }
 }
 

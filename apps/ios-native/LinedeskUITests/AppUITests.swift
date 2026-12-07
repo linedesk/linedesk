@@ -27,7 +27,7 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["takeOver"].firstMatch.exists)
         sleep(1)
         shoot(app, "live")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(app)
         XCTAssertTrue(sarah.waitForExistence(timeout: 5))
 
         sarah.tap()
@@ -43,7 +43,7 @@ final class AppUITests: XCTestCase {
         app.buttons["Next call"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["3 of 7"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Question about invoice #1042"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(app)
         XCTAssertTrue(sarah.waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Contacts"].tap()
@@ -55,6 +55,13 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["profile"].waitForExistence(timeout: 10))
         sleep(1)
         shoot(app, "settings")
+    }
+
+    /// The back button: in the navigation bar, or on the closed iPhone Duo in the strip at the side.
+    @MainActor
+    private func goBack(_ app: XCUIApplication) {
+        let inBar = app.navigationBars.buttons.element(boundBy: 0)
+        if inBar.exists { inBar.tap() } else { app.buttons["BackButton"].firstMatch.tap() }
     }
 
     /// Starts the app on the demo server and signs in with an email code.
