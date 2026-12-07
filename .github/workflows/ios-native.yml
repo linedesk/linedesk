@@ -38,7 +38,7 @@ jobs:
   test:
     name: Build, test, screenshots
     # Depot's macOS runner, but GitHub's for a pull request from a fork (our paid runners never run a fork's code).
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-macos-latest' || 'macos-15' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-macos-27' || 'macos-15' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,7 +71,7 @@ jobs:
   release:
     name: Release build${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && ', TestFlight' || '' }}
     needs: test
-    runs-on: depot-macos-latest
+    runs-on: depot-macos-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
