@@ -52,4 +52,12 @@ final class SessionTests: XCTestCase {
     func testPKCEVerifierIsAToken() {
         for _ in 0..<20 { XCTAssertTrue(PKCE.isToken(PKCE.verifier())) }
     }
+
+    /// A self-hoster's address: with or without https://, never plain http.
+    func testServerAddress() {
+        XCTAssertEqual(Server.parse(" linedesk.example.com ")?.absoluteString, "https://linedesk.example.com")
+        XCTAssertEqual(Server.parse("https://desk.example.com:8443")?.absoluteString, "https://desk.example.com:8443")
+        XCTAssertNil(Server.parse("http://desk.example.com"))
+        XCTAssertNil(Server.parse(""))
+    }
 }

@@ -78,6 +78,7 @@ struct SettingsScreen: View {
                     .frame(maxWidth: .infinity)
             }
         }
+        .readableWidth()
         .navigationTitle(L("tab.settings"))
         .sheet(item: $web) { WebSheet(page: $0) }
         .confirmationDialog(L("settings.signOutQuestion"), isPresented: $confirmSignOut, titleVisibility: .visible) {

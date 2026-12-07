@@ -8,7 +8,7 @@ struct InboxScreen: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Binding var path: [String]
-    @State private var view: InboxView = .all
+    @Binding var view: InboxView
     @State private var reminding: Call?
 
     var body: some View {

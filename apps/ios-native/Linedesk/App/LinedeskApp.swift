@@ -25,12 +25,25 @@ enum Server {
     static let key = "linedesk.server"
 
     static var builtIn: URL {
+        #if DEBUG
+        // The demo server stands in for Linedesk Cloud (its providers show, as on the real one).
+        if ProcessInfo.processInfo.arguments.contains("-stubServer") { return StubServer.base }
+        #endif
         let value = Bundle.main.object(forInfoDictionaryKey: "LinedeskServer") as? String
         return value.flatMap(URL.init(string:)) ?? URL(string: "https://app.linedesk.ai")!
     }
 
     static var current: URL {
         UserDefaults.standard.string(forKey: key).flatMap(URL.init(string:)) ?? builtIn
+    }
+
+    /// The address a self-hoster typed ("linedesk.example.com" or "https://linedesk.example.com"): https only.
+    static func parse(_ text: String) -> URL? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.contains("://") { text = "https://" + text }
+        guard let url = URL(string: text), url.scheme == "https", let host = url.host, !host.isEmpty
+        else { return nil }
+        return url
     }
 
     @MainActor

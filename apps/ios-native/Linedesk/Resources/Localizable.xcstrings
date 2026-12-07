@@ -453,6 +453,17 @@
         }
       }
     },
+    "contacts.noneOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No contact open"
+          }
+        }
+      }
+    },
     "contacts.notFound": {
       "extractionState": "manual",
       "localizations": {
@@ -1531,6 +1542,17 @@
         }
       }
     },
+    "signIn.cloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linedesk Cloud"
+          }
+        }
+      }
+    },
     "signIn.code": {
       "extractionState": "manual",
       "localizations": {
@@ -1608,17 +1630,6 @@
         }
       }
     },
-    "signIn.otherServer": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use another server"
-          }
-        }
-      }
-    },
     "signIn.password": {
       "extractionState": "manual",
       "localizations": {
@@ -1626,6 +1637,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Password"
+          }
+        }
+      }
+    },
+    "signIn.selfHosted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Self-hosted"
           }
         }
       }
@@ -1641,6 +1663,39 @@
         }
       }
     },
+    "signIn.serverAddress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server address"
+          }
+        }
+      }
+    },
+    "signIn.serverLine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does your business run its own Linedesk server? Choose Self-hosted and enter its address."
+          }
+        }
+      }
+    },
+    "signIn.serverRow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
+          }
+        }
+      }
+    },
     "signIn.signIn": {
       "extractionState": "manual",
       "localizations": {
@@ -1648,6 +1703,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign in"
+          }
+        }
+      }
+    },
+    "signIn.ssoCloudOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google, Apple and the other providers sign in on Linedesk Cloud only. On this server, sign in with your email."
           }
         }
       }

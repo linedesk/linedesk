@@ -21,7 +21,10 @@ final class StubServer: URLProtocol {
 
         switch (method, path) {
         case ("GET", "/v1/auth-methods"):
-            json(["password": true, "emailCode": true, "sso": [["id": "google", "label": "Google"]]])
+            json(["password": true, "emailCode": true, "sso": [
+                ["id": "google", "label": "Google"], ["id": "apple", "label": "Apple"],
+                ["id": "microsoft", "label": "Microsoft"], ["id": "github", "label": "GitHub"],
+            ]])
         case ("POST", "/api/auth/email-otp/send-verification-otp"):
             json(["success": true])
         case ("POST", "/api/auth/sign-in/email-otp"), ("POST", "/api/auth/sign-in/email"):

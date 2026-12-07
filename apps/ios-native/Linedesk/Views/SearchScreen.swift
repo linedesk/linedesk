@@ -41,6 +41,7 @@ struct SearchScreen: View {
                 ContentUnavailableView.search(text: query)
             }
         }
+        .readableWidth(720)
         .navigationTitle(L("tab.search"))
         .searchable(text: $query, prompt: L("inbox.search.placeholder"))
         .navigationDestination(for: String.self) { CallPage(callId: $0, view: nil, path: .constant([])) }

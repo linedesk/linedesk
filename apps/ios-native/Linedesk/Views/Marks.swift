@@ -117,3 +117,20 @@ struct Dialer {
         URL(string: "tel:" + e164.filter { $0.isNumber || $0 == "+" })
     }
 }
+
+/// Keeps a list or form at a readable width on a wide screen (iPad, the open iPhone Duo): the background stays full
+/// width, the rows sit in the middle. On a phone it changes nothing.
+struct ReadableWidth: ViewModifier {
+    let maxWidth: CGFloat
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.horizontal, width > maxWidth + 40 ? (width - maxWidth) / 2 : nil, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+extension View {
+    func readableWidth(_ maxWidth: CGFloat = 680) -> some View { modifier(ReadableWidth(maxWidth: maxWidth)) }
+}

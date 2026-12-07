@@ -61,15 +61,21 @@ struct MainTabs: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var tab: Tab = .inbox
     @State private var inboxPath: [String] = []
+    @State private var inboxView: InboxView = .all
+    @State private var contact: Contact?
+    /// Bumped shortly after the iPhone Duo folds or unfolds (or an iPad window changes between one and two columns):
+    /// the tabs are built again for the new width, so no bar button stays behind from the old layout. What is open
+    /// (the tab, the inbox view, the open call or contact) lives here and stays.
+    @State private var poseGen = 0
 
     var body: some View {
         TabView(selection: $tab) {
             SwiftUI.Tab(L("tab.inbox"), systemImage: "tray.fill", value: Tab.inbox) {
-                InboxScreen(path: $inboxPath)
+                InboxScreen(path: $inboxPath, view: $inboxView)
             }
             .badge(Inbox.unreadNeedsYou(store.calls))
             SwiftUI.Tab(L("tab.contacts"), systemImage: "person.2.fill", value: Tab.contacts) {
-                NavigationStack { ContactsScreen() }
+                ContactsTab(selected: $contact)
             }
             SwiftUI.Tab(L("tab.settings"), systemImage: "gearshape.fill", value: Tab.settings) {
                 NavigationStack { SettingsScreen() }
@@ -78,7 +84,15 @@ struct MainTabs: View {
                 NavigationStack { SearchScreen() }
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .id(poseGen)
+        // The tab bar does not shrink on scroll: on the closed iPhone Duo it lives in the side strip, where a shrunk
+        // bar leaves empty glass capsules behind.
+        .onChange(of: sizeClass) { _, _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                poseGen += 1
+            }
+        }
         // The live call shows while a list is on screen, never over an open call and its actions.
         .modifier(LiveCallPlace(enabled: sizeClass == .regular || !(tab == .inbox && !inboxPath.isEmpty)) { call in
             tab = .inbox

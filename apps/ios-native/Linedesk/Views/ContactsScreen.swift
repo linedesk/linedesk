@@ -1,9 +1,43 @@
 import SwiftUI
 
+/// The Contacts tab: on a phone a stack; on a wide screen (iPad, the open iPhone Duo) the list on the left and the
+/// open contact on the right, as in the inbox.
+struct ContactsTab: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Binding var selected: Contact?
+
+    var body: some View {
+        if sizeClass == .regular {
+            NavigationSplitView {
+                ContactsScreen(selection: $selected)
+            } detail: {
+                NavigationStack {
+                    Group {
+                        if let contact = selected {
+                            ContactPage(contactId: contact.id).id(contact.id)
+                        } else {
+                            EmptyNote(title: L("contacts.noneOpen"), symbol: "person.crop.circle")
+                        }
+                    }
+                    .navigationDestination(for: String.self) { CallPage(callId: $0, view: nil, path: .constant([])) }
+                }
+            }
+        } else {
+            NavigationStack {
+                ContactsScreen(selection: nil)
+                    .navigationDestination(for: Contact.self) { ContactPage(contactId: $0.id) }
+                    .navigationDestination(for: String.self) { CallPage(callId: $0, view: nil, path: .constant([])) }
+            }
+        }
+    }
+}
+
 /// Everyone who called, by letter, searchable; a swipe calls them.
 struct ContactsScreen: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
+    /// Set in the split view: the row opens on the right instead of being pushed.
+    var selection: Binding<Contact?>?
     @State private var query = ""
 
     private var shown: [Contact] {
@@ -27,7 +61,7 @@ struct ContactsScreen: View {
     }
 
     var body: some View {
-        List {
+        List(selection: selection) {
             ForEach(groups, id: \.0) { letter, items in
                 Section(letter) {
                     ForEach(items) { contact in
@@ -60,8 +94,6 @@ struct ContactsScreen: View {
         .refreshable { await store.refresh() }
         .searchable(text: $query, prompt: L("contacts.search"))
         .navigationTitle(L("tab.contacts"))
-        .navigationDestination(for: Contact.self) { ContactPage(contactId: $0.id) }
-        .navigationDestination(for: String.self) { CallPage(callId: $0, view: nil, path: .constant([])) }
     }
 }
 
@@ -159,6 +191,7 @@ struct ContactPage: View {
                     }
                 }
             }
+            .readableWidth()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if store.canEditContacts {
