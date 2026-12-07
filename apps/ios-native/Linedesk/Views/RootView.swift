@@ -93,8 +93,9 @@ struct MainTabs: View {
                 poseGen += 1
             }
         }
-        // The live call shows while a list is on screen, never over an open call and its actions.
-        .modifier(LiveCallPlace(enabled: sizeClass == .regular || !(tab == .inbox && !inboxPath.isEmpty)) { call in
+        // The live call shows while a list is on screen, never over an open call and its actions. On a wide screen
+        // the inbox already lists it on top, and the bar there would cover the open call's Call back (open Duo).
+        .modifier(LiveCallPlace(enabled: sizeClass == .regular ? tab != .inbox : !(tab == .inbox && !inboxPath.isEmpty)) { call in
             tab = .inbox
             inboxPath = [call.id]
         })

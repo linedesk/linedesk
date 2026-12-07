@@ -38,6 +38,11 @@ struct InboxScreen: View {
     private func list(selection: Binding<String?>?) -> some View {
         let calls = Inbox.list(store.calls, view)
         return List(selection: selection) {
+                // The views side by side above the calls, with their counts, as on the web (InboxHead's tabs). A row
+                // of the list, so it scrolls away with it (a bar over the list stayed empty after the Duo unfolded).
+                ViewChips(view: $view)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
                 ForEach(calls) { call in
                     NavigationLink(value: call.id) {
                         CallRow(call: call, repeats: Inbox.repeats(of: call, in: store.calls))
@@ -67,8 +72,6 @@ struct InboxScreen: View {
                 }
             }
             .listStyle(.plain)
-            // The views side by side above the list, with their counts, as on the web (InboxHead's tabs).
-            .safeAreaBar(edge: .top) { ViewChips(view: $view) }
             .overlay {
                 if !store.loaded {
                     ProgressView()
