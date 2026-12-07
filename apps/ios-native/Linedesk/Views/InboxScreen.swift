@@ -14,7 +14,10 @@ struct InboxScreen: View {
     var body: some View {
         if sizeClass == .regular {
             NavigationSplitView {
-                list(selection: Binding(get: { path.last }, set: { path = $0.map { [$0] } ?? [] }))
+                // Likewise the split view's list clears its selection while it goes away (the Duo folds).
+                list(selection: Binding(get: { path.last }, set: { id in
+                    if sizeClass == .regular { path = id.map { [$0] } ?? [] }
+                }))
             } detail: {
                 if let id = path.last {
                     NavigationStack {
