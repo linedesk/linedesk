@@ -118,14 +118,14 @@ final class AppUITests: XCTestCase {
         shoot(app, "ipad")
 
         // Contacts: the list on the left, the open contact on the right.
-        app.tabBars.buttons["Contacts"].firstMatch.tap()
+        app.buttons["Contacts"].firstMatch.tap()
         let david = app.staticTexts["David Chen"].firstMatch
         XCTAssertTrue(david.waitForExistence(timeout: 10))
         david.tap()
         sleep(1)
         shoot(app, "ipad-contacts")
 
-        app.tabBars.buttons["Settings"].firstMatch.tap()
+        app.buttons["Settings"].firstMatch.tap()
         XCTAssertTrue(app.buttons["profile"].waitForExistence(timeout: 10))
         sleep(1)
         shoot(app, "ipad-settings")
