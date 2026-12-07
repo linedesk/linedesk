@@ -117,7 +117,7 @@ jobs:
         env:
           PLAY_SERVICE_ACCOUNT_JSON_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON_B64 }}
         run: |
-          export PLAY_SERVICE_ACCOUNT_JSON="$(printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON_B64" | base64 -d)"
+          set -o pipefail
           BUNDLE=app/build/outputs/bundle/release/app-release.aab MAPPING=app/build/outputs/mapping/release/mapping.txt \
             VERSION_NAME="$LINEDESK_VERSION" VERSION_CODE="$LINEDESK_BUILD_NUMBER" \
             node scripts/play-upload.mjs | tee -a "$GITHUB_STEP_SUMMARY"
