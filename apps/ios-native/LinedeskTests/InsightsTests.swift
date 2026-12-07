@@ -31,7 +31,7 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(data.daily.first?.counts.booked, 1)
         XCTAssertEqual(data.compareWith?.from, "2026-10-09")
         XCTAssertNil(data.jobValueCurrency)
-        XCTAssertEqual(data.current[.messages], 2)
+        XCTAssertEqual(data.current[ChartMetric.messages], 2)
     }
 
     func testChange() {
