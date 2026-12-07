@@ -67,6 +67,8 @@ struct InboxScreen: View {
                 }
             }
             .listStyle(.plain)
+            // The views side by side above the list, with their counts, as on the web (InboxHead's tabs).
+            .safeAreaBar(edge: .top) { ViewChips(view: $view) }
             .overlay {
                 if !store.loaded {
                     ProgressView()
@@ -181,4 +183,55 @@ struct RemindSheet: ViewModifier {
 
 extension View {
     func remindSheet(for call: Binding<Call?>) -> some View { modifier(RemindSheet(call: call)) }
+}
+
+/// All, Needs you, Handled by the assistant and Spam (only while there is spam) as chips with the number of calls in
+/// each; 1 to 4 on a keyboard. Reminders and Done stay in the title menu (apps/web/src/inbox-model.ts visibleSplits).
+struct ViewChips: View {
+    @Environment(Store.self) private var store
+    @Binding var view: InboxView
+
+    private var shown: [InboxView] {
+        [.all, .you, .ai, .spam].filter { $0 != .spam || view == .spam || !Inbox.list(store.calls, .spam).isEmpty }
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassEffectContainer {
+                HStack(spacing: 8) {
+                    ForEach(Array(shown.enumerated()), id: \.element) { i, v in
+                        chip(v, key: Character(String(i + 1)))
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+        .scrollClipDisabled()
+    }
+
+    private func chip(_ v: InboxView, key: Character) -> some View {
+        let count = Inbox.list(store.calls, v).count
+        let on = v == view
+        return Button {
+            view = v
+        } label: {
+            HStack(spacing: 5) {
+                Text(v.title(assistant: store.assistantName)).lineLimit(1)
+                if count > 0 {
+                    Text(count, format: .number).monospacedDigit().foregroundStyle(on ? Brand.onInk.opacity(0.7) : .secondary)
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(on ? Brand.onInk : .primary)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(on ? Brand.ink : .clear, in: .capsule)
+            .glassEffect(on ? .identity : .regular.interactive(), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(KeyEquivalent(key), modifiers: [])
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("view-\(v.rawValue)")
+    }
 }
