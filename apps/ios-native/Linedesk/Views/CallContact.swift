@@ -59,6 +59,7 @@ struct ContactColumn: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .sheet(item: $editing) { ContactEditor(contact: $0) }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("contactColumn")
     }
 
