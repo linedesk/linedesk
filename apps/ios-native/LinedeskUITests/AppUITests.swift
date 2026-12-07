@@ -52,8 +52,8 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Block number"].exists)
         sleep(1)
         shoot(app, "call-more")
-        // A tap outside closes the menu without choosing anything.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        // A tap on the summary closes the menu without choosing anything.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
         XCTAssertTrue(app.buttons["Delete call"].waitForNonExistence(timeout: 5))
 
         // Down steps to the next call of All.
