@@ -151,5 +151,129 @@ enum DemoData {
             return []
         }
     }
+
+    // MARK: Insights and notifications
+
+    /// The member's notifications, as `notifications.get` answers.
+    nonisolated(unsafe) static let notifications: [String: Any] = [
+        "effective": ["email": true, "browser": true], "own": ["email": NSNull(), "browser": NSNull()],
+        "defaults": ["email": true, "browser": true], "canEditDefaults": true,
+        "push": ["publicKey": NSNull(), "native": ["ios": true, "android": true], "devices": [] as [String],
+                 "summary": true] as [String: Any],
+        "assignedEmail": true, "setupEmails": true, "emailReady": true, "changedBy": NSNull(),
+    ]
+
+    private static var utc: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }
+
+    nonisolated(unsafe) private static let dayFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static func day(_ s: String) -> Date { dayFormat.date(from: s) ?? Date() }
+    private static func text(_ d: Date) -> String { dayFormat.string(from: d) }
+    private static func add(_ days: Int, _ d: Date) -> Date { utc.date(byAdding: .day, value: days, to: d)! }
+    private static func addMonths(_ months: Int, _ d: Date) -> Date { utc.date(byAdding: .month, value: months, to: d)! }
+    private static func firstOfMonth(_ d: Date) -> Date { utc.date(from: utc.dateComponents([.year, .month], from: d))! }
+
+    /// Brightwater's calls on a day: busy on weekdays, quiet at weekends, none before its first call. The same day
+    /// always gets the same numbers.
+    private static func counts(_ date: Date, first: Date) -> (counts: [String: Int], hours: [Int]) {
+        let keys = ["calls", "answered", "missed", "urgent", "booked", "messages", "transferred", "other", "spam",
+                    "minutes", "afterHours", "urgentAfterHours"]
+        guard date >= first else { return (Dictionary(uniqueKeysWithValues: keys.map { ($0, 0) }), []) }
+        let n = Int(date.timeIntervalSince1970 / 86_400)
+        func r(_ salt: Int) -> Int { Int((UInt32(truncatingIfNeeded: n &* 2_654_435_761 &+ salt &* 40_503) >> 7) % 1000) }
+        let weekday = (n + 4) % 7 // 1970-01-01 was a Thursday; 0 = Sunday
+        let calls = weekday == 0 ? 1 + r(1) % 2 : weekday == 6 ? 3 + r(1) % 3 : 6 + r(1) % 5
+        let spam = r(2) % 3 == 0 ? 1 : 0
+        let missed = r(3) % 7 == 0 && calls - spam > 1 ? 1 : 0
+        let answered = calls - spam - missed
+        let booked = answered / 3
+        let transferred = r(4) % 4 == 0 && answered - booked > 1 ? 1 : 0
+        let messages = (answered - booked - transferred) / 2
+        let other = answered - booked - transferred - messages
+        let urgent = r(5) % 4 == 0 ? 1 : 0
+        let afterHours = weekday == 0 || weekday == 6 ? answered / 2 : (r(6) % 3 == 0 ? 1 : 0)
+        let urgentAfterHours = min(urgent, afterHours)
+        let values = [calls, answered, missed, urgent, booked, messages, transferred, other, spam, answered * 3 + 1,
+                      afterHours, urgentAfterHours]
+        let pattern = [8, 9, 9, 10, 10, 11, 13, 14, 14, 15, 8, 12, 16, 17, 9, 10, 7, 18]
+        let hours = (0..<(calls - spam)).map { pattern[(r(7) + $0 * 5) % pattern.count] }
+        return (Dictionary(uniqueKeysWithValues: zip(keys, values)), hours)
+    }
+
+    /// `insights.get` for the demo business: the period asked for, the one before it and every day's numbers.
+    static func insights(input: [String: Any]) -> [String: Any] {
+        let local = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        let today = utc.date(from: local)!
+        let first = add(-400, today)
+        let period = input["period"] as? String ?? "30d"
+        var from: Date
+        var to = today
+        var compare: (Date, Date)?
+        switch period {
+        case "7d", "30d":
+            let days = period == "7d" ? 7 : 30
+            from = add(1 - days, today)
+            compare = (add(-days, from), add(-1, from))
+        case "month":
+            from = firstOfMonth(today)
+            let start = addMonths(-1, from)
+            compare = (start, min(add(utc.dateComponents([.day], from: from, to: today).day!, start), add(-1, from)))
+        case "lastMonth":
+            from = addMonths(-1, firstOfMonth(today))
+            to = add(-1, firstOfMonth(today))
+            compare = (addMonths(-1, from), add(-1, from))
+        case "12m":
+            from = addMonths(-11, firstOfMonth(today))
+            compare = (addMonths(-12, from), add(-1, from))
+        case "custom":
+            from = day(input["from"] as? String ?? text(today))
+            to = min(day(input["to"] as? String ?? text(today)), today)
+            let length = utc.dateComponents([.day], from: from, to: to).day! + 1
+            compare = (add(-length, from), add(-1, from))
+        default:
+            from = first
+        }
+        let days = utc.dateComponents([.day], from: from, to: to).day! + 1
+
+        func total(_ a: Date, _ b: Date, grid: inout [[Int]], daily: inout [[String: Any]]) -> [String: Int] {
+            var sum: [String: Int] = [:]
+            var d = a
+            while d <= b {
+                let (c, hours) = counts(d, first: first)
+                for (k, v) in c { sum[k, default: 0] += v }
+                var row: [String: Any] = c
+                row["date"] = text(d)
+                daily.append(row)
+                let weekday = (Int(d.timeIntervalSince1970 / 86_400) + 4) % 7
+                for h in hours { grid[weekday][h] += 1 }
+                d = add(1, d)
+            }
+            return sum
+        }
+        var grid = Array(repeating: Array(repeating: 0, count: 24), count: 7)
+        var daily: [[String: Any]] = []
+        let current = total(from, to, grid: &grid, daily: &daily)
+        var unusedGrid = grid
+        var unusedDaily: [[String: Any]] = []
+        let previous = compare.map { total($0.0, $0.1, grid: &unusedGrid, daily: &unusedDaily) } ?? current.mapValues { _ in 0 }
+
+        return [
+            "period": period, "days": days, "from": text(from), "to": text(to), "today": text(today),
+            "compareWith": compare.map { ["from": text($0.0), "to": text($0.1)] as Any } ?? NSNull(),
+            "timeZone": "America/Los_Angeles", "current": current, "previous": previous, "daily": daily,
+            "byHour": (0..<24).map { h in grid.reduce(0) { $0 + $1[h] } }, "byWeekday": grid.map { $0.reduce(0, +) },
+            "byWeekdayHour": grid, "firstCall": text(first), "jobValueCents": 38_000, "jobValueCurrency": "USD",
+        ]
+    }
 }
 #endif

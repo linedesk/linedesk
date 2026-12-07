@@ -212,3 +212,15 @@ struct Me: Codable, Equatable {
     var workspace: Current?
     var workspaces: [Workspace]
 }
+
+/// The member's own notifications in this workspace, as `notifications.get` reads them (packages/actions/src/
+/// notifications.ts): the fields the app shows and changes with `notifications.update`.
+struct NotificationSettings: Decodable, Equatable {
+    struct Push: Decodable, Equatable {
+        /// Push notifications say what the call was about (one line), not only who called.
+        var summary: Bool
+    }
+    var push: Push
+    /// Setup emails while the workspace gets set up; nil when the member is no owner or the server sends none.
+    var setupEmails: Bool?
+}

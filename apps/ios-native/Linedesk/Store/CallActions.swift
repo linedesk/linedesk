@@ -192,3 +192,15 @@ extension Store {
         change("contact.update", input, table: "contacts", rowId: contact.id, patch: patch)
     }
 }
+
+/// The member's own notifications in this workspace: `notifications.update` (packages/actions/src/notifications.ts),
+/// the action the web app's Preferences use. Not a synced table: the screen shows the change itself.
+extension Store {
+    func updateNotifications(pushSummary: Bool? = nil, setupEmails: Bool? = nil) {
+        var input: [String: JSONValue] = [:]
+        if let pushSummary { input["pushSummary"] = .bool(pushSummary) }
+        if let setupEmails { input["setupEmails"] = .bool(setupEmails) }
+        guard !input.isEmpty else { return }
+        change("notifications.update", input, table: nil, rowId: nil, patch: [:])
+    }
+}

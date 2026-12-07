@@ -128,6 +128,16 @@ final class APIClient {
         return body?["data"]
     }
 
+    /// Runs a read-only action of the registry (`insights.get`, `notifications.get`) and decodes its `data`. It changes
+    /// nothing, so it goes straight to the server, not through the outbox.
+    func read<T: Decodable>(_ name: String, _ input: [String: JSONValue] = [:], as type: T.Type = T.self) async throws -> T {
+        let answer: ActionAnswer<T> = try await json("POST", "/v1/actions/\(name)", body: .object(input))
+        guard answer.ok != false, let data = answer.data else {
+            throw APIError.refused(answer.error, code: answer.code)
+        }
+        return data
+    }
+
     func refusal(_ data: Data) -> APIError {
         let body = try? JSONDecoder().decode(JSONValue.self, from: data)
         return .refused(
@@ -158,6 +168,14 @@ final class APIClient {
         if let port = url.port { s += ":\(port)" }
         return s
     }
+}
+
+/// The answer of an action: `{ ok, data }`, or `{ ok: false, error, code }`.
+struct ActionAnswer<T: Decodable>: Decodable {
+    var ok: Bool?
+    var data: T?
+    var error: String?
+    var code: String?
 }
 
 /// Follows a redirect only on the same origin: a session cookie never goes to another host (an object store, a
