@@ -26,7 +26,9 @@ struct InboxScreen: View {
                 }
             }
         } else {
-            NavigationStack(path: $path) {
+            // The stack writes an empty path while it goes away (the Duo unfolds): only a change on one page counts,
+            // so the open call stays open across a fold.
+            NavigationStack(path: Binding(get: { path }, set: { if sizeClass != .regular { path = $0 } })) {
                 list(selection: nil)
                     .navigationDestination(for: String.self) { id in
                         CallPage(callId: id, view: view, path: $path)
