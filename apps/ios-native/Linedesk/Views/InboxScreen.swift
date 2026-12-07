@@ -36,6 +36,9 @@ struct InboxScreen: View {
             if wide {
                 NavigationSplitView {
                     list(selection: wideSelection)
+                        // Wide enough for the view menu, Select and the sidebar button side by side (narrower, Select
+                        // goes into the toolbar's overflow menu).
+                        .navigationSplitViewColumnWidth(min: 360, ideal: 380, max: 460)
                         .remindSheet(for: $reminding)
                         .assignSheet(for: $assigning)
                 } detail: {
@@ -271,10 +274,10 @@ struct InboxScreen: View {
                 each(calls, anyUnread ? store.markRead : store.markUnread)
             },
             KeyCommand(id: "spam", title: L(allSpam ? "inbox.action.notSpam" : "inbox.action.spam"),
-                       symbol: allSpam ? "arrow.uturn.backward" : "xmark.bin", key: "!", enabled: some) {
+                       symbol: allSpam ? "arrow.uturn.backward" : "xmark.bin", key: "#", enabled: some) {
                 each(calls, allSpam ? store.markNotSpam : store.markSpam)
             },
-            KeyCommand(id: "delete", title: L("inbox.action.delete"), symbol: "trash", key: "#",
+            KeyCommand(id: "delete", title: L("inbox.action.delete"), symbol: "trash", key: "!",
                        enabled: some && calls.contains { !$0.isLive }, destructive: true) { remove(calls) },
             KeyCommand(id: "select", title: L("command.selectCall"), symbol: "checkmark.circle", key: "x",
                        enabled: store.canWrite && target != nil) { toggleSelect() },

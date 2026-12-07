@@ -226,19 +226,13 @@ final class AppUITests: XCTestCase {
         shoot(app, "ipad-insights")
     }
 
-    /// Select (Done while selecting) in the list's toolbar; in a narrow sidebar it sits in the toolbar's overflow
-    /// menu, whose item has the label but not the identifier.
+    /// Select (Done while selecting) in the list's toolbar, a button of its own, not in the toolbar's overflow menu.
     @MainActor
     private func tapSelect(_ app: XCUIApplication, _ label: String) {
         let select = app.buttons["select"].firstMatch
-        if select.exists {
-            select.tap()
-            return
-        }
-        app.buttons["TopOverflowBarButtonItem"].firstMatch.tap()
-        let item = app.collectionViews.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5))
-        item.tap()
+        XCTAssertTrue(select.waitForExistence(timeout: 5))
+        XCTAssertEqual(select.label, label)
+        select.tap()
     }
 
     @MainActor
