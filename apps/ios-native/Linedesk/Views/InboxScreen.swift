@@ -207,7 +207,9 @@ struct ViewChips: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
         }
-        .scrollClipDisabled()
+        // Clipped to the list's width: on the closed iPhone Duo the strip at the side keeps the clock and the tabs.
+        .scrollClipDisabled(false)
+        .clipped()
     }
 
     private func chip(_ v: InboxView, key: Character) -> some View {
