@@ -16,6 +16,8 @@ struct LinedeskApp: App {
                 }
                 .onOpenURL { store.open($0) }
         }
+        // The Call and Go menus: what the keys do, listed while ⌘ is held.
+        .commands { AppCommands() }
     }
 }
 

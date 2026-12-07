@@ -67,11 +67,14 @@ struct MainTabs: View {
     /// the tabs are built again for the new width, so no bar button stays behind from the old layout. What is open
     /// (the tab, the inbox view, the open call or contact) lives here and stays.
     @State private var poseGen = 0
+    /// The command menu (⌘K) while it is open, and the command picked in it (run once it has closed).
+    @State private var palette: PaletteRequest?
+    @State private var paletteChoice: KeyCommand?
 
     var body: some View {
         TabView(selection: $tab) {
             SwiftUI.Tab(L("tab.inbox"), systemImage: "tray.fill", value: Tab.inbox) {
-                InboxScreen(path: $inboxPath, view: $inboxView)
+                InboxScreen(path: $inboxPath, view: $inboxView, keysOn: tab == .inbox && palette == nil) { tab = $0 }
             }
             .badge(Inbox.unreadNeedsYou(store.calls))
             SwiftUI.Tab(L("tab.contacts"), systemImage: "person.2.fill", value: Tab.contacts) {
@@ -110,6 +113,37 @@ struct MainTabs: View {
         .task {
             Push.shared.ready { id in store.openCallId = id }
             await Push.shared.registerAgain(api: store.api)
+        }
+        .focusedSceneValue(\.appKeys, appKeys)
+        .sheet(item: $palette, onDismiss: {
+            paletteChoice?.run()
+            paletteChoice = nil
+        }) { request in
+            CommandPalette(commands: request.commands, chosen: $paletteChoice)
+        }
+    }
+
+    /// The Go menu: the tabs (⌘1, ⌘2, ⌘, and ⌘F, as Apple's apps have them) and the inbox views 1 to 6.
+    private var appKeys: AppKeys {
+        let go = [
+            KeyCommand(id: "goInbox", title: L("command.goToInbox"), symbol: "tray", key: "1", modifiers: .command) {
+                tab = .inbox
+            },
+            KeyCommand(id: "goContacts", title: L("command.goToContacts"), symbol: "person.2", key: "2",
+                       modifiers: .command) { tab = .contacts },
+            KeyCommand(id: "goSettings", title: L("command.goToSettings"), symbol: "gearshape", key: ",",
+                       modifiers: .command) { tab = .settings },
+            KeyCommand(id: "search", title: L("command.searchCalls"), symbol: "magnifyingglass", key: "f",
+                       modifiers: .command) { tab = .search },
+        ]
+        // Plain digits only while the inbox is on screen: on the other tabs they are typing.
+        let inboxOn = tab == .inbox && palette == nil
+        let views = InboxView.byKey.enumerated().map { i, v in
+            KeyCommand(id: "view-\(v.rawValue)", title: v.title(assistant: store.assistantName), symbol: v.symbol,
+                       key: KeyEquivalent(Character(String(i + 1))), enabled: inboxOn) { inboxView = v }
+        }
+        return AppKeys(go: go, views: views) { inboxCommands in
+            palette = PaletteRequest(commands: inboxCommands + go + views)
         }
     }
 }

@@ -170,7 +170,7 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["provider-google"].waitForExistence(timeout: 5))
     }
 
-    /// A wide screen: the list on the left, the open call on the right, the tab bar kept.
+    /// A wide screen: the list on the left, the open call on the right, the tab bar kept; J with a keyboard, Select.
     @MainActor
     func testWideScreen() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "a wide screen")
@@ -186,6 +186,26 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["keep-email"].exists)
         sleep(1)
         shoot(app, "ipad")
+
+        // A hardware keyboard: J moves to the next call, and the call on the right follows.
+        let page = app.descendants(matching: .any)["callPage"]
+        XCTAssertTrue(app.staticTexts["2 of 7"].exists)
+        app.typeKey("j", modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["3 of 7"].waitForExistence(timeout: 5))
+        XCTAssertTrue(page.staticTexts["Question about invoice #1042"].waitForExistence(timeout: 5))
+        XCTAssertFalse(page.staticTexts["Water heater leaking in the basement"].exists)
+
+        // Select: two calls picked, the bar at the bottom counts them; Done leaves it.
+        app.buttons["select"].firstMatch.tap()
+        XCTAssertTrue(sarah.waitForExistence(timeout: 5))
+        sarah.tap()
+        app.buttons["call-call_david"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["bulkDone"].firstMatch.isEnabled)
+        sleep(1)
+        shoot(app, "ipad-select")
+        app.buttons["select"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2 selected"].waitForNonExistence(timeout: 5))
 
         // Contacts: the list on the left, the open contact on the right.
         app.buttons["Contacts"].firstMatch.tap()
