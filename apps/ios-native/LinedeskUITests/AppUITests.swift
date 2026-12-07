@@ -196,7 +196,7 @@ final class AppUITests: XCTestCase {
         XCTAssertFalse(page.staticTexts["Water heater leaking in the basement"].exists)
 
         // Select: two calls picked, the bar at the bottom counts them; Done leaves it.
-        app.buttons["select"].firstMatch.tap()
+        tapSelect(app)
         XCTAssertTrue(sarah.waitForExistence(timeout: 5))
         sarah.tap()
         app.buttons["call-call_david"].firstMatch.tap()
@@ -204,7 +204,7 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["bulkDone"].firstMatch.isEnabled)
         sleep(1)
         shoot(app, "ipad-select")
-        app.buttons["select"].firstMatch.tap()
+        tapSelect(app)
         XCTAssertTrue(app.staticTexts["2 selected"].waitForNonExistence(timeout: 5))
 
         // Contacts: the list on the left, the open contact on the right.
@@ -224,6 +224,17 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["insightsSummary"].waitForExistence(timeout: 10))
         sleep(1)
         shoot(app, "ipad-insights")
+    }
+
+    /// Select (Done while selecting) in the list's toolbar; in a narrow sidebar it sits in the toolbar's overflow menu.
+    @MainActor
+    private func tapSelect(_ app: XCUIApplication) {
+        let select = app.buttons["select"].firstMatch
+        if !select.exists {
+            app.buttons["TopOverflowBarButtonItem"].firstMatch.tap()
+            XCTAssertTrue(select.waitForExistence(timeout: 5))
+        }
+        select.tap()
     }
 
     @MainActor
