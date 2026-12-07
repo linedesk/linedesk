@@ -51,8 +51,7 @@ enum DemoData {
                     ("Bring a 40-gallon replacement tank on the truck", false),
                     ("Ask Sarah for a photo of the leak", true)],
             assignee: "u_jenna", unread: true,
-            fields: [("Water heater", "40-gallon gas, about 12 years old"), ("Email", "sarah.whitfield@example.com")],
-            missing: ["callback_number"]),
+            fields: [("Water heater", "40-gallon gas, about 12 years old"), ("Email", "sarah.whitfield@example.com")]),
         DemoCall(id: "call_live", contact: nil, from: "+15035550147", minutesAgo: 0.7, seconds: 0, outcome: nil, live: true,
                  recording: false),
         DemoCall(
@@ -62,7 +61,7 @@ enum DemoData {
             steps: [("Check invoice #1042 and call Linda back", false)], unread: true),
         DemoCall(
             id: "call_tom", contact: "c_tom", from: "+15035550163", minutesAgo: 95, seconds: 4, outcome: "hangup",
-            title: "Missed call", summary: nil, assignee: "u_mike", recording: false),
+            title: "Missed call", summary: nil, assignee: "u_mike", recording: false, missing: ["reason"]),
         DemoCall(
             id: "call_david", contact: "c_david", from: "+15035550129", minutesAgo: 140, seconds: 182, outcome: "booked",
             title: "Furnace tune-up booked",

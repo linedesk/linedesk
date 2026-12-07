@@ -40,7 +40,6 @@ final class AppUITests: XCTestCase {
 
         // Further down: the caller with "From this call · Keep" for the email, and the text Maya sent.
         let page = app.descendants(matching: .any)["callPage"].firstMatch
-        XCTAssertTrue(app.descendants(matching: .any)["missing-callback_number"].exists)
         page.swipeUp()
         XCTAssertTrue(app.buttons["openContact"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["keep-email"].exists)
