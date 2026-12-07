@@ -57,11 +57,17 @@ final class AppUITests: XCTestCase {
         shoot(app, "settings")
     }
 
-    /// The back button: in the navigation bar, or on the closed iPhone Duo in the strip at the side.
+    /// Back: the navigation bar's button, or on the closed iPhone Duo (its buttons sit in the strip at the side) a swipe.
     @MainActor
     private func goBack(_ app: XCUIApplication) {
         let inBar = app.navigationBars.buttons.element(boundBy: 0)
-        if inBar.exists { inBar.tap() } else { app.buttons["BackButton"].firstMatch.tap() }
+        if inBar.exists {
+            inBar.tap()
+        } else {
+            // The strip's buttons are not in the tree: the edge swipe goes back just the same.
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        }
     }
 
     /// Starts the app on the demo server and signs in with an email code.
