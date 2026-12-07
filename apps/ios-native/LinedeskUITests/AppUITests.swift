@@ -78,11 +78,12 @@ final class AppUITests: XCTestCase {
         shoot(app, "settings")
 
         // The member's own notification choices, under the push switch.
-        app.swipeUp()
-        XCTAssertTrue(app.switches["setupEmails"].waitForExistence(timeout: 10))
+        let setupEmails = app.switches["setupEmails"]
+        XCTAssertTrue(setupEmails.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !setupEmails.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
         sleep(1)
         shoot(app, "settings-notifications")
-        app.swipeDown()
+        for _ in 0..<4 where !app.buttons["insights"].isHittable { app.collectionViews.firstMatch.swipeDown() }
 
         // Insights: the demo business's last 30 days, then how calls ended and when people call.
         app.buttons["insights"].firstMatch.tap()
@@ -92,6 +93,9 @@ final class AppUITests: XCTestCase {
         app.swipeUp()
         sleep(1)
         shoot(app, "insights-more")
+        app.swipeUp()
+        sleep(1)
+        shoot(app, "insights-busy")
     }
 
     /// Back: the navigation bar's button, or on the closed iPhone Duo (its buttons sit in the strip at the side) a swipe.

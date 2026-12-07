@@ -230,7 +230,7 @@ private struct InsightsChart: View {
         let grouping = Insights.grouping(days: data.days)
         let cols = Insights.columns(data.daily, metric: metric, grouping: grouping, today: data.today)
         let every = Insights.tickEvery(cols.count)
-        let ticks = cols.enumerated().filter { (cols.count - 1 - $0.offset) % every == 0 }.map { $0.element.key }
+        let ticks = Set(cols.enumerated().filter { (cols.count - 1 - $0.offset) % every == 0 }.map { $0.element.key })
         let tickText = Dictionary(uniqueKeysWithValues: cols.map { ($0.key, $0.tick) })
         let axisName = L("insights.chart.axis")
         let countName = L("insights.chart.calls")
@@ -247,9 +247,11 @@ private struct InsightsChart: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: ticks) { value in
-                    AxisValueLabel {
-                        if let key = value.as(String.self) { Text(tickText[key] ?? "") }
+                // A label on about five columns, always the last; the others stay empty.
+                AxisMarks { value in
+                    AxisValueLabel(collisionResolution: .disabled) {
+                        Text(value.as(String.self).flatMap { ticks.contains($0) ? tickText[$0] : nil } ?? "")
+                            .fixedSize()
                     }
                 }
             }
