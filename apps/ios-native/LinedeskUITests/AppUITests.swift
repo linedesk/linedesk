@@ -77,11 +77,21 @@ final class AppUITests: XCTestCase {
         sleep(1)
         shoot(app, "settings")
 
-        // Insights: the demo business's last 30 days.
+        // The member's own notification choices, under the push switch.
+        app.swipeUp()
+        XCTAssertTrue(app.switches["setupEmails"].waitForExistence(timeout: 10))
+        sleep(1)
+        shoot(app, "settings-notifications")
+        app.swipeDown()
+
+        // Insights: the demo business's last 30 days, then how calls ended and when people call.
         app.buttons["insights"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["insightsSummary"].waitForExistence(timeout: 10))
         sleep(1)
         shoot(app, "insights")
+        app.swipeUp()
+        sleep(1)
+        shoot(app, "insights-more")
     }
 
     /// Back: the navigation bar's button, or on the closed iPhone Duo (its buttons sit in the strip at the side) a swipe.
