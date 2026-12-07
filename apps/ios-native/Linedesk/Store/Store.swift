@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// Everything the app shows, kept up to date from the server: the signed-in person, their workspace, and the synced
-/// tables (calls, contacts, transcripts, bookings, assistants, members). Reads come through read sync; writes go only
-/// through the action registry (`CallActions`), applied here first so the screen shows them at once (core rules 1-3).
+/// tables (calls, contacts, transcripts, bookings, texts sent, assistants, members). Reads come through read sync; writes
+/// go only through the action registry (`CallActions`), applied here first so the screen shows them at once (core rules 1-3).
 @MainActor
 @Observable
 final class Store {
@@ -20,6 +20,8 @@ final class Store {
     private(set) var contacts: [String: Contact] = [:]
     private(set) var segments: [String: [Segment]] = [:]
     private(set) var bookings: [Booking] = []
+    /// The texts the assistant sent callers, oldest first.
+    private(set) var texts: [TextMessage] = []
     /// Assistant names by id; the first is the workspace's main assistant.
     private(set) var assistants: [String: String] = [:]
     private var mainAssistant: String?
@@ -44,7 +46,8 @@ final class Store {
     init(api: APIClient, outboxFile: URL? = Outbox.defaultFile) {
         self.api = api
         auth = Auth(api: api)
-        streams = ["calls", "contacts", "assistants", "bookings", "transcript_segments", "workspace_members"]
+        streams = ["calls", "contacts", "assistants", "bookings", "transcript_segments", "workspace_members",
+                   "text_messages"]
             .map { ShapeStream(table: $0) }
         outbox = Outbox(file: outboxFile) { entry in
             _ = try await api.action(entry.action, entry.input, key: entry.id)
@@ -155,6 +158,7 @@ final class Store {
         contacts = [:]
         segments = [:]
         bookings = []
+        texts = []
         assistants = [:]
         members = []
         undoOffer = nil
@@ -174,6 +178,7 @@ final class Store {
             contacts = [:]
             segments = [:]
             bookings = []
+        texts = []
             assistants = [:]
             members = []
             undoOffer = nil
@@ -255,6 +260,8 @@ final class Store {
                 .mapValues { $0.sorted { $0.atMs < $1.atMs } }
         case "bookings":
             bookings = rows.compactMap(Booking.init(row:))
+        case "text_messages":
+            texts = rows.compactMap(TextMessage.init(row:)).sorted { $0.createdAt < $1.createdAt }
         case "assistants":
             let list = rows.compactMap { row -> (String, String, Date)? in
                 guard let id = row.string("id"), let name = row.string("name"), row.date("deleted_at") == nil else {

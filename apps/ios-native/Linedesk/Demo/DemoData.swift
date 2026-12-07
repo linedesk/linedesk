@@ -36,6 +36,10 @@ enum DemoData {
         var live = false
         var done = false
         var recording = true
+        /// The key facts of the summary (label, value).
+        var fields: [(String, String)] = []
+        /// What a message or call back lacks (`reason`, `callback_number`).
+        var missing: [String] = []
     }
 
     private static let calls: [DemoCall] = [
@@ -46,7 +50,9 @@ enum DemoData {
             steps: [("Call Sarah back before noon to send a tech today", false),
                     ("Bring a 40-gallon replacement tank on the truck", false),
                     ("Ask Sarah for a photo of the leak", true)],
-            assignee: "u_jenna", unread: true),
+            assignee: "u_jenna", unread: true,
+            fields: [("Water heater", "40-gallon gas, about 12 years old"), ("Email", "sarah.whitfield@example.com")],
+            missing: ["callback_number"]),
         DemoCall(id: "call_live", contact: nil, from: "+15035550147", minutesAgo: 0.7, seconds: 0, outcome: nil, live: true,
                  recording: false),
         DemoCall(
@@ -79,8 +85,8 @@ enum DemoData {
     ]
 
     private static let contacts: [[String: String]] = [
-        ["id": "c_sarah", "name": "Sarah Whitfield", "phone": "+15035550142", "address": "2418 SE Belmont St, Portland, OR",
-         "email": "sarah.whitfield@example.com"],
+        // No email yet: the call's key fact offers it ("From this call · Keep").
+        ["id": "c_sarah", "name": "Sarah Whitfield", "phone": "+15035550142", "address": "2418 SE Belmont St, Portland, OR"],
         ["id": "c_linda", "name": "Linda Park", "phone": "+15035550118", "company": "Park Dental"],
         ["id": "c_tom", "name": "Tom Alvarez", "phone": "+15035550163"],
         ["id": "c_david", "name": "David Chen", "phone": "+15035550129", "address": "731 NE Fremont St, Portland, OR"],
@@ -114,7 +120,8 @@ enum DemoData {
                     "started_at": ago(c.minutesAgo), "status": c.live ? "live" : "completed", "urgency": c.urgency,
                     "answered_by": "ai", "inbox_state": c.done ? "done" : "open", "unread": c.unread ? "true" : "false",
                     "spam_likely": c.outcome == "spam" ? "true" : "false", "assistant_id": "a_maya",
-                    "action_items": json(c.steps.map { ["text": $0.text, "done": $0.done] as [String: Any] }), "fields": "[]",
+                    "action_items": json(c.steps.map { ["text": $0.text, "done": $0.done] as [String: Any] }),
+                    "fields": json(c.fields.map { ["label": $0.0, "value": $0.1] }), "missing_info": json(c.missing),
                 ]
                 if !c.live { row["duration_sec"] = String(c.seconds); row["ended_at"] = ago(c.minutesAgo - Double(c.seconds) / 60) }
                 if let v = c.contact { row["contact_id"] = v }
@@ -136,8 +143,15 @@ enum DemoData {
         case "bookings":
             let tomorrow = Calendar.current.date(
                 bySettingHour: 9, minute: 0, second: 0, of: start.addingTimeInterval(86_400))!
+            let minutes = tomorrow.timeIntervalSince(start) / 60
             return [["id": "b_david", "call_id": "call_david", "contact_id": "c_david", "status": "confirmed",
-                     "start_at": ago(-tomorrow.timeIntervalSince(start) / 60)]]
+                     "start_at": ago(-minutes), "end_at": ago(-minutes - 60), "title": "Furnace tune-up · David Chen",
+                     "calendar_name": "Service visits"]]
+        case "text_messages":
+            return [["id": "t_sarah", "call_id": "call_sarah", "to_number": "+15035550142",
+                     "template_name": "Emergency service", "status": "sent", "created_at": ago(2),
+                     "body": "Brightwater Plumbing & Heating: Mike will call you back shortly to send a technician. "
+                        + "For anything urgent, call (503) 555-0100. Reply STOP to opt out."]]
         case "transcript_segments":
             var rows: [[String: Any]] = transcript.enumerated().map { i, line in
                 ["id": "s_sarah_\(i)", "call_id": "call_sarah", "speaker": line.0, "text": line.1, "at_ms": String(i * 9000)]

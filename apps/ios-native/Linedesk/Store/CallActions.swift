@@ -191,6 +191,12 @@ extension Store {
         if let name = patch["name"] { patch["name_source"] = name == .null ? .null : .string("member") }
         change("contact.update", input, table: "contacts", rowId: contact.id, patch: patch)
     }
+
+    /// Keep: saves a key fact of a call into the contact's empty field (contact.update with that one field).
+    func keep(_ field: SuggestedField, value: String, for contact: Contact) {
+        guard canEditContacts else { return }
+        apply(FactSuggestions.keep(field, value: value, contact: contact))
+    }
 }
 
 /// The member's own notifications in this workspace: `notifications.update` (packages/actions/src/notifications.ts),

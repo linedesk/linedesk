@@ -37,6 +37,9 @@ struct Call: Identifiable, Hashable {
     var summary: String?
     var actionItems: [ActionItem]
     var fields: [CallField]
+    /// What a message or call back lacks for the team to act on it (`reason`, `callback_number`); empty when nothing is
+    /// missing or the call is no message (the agent's after-call check).
+    var missingInfo: [String]
     /// `ai` or `human`.
     var answeredBy: String
     var recordingKey: String?
@@ -86,6 +89,7 @@ extension Call {
             guard let label = field["label"]?.stringValue, let value = field["value"]?.stringValue else { return nil }
             return CallField(label: label, value: value)
         }
+        missingInfo = (row.json("missing_info")?.arrayValue ?? []).compactMap(\.stringValue)
         answeredBy = row.string("answered_by") ?? "ai"
         recordingKey = row.string("recording_key")
         inboxState = row.string("inbox_state") ?? "open"
@@ -181,8 +185,12 @@ struct Booking: Identifiable, Hashable {
     var callId: String?
     var contactId: String?
     var startAt: Date
+    var endAt: Date
     /// `confirmed`, `rescheduled` or `cancelled`.
     var status: String
+    /// The event's title ("Repair visit · Sam Patel") and the calendar's name, as they were when booked.
+    var title: String?
+    var calendarName: String?
 }
 
 extension Booking {
@@ -190,7 +198,32 @@ extension Booking {
         guard let id = row.string("id"), let start = row.date("start_at") else { return nil }
         self.init(
             id: id, callId: row.string("call_id"), contactId: row.string("contact_id"), startAt: start,
-            status: row.string("status") ?? "confirmed")
+            endAt: row.date("end_at") ?? start, status: row.string("status") ?? "confirmed", title: row.string("title"),
+            calendarName: row.string("calendar_name"))
+    }
+}
+
+/// A text the assistant sent (or tried to send) the caller on a call (text_messages). Written by the server only.
+struct TextMessage: Identifiable, Hashable {
+    var id: String
+    var callId: String
+    var toNumber: String
+    /// The text's name on the assistant ("Online booking") and the exact words that went out (or would have).
+    var templateName: String
+    var body: String
+    /// `pending`, `sent`, `failed`, `opted_out` or `limited`.
+    var status: String
+    var createdAt: Date
+}
+
+extension TextMessage {
+    init?(row: Row) {
+        guard let id = row.string("id"), let callId = row.string("call_id"), let body = row.string("body") else {
+            return nil
+        }
+        self.init(
+            id: id, callId: callId, toNumber: row.string("to_number") ?? "", templateName: row.string("template_name") ?? "",
+            body: body, status: row.string("status") ?? "pending", createdAt: row.date("created_at") ?? .distantPast)
     }
 }
 

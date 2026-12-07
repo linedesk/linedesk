@@ -1,9 +1,10 @@
 import UIKit
 import XCTest
 
-/// Signs in against the demo server inside the app (`-stubServer`), opens a call, ticks a next step, opens More, steps to
-/// the next one, and takes the screenshots of inbox, call, its More menu, contacts, settings and insights. With
-/// SCREENSHOT_DIR set (TEST_RUNNER_SCREENSHOT_DIR for xcodebuild) they are also written there as PNG files.
+/// Signs in against the demo server inside the app (`-stubServer`), opens a call, scrolls to its details, ticks a next
+/// step, opens More, steps to the next one, and takes the screenshots of inbox, call, its details, its More menu,
+/// contacts, settings and insights. With SCREENSHOT_DIR set (TEST_RUNNER_SCREENSHOT_DIR for xcodebuild) they are also
+/// written there as PNG files.
 final class AppUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -36,6 +37,19 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["callBack"].exists)
         sleep(1)
         shoot(app, "call")
+
+        // Further down: the caller with "From this call · Keep" for the email, and the text Maya sent.
+        let page = app.descendants(matching: .any)["callPage"].firstMatch
+        XCTAssertTrue(app.descendants(matching: .any)["missing-callback_number"].exists)
+        page.swipeUp()
+        XCTAssertTrue(app.buttons["openContact"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["keep-email"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["sentText"].exists)
+        sleep(1)
+        shoot(app, "call-details")
+        page.swipeDown()
+        page.swipeDown()
+        XCTAssertTrue(app.buttons["step-0"].waitForExistence(timeout: 5))
 
         // Next steps tick off; the call has someone (Jenna), and More holds Assign, Mark urgent, Block and Delete.
         XCTAssertTrue(app.buttons["assignee"].exists)
@@ -168,6 +182,9 @@ final class AppUITests: XCTestCase {
         sarah.tap()
         XCTAssertTrue(app.staticTexts["Water heater leaking in the basement"].waitForExistence(timeout: 10))
         XCTAssertTrue(sarah.exists)
+        // The caller in the column at the right, with the call's email to keep.
+        XCTAssertTrue(app.descendants(matching: .any)["contactColumn"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["keep-email"].exists)
         sleep(1)
         shoot(app, "ipad")
 
