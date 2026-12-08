@@ -72,8 +72,7 @@ jobs:
     name: Release build${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && ', TestFlight' || '' }}
     needs: test
     # Use the runner image’s stable default Xcode for App Store Connect.
-    # Move to a standard runner with the iOS 27 SDK before the April 2027 requirement (ITMS-90725).
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
