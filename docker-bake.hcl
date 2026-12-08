@@ -1,6 +1,6 @@
 # The four images that the maintainers' staging and production deploys build, in one
 # `docker buildx bake -f docker-bake.hcl`: in parallel on one builder, sharing their stages; the workflows add a layer
-# cache per service in GitHub's Actions cache. The workflows set REGISTRY and TAG. Self-hosting and local builds don't use this file (docker-compose.yml).
+# cache per service in GHCR (linedesk-buildcache). The workflows set REGISTRY and TAG. Self-hosting and local builds don't use this file (docker-compose.yml).
 variable "REGISTRY" {
   default = "linedesk"
 }

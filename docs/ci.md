@@ -88,8 +88,9 @@ Pull request builds and self-hosted builds never get it.
 
 ### Build cache
 
-Each deploy workflow builds with its own layer cache in GitHub's Actions cache (`type=gha`, one scope per workflow,
-service and ISO week). A new week starts a new cache, so a poisoned layer lives at most a week; Run workflow of
+Each deploy workflow builds with its own layer cache in GHCR (`linedesk-buildcache:<staging|production>-<service>-<ISO
+week>`). A new week starts a new cache, so a poisoned layer lives at most a week; the staging cleanup deletes the
+caches of earlier weeks. Run workflow of
 `deploy-production.yml` with **rebuild** builds a release without staging's images.
 
 ### Zapier
