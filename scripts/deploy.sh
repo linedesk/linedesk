@@ -589,7 +589,9 @@ if grep -qx voice-link <<<"$stack_services"; then
     refuse_link "LINEDESK_VOICE_LINK_IP is '$link_ip', not a private IPv4 address (10/8, 172.16/12, 192.168/16, 100.64/10)"
   fi
   if [ "$(uname -s)" = Linux ]; then
-    link_dev=$(ip -4 -o addr show | awk -v ip="$link_ip" '{ split($4, a, "/") } a[1] == ip { print $2; exit }')
+    # awk reads all of ip's output (no early exit): an early exit can end ip with SIGPIPE, which pipefail and set -e
+    # turn into exit 141 of the whole deploy.
+    link_dev=$(ip -4 -o addr show | awk -v ip="$link_ip" '{ split($4, a, "/") } a[1] == ip && dev == "" { dev = $2 } END { print dev }')
     [ -n "$link_dev" ] || refuse_link "$link_ip is not an address of this server (is WireGuard up?)"
     grep -qw wireguard < <(ip -d link show dev "$link_dev") ||
       refuse_link "$link_ip is on $link_dev, which is not a WireGuard interface: the link is plain HTTP and must run inside WireGuard"
