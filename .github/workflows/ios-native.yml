@@ -38,7 +38,7 @@ jobs:
   test:
     name: Build, test, screenshots
     # Depot's macOS runner, but GitHub's for a pull request from a fork (our paid runners never run a fork's code).
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-macos-latest' || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,9 +71,9 @@ jobs:
   release:
     name: Release build${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && ', TestFlight' || '' }}
     needs: test
-    # macOS 27 image: App Store Connect wants the iOS 27 SDK from April 2027 (ITMS-90725). Its default Xcode, because the
-    # newest installed one can be a beta, which App Store Connect refuses. The tests stay on depot-macos-latest.
-    runs-on: depot-macos-27
+    # Use the runner image’s stable default Xcode for App Store Connect.
+    # Move to a standard runner with the iOS 27 SDK before the April 2027 requirement (ITMS-90725).
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

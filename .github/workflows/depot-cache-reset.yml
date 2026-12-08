@@ -20,7 +20,7 @@ concurrency:
 jobs:
   reset:
     if: github.repository == 'linedesk/linedesk'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     # The project tokens can also build into these caches: a secret of the environment build-cache, which only main
     # (the schedule and Run workflow on main) may use.
     environment: build-cache

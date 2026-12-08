@@ -58,7 +58,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.run_attempt > 1))
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: staging # SENTRY_WEB_SOURCEMAPS_TOKEN; only main
     timeout-minutes: 30
     permissions:
@@ -144,7 +144,7 @@ jobs:
   deploy:
     needs: images
     if: github.repository == 'linedesk/linedesk' && needs.images.outputs.skip != 'true'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: staging # the deploy key, the hosts and the site address; only main
     # The pull, the update and, when LiveKit, SIP, Redis or Postgres changed and calls are running, up to 30 minutes
     # for a moment without calls (the old voice agent finishes its calls in the background).
@@ -258,7 +258,7 @@ jobs:
   cleanup:
     needs: [images, deploy]
     if: always() && needs.images.result == 'success' && needs.images.outputs.skip != 'true' && vars.STAGING_MODE != 'dev'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       packages: write

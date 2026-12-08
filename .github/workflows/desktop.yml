@@ -60,9 +60,7 @@ jobs:
     name: macOS
     # Not on a release pull request (main → production): the same code was built and tested on main.
     if: github.event_name != 'pull_request' || github.base_ref != 'production'
-    # Depot's macOS runner in our repo (CI_RUNNER is set); GitHub's runner for fork PRs and copies without Depot. Depot's
-    # runner has no screen session: the whole-screen shots (`*-screen.png`) are skipped there, the window shots stay.
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER && 'depot-macos-latest' || 'macos-15' }}
+    runs-on: macos-15
     # The signing keys (MAC_CSC_P12_B64, MAC_CSC_PASSWORD) live in this environment, which only main may use (a
     # push or a run by hand); a pull request runs without it and builds the ad-hoc signed app.
     environment: ${{ github.event_name != 'pull_request' && 'mac-signing' || '' }}
@@ -180,8 +178,7 @@ jobs:
   windows:
     name: Windows
     if: github.event_name != 'pull_request' || github.base_ref != 'production'
-    # Depot's Windows runner in our repo (CI_RUNNER is set); GitHub's runner for fork PRs and copies without Depot.
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER && 'depot-windows-2025' || 'windows-2025' }}
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

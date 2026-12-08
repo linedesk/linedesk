@@ -57,7 +57,7 @@ jobs:
   # Pulled by digest on the server, so the registry tag is only a label.
   images:
     if: github.repository == 'linedesk/linedesk'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: production # SENTRY_WEB_SOURCEMAPS_TOKEN; only the branch production
     timeout-minutes: 30
     permissions:
@@ -211,7 +211,7 @@ jobs:
   tag:
     needs: images
     if: github.repository == 'linedesk/linedesk'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
@@ -235,7 +235,7 @@ jobs:
   deploy:
     needs: [images, tag]
     if: github.repository == 'linedesk/linedesk'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: production # the deploy key and the hosts; only the branch production
     # Up to 30 minutes for the passkey OK, the pull, the update and, when LiveKit, SIP, Redis or Postgres changed and
     # calls are running, up to 30 minutes for a moment without calls (the old voice agent finishes its calls in the
