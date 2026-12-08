@@ -9,6 +9,8 @@ import { useAssistantName, useAssistantNameOrNull, useContact } from '../store.t
 import { clock, parseTs } from '../time.ts'
 import { AppLink, appLink } from '../ui/AppLink.tsx'
 import { Button, Icon } from '../ui/kit.tsx'
+import type { InsightFilter, InsightMetric } from '../insights/drilldown.ts'
+import { spanLabel } from '../insights/insightsModel.ts'
 import { useElapsed } from '../ui/LiveIndicator.tsx'
 import { SkeletonText } from '../ui/LoadStates.tsx'
 import { SearchButton, SearchField } from '../ui/listPage.tsx'
@@ -18,6 +20,8 @@ import { useGoLiveStepsVisible } from './GoLiveChecklist.tsx'
 import { notAnsweringWhy, presenceSaidByChecklist, voiceFailing, voiceFix, voiceNotSetUp } from './goLive.ts'
 
 export type InboxHeadProps = {
+  insight?: InsightFilter
+  insightReady?: boolean
   tab: InboxTab
   setTab: (tab: InboxTab) => void
   counts: Record<InboxTab, number>
@@ -242,6 +246,15 @@ export function InboxHead({
   ...p
 }: InboxHeadProps & { resultCount: number; menu?: ReactNode; bulk?: BulkActions }) {
   const t = useT()
+  const metricLabels: Record<InsightMetric, MessageKey> = {
+    answered: msg('insights.number.answered'),
+    missed: msg('insights.number.missed'),
+    booked: msg('insights.number.booked'),
+    messages: msg('insights.number.messages'),
+    transferred: msg('insights.outcomes.transferred'),
+    other: msg('insights.outcomes.other'),
+    spam: msg('insights.outcomes.spam'),
+  }
   const title = modeTitle[p.tab]
   const mode = p.tab === 'member' && p.memberName ? t('inbox.view.member', { name: p.memberName }) : title && t(title)
   if (bulk && bulk.count > 0)
@@ -254,7 +267,22 @@ export function InboxHead({
   return (
     <div className="ib-head">
       {menu}
-      {p.search !== null ? (
+      {p.insight ? (
+        <div className="ib-mode">
+          <Button size="sm" variant="ghost" icon="left" onClick={() => p.setTab('all')}>
+            {t('inbox.view.all')}
+          </Button>
+          <span role="status" data-insight-count={p.insightReady ? resultCount : undefined}>
+            {p.insightReady
+              ? t('insights.drilldown.results', {
+                  metric: t(metricLabels[p.insight.metric]),
+                  count: resultCount,
+                  span: spanLabel(p.insight.from, p.insight.to),
+                })
+              : t('insights.drilldown.loading')}
+          </span>
+        </div>
+      ) : p.search !== null ? (
         <SearchField
           id={SEARCH_INPUT_ID}
           value={p.search}
@@ -279,8 +307,8 @@ export function InboxHead({
           <Tabs tab={p.tab} setTab={p.setTab} counts={p.counts} />
         </>
       )}
-      {p.search === null && p.trialEndsAt && <TrialStatus endsAt={p.trialEndsAt} />}
-      {p.search === null && (
+      {!p.insight && p.search === null && p.trialEndsAt && <TrialStatus endsAt={p.trialEndsAt} />}
+      {!p.insight && p.search === null && (
         <div className="ib-right">
           <Presence liveCall={p.liveCall} onOpen={p.onOpen} canFixVoice={p.canFixVoice} />
           <SearchButton label={t('inbox.search.label')} onClick={p.onSearch} />
