@@ -218,6 +218,41 @@ export const inboundMilliCentsPerMin = (country: string, numberType?: CoverageNu
 /** The carrier's inbound price a minute that the plan's minute price covers, in thousandths of a cent (1¢). */
 export const INBOUND_INCLUDED_MILLICENTS_PER_MIN = 1000
 
+/** What a business pays for one number type of a country: the monthly price and the inbound surcharge a minute. */
+export type CoverageCharge = { monthlyCents: number; surchargeMilliCents: number }
+
+/**
+ * What a business pays in a country, per number type it can order (the row's own type and its `others`); empty when
+ * no number is sold there. Only this counts as a price change of the carrier data: stock, requirements and the
+ * carrier's upfront price are information and never wait for an admin's approval.
+ */
+export function coverageCharges(
+  row: CountryCoverageRow | null | undefined,
+  includedMilliCents = INBOUND_INCLUDED_MILLICENTS_PER_MIN,
+): Partial<Record<CoverageNumberType, CoverageCharge>> {
+  if (!row || row.tier === 'foreign' || row.monthlyCents === null || row.inboundMilliCentsPerMin === null) return {}
+  const charge = (monthlyCents: number, inbound: number) => ({
+    monthlyCents,
+    surchargeMilliCents: Math.max(0, inbound - includedMilliCents),
+  })
+  const charges: Partial<Record<CoverageNumberType, CoverageCharge>> = {}
+  for (const other of row.others ?? [])
+    charges[other.numberType] = charge(other.monthlyCents, other.inboundMilliCentsPerMin)
+  charges[row.numberType] = charge(row.monthlyCents, row.inboundMilliCentsPerMin)
+  return charges
+}
+
+/** The number types whose charge differs between two rows of a country, in COVERAGE_NUMBER_TYPES order. */
+export const changedChargeTypes = (
+  before: CountryCoverageRow | null | undefined,
+  after: CountryCoverageRow | null | undefined,
+  includedMilliCents = INBOUND_INCLUDED_MILLICENTS_PER_MIN,
+): CoverageNumberType[] => {
+  const a = coverageCharges(before, includedMilliCents)
+  const b = coverageCharges(after, includedMilliCents)
+  return COVERAGE_NUMBER_TYPES.filter(type => JSON.stringify(a[type] ?? null) !== JSON.stringify(b[type] ?? null))
+}
+
 /** The surcharge a minute, in micro-dollars, of a carrier inbound price of `milliCents` a minute: its share above 1¢. */
 export const surchargeMicrosOf = (milliCents: number | null | undefined): number =>
   Math.max(0, (milliCents ?? 0) - INBOUND_INCLUDED_MILLICENTS_PER_MIN) * 10

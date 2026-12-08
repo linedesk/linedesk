@@ -67,9 +67,7 @@ describe('country coverage refresh', () => {
   test('a proposal changes nothing until an admin approves the one they saw', async () => {
     const builtIn = numberMonthlyCents('US')
     const readAt = '2026-12-05T03:43:00.000Z'
-    await db
-      .insert(instance_settings)
-      .values({ key: PENDING_KEY, value: JSON.stringify({ readAt, rows: dearerUs() }) })
+    await db.insert(instance_settings).values({ key: PENDING_KEY, value: JSON.stringify({ readAt, rows: dearerUs() }) })
     expect(numberMonthlyCents('US')).toBe(builtIn)
     const proposal = await pendingProposal()
     expect(proposal?.changes.map(c => c.country)).toEqual(['US'])
@@ -84,13 +82,41 @@ describe('country coverage refresh', () => {
   test('a discarded proposal keeps the prices in use', async () => {
     const builtIn = numberMonthlyCents('US')
     const readAt = '2026-12-05T03:43:00.000Z'
-    await db
-      .insert(instance_settings)
-      .values({ key: PENDING_KEY, value: JSON.stringify({ readAt, rows: dearerUs() }) })
+    await db.insert(instance_settings).values({ key: PENDING_KEY, value: JSON.stringify({ readAt, rows: dearerUs() }) })
     expect(await db.transaction(tx => decideProposal(tx, readAt, false, 'admin'))).toBe(true)
     expect(numberMonthlyCents('US')).toBe(builtIn)
     expect(await pendingProposal()).toBeNull()
     expect(await readStoredCoverage()).toBeNull()
+  })
+
+  test('only price changes wait for an admin: stock and requirements go into use by themselves', async () => {
+    const builtIn = currentRows()
+    const us = builtIn.US
+    if (!us || us.tier === 'foreign') throw new Error('the built-in data sells US numbers')
+    const details = { ...builtIn, US: { ...us, inStockAtRead: !us.inStockAtRead, requirements: us.requirements + 1 } }
+    expect(coverageChanges(builtIn, details)).toEqual([])
+    const readAt = '2026-12-05T03:43:00.000Z'
+    // A proposal with no price change (made before only prices counted) is nothing to decide.
+    await db.insert(instance_settings).values({ key: PENDING_KEY, value: JSON.stringify({ readAt, rows: details }) })
+    expect(await pendingProposal()).toBeNull()
+  })
+
+  test('a changed price of another number type of the country counts', () => {
+    const rows = currentRows()
+    const code = Object.keys(rows).find(c => {
+      const r = rows[c]
+      return (
+        r && r.tier !== 'foreign' && r.monthlyCents !== null && r.inboundMilliCentsPerMin !== null && r.others?.length
+      )
+    })
+    const row = code ? rows[code] : undefined
+    if (!code || !row || row.tier === 'foreign' || !row.others?.length) throw new Error('the built-in data has others')
+    const [first, ...rest] = row.others
+    const dearer = {
+      ...rows,
+      [code]: { ...row, others: [{ ...first!, monthlyCents: first!.monthlyCents + 100 }, ...rest] },
+    }
+    expect(coverageChanges(rows, dearer).map(c => c.country)).toEqual([code])
   })
 
   test('the email lists the changed countries with the prices before and after', () => {
@@ -98,7 +124,9 @@ describe('country coverage refresh', () => {
     const alert = countryPricesProposedAlert(changes, '2026-12-05T03:43:00.000Z', 1000)('en')
     expect(alert.subject).toBe('Carrier prices changed in 1 country: approve?')
     const list = alert.blocks.find(b => b.kind === 'list')
-    expect(list?.kind === 'list' && list.items[0]).toMatch(/^United States: local \$[\d.]+, no surcharge → local \$1\.50, no surcharge$/)
+    expect(list?.kind === 'list' && list.items[0]).toMatch(
+      /^United States: local \$[\d.]+, no surcharge → local \$1\.50, no surcharge$/,
+    )
   })
 
   test('GET /v1/countries: public, from any origin, at the prices in use', async () => {
