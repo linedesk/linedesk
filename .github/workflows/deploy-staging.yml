@@ -44,8 +44,8 @@ env:
 jobs:
   # Builds the images of the run's commit (a push) or the newest main and pushes them to GHCR as ghcr.io/<owner>/linedesk-<service>:<commit>,
   # then waits for CI of the commit.
-  # All four at once on a Depot builder (docker-bake.hcl) with the layer cache of the Depot project linedesk-staging,
-  # so an unchanged service is rebuilt from cache into the same image and the server leaves it running.
+  # All four at once with `docker buildx bake` (docker-bake.hcl) on GitHub's runner, with staging's layer cache in the
+  # Actions cache, so an unchanged service is rebuilt from cache into the same image and the server leaves it running.
   # SOURCE_DATE_EPOCH fixes the image timestamps for the same reason; in api and agent it also fixes the files' times
   # (docker-bake.hcl, rewrite-timestamp), so unchanged node_modules keep their layer after a cache miss (LIN-570).
   # Not in web and proxy: Caddy uses the files' times for ETags.
@@ -65,7 +65,6 @@ jobs:
       contents: read
       actions: read # CI's run of this commit
       packages: write
-      id-token: write # Depot's login (OIDC; the project trusts linedesk/linedesk)
     # One line for every start (push, CI re-run, Run workflow): a started build is never cancelled (LIN-685), a waiting
     # one gives way to a newer waiting one, and builds (so deploys) follow each other in order. A CI re-run start in the
     # same line cannot overtake an older push run and be rolled back by it; it builds the newest main.
@@ -86,15 +85,15 @@ jobs:
       - name: The commit this run builds
         id: newest
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: env.BUILD_IMAGES == 'true'
-        with:
-          version: 2.103.10 # the Depot CLI, pinned: this job has OIDC and packages: write
+      # The GitHub Actions cache (type=gha) needs the runner's cache token in the build's environment.
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+        if: env.BUILD_IMAGES == 'true'
       - name: Build and push the images
         if: env.BUILD_IMAGES == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          DEPOT_PROJECT_ID: ttv030fjc2 # linedesk-staging
           # The web image's source maps go to Sentry (docs/ci.md, "Sentry source maps"); without the secret, skipped.
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_WEB_SOURCEMAPS_TOKEN }}
         run: |
@@ -104,7 +103,14 @@ jobs:
           if [ -n "$SENTRY_AUTH_TOKEN" ]; then
             sentry=(--set web.secrets=id=sentry_auth_token,env=SENTRY_AUTH_TOKEN --set web.args.SENTRY_ORG=linedesk --set web.args.SENTRY_PROJECT=linedesk-web)
           fi
-          depot bake -f docker-bake.hcl --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" \
+          # One layer cache per service in GitHub's Actions cache, new every ISO week: a poisoned layer lives at most a
+          # week ("Build cache" in docs/ci.md).
+          week=$(date -u +%G-w%V) cache=()
+          for service in $IMAGES; do
+            cache+=(--set "$service.cache-from=type=gha,scope=staging-$service-$week"
+              --set "$service.cache-to=type=gha,mode=max,scope=staging-$service-$week")
+          done
+          docker buildx bake -f docker-bake.hcl --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" "${cache[@]}" \
             --metadata-file "$RUNNER_TEMP/images.json" --push
           # The digests, for a release of the same files (deploy-production.yml uses these images, not a new build).
           printf 'commit=%s\n' "$(git rev-parse HEAD)" > staging-images.txt

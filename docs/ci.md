@@ -13,7 +13,6 @@ always runs GitHub-hosted, never on our runners or Depot. The deploys of the hos
 | `deploy-staging.yml` | every push to `main` (deploys once `ci.yml` of the commit passed), by hand | builds the images, then the staging server checks and deploys the commit ("Deploys"). |
 | `deploy-production.yml` | a push to `production` (merging the release pull request), by hand with an existing tag | images (staging's of the same files when there are any), the release tag, then the production server checks and deploys it ("Production deploys"). |
 | `zapier.yml` | after a production deploy, by hand with a tag | pushes the Zapier app when the release changed it ("Zapier"). |
-| `depot-cache-reset.yml` | weekly, by hand | empties the Depot build caches ("Build cache"). |
 | `mobile.yml`, `desktop.yml`, `ios-native.yml` | pull requests and pushes to `main` that change the apps | build and test the apps; on `main`, `mobile.yml` also uploads the store builds. |
 
 ## Branches
@@ -50,8 +49,8 @@ docs/commands.md, "Agent-style browser test".
 
 ## Deploys
 
-Staging and production run the images the workflows build (`depot bake -f docker-bake.hcl` on Depot runners, pushed
-to GHCR). The servers trust nothing the workflow sends: each deploy key's only command is a receiver that fetches this
+Staging and production run the images the workflows build (`docker buildx bake -f docker-bake.hcl` on GitHub's runners,
+pushed to GHCR). The servers trust nothing the workflow sends: each deploy key's only command is a receiver that fetches this
 repository itself, checks the commit, the workflow run and the image digests, and pulls the images by digest
 (`scripts/receive-staging.sh`, `scripts/receive-release.sh`; their tests run in `ci.yml`).
 
@@ -62,7 +61,6 @@ The secrets live in GitHub environments, never in the files, and only the branch
 | `staging` | `main` | `deploy-staging.yml` (`images`, `deploy`) | S: `STAGING_DEPLOY_KEY`, `STAGING_HOST`, `STAGING_KNOWN_HOSTS`, `STAGING_VOICE_HOSTS`, `STAGING_VOICE_KNOWN_HOSTS`, `STAGING_URL`, `SENTRY_WEB_SOURCEMAPS_TOKEN`; V: `STAGING_RECEIVER` |
 | `production` | `production` | `deploy-production.yml` (`images`, `deploy`) | S: `PRODUCTION_DEPLOY_KEY`, `PRODUCTION_HOST`, `PRODUCTION_KNOWN_HOSTS`, `PRODUCTION_VOICE_HOSTS`, `PRODUCTION_VOICE_KNOWN_HOSTS`, `SENTRY_WEB_SOURCEMAPS_TOKEN` |
 | `zapier` | `main` | `zapier.yml` | S: `ZAPIER_DEPLOY_KEY`; V: `ZAPIER_APP_ID` |
-| `build-cache` | `main` | `depot-cache-reset.yml` | S: `DEPOT_PRODUCTION_CACHE_TOKEN`, `DEPOT_STAGING_CACHE_TOKEN` |
 
 Repository variables: `CI_RUNNER` (our runners for pushes and pull requests from this repository's branches),
 `STAGING_MODE` (`dev`: no images). The app workflows keep their signing keys as repository secrets (pull requests
@@ -90,9 +88,9 @@ Pull request builds and self-hosted builds never get it.
 
 ### Build cache
 
-Each deploy workflow builds with the layer cache of its own Depot project (OIDC login, `id-token: write`; the projects
-trust this repository). `depot-cache-reset.yml` empties both caches every Monday, so a poisoned layer lives at most a
-week; Run workflow of `deploy-production.yml` with **rebuild** builds a release without staging's images.
+Each deploy workflow builds with its own layer cache in GitHub's Actions cache (`type=gha`, one scope per workflow,
+service and ISO week). A new week starts a new cache, so a poisoned layer lives at most a week; Run workflow of
+`deploy-production.yml` with **rebuild** builds a release without staging's images.
 
 ### Zapier
 
