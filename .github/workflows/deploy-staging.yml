@@ -283,9 +283,11 @@ jobs:
             gh api --paginate "$packages/$1/versions?per_page=100" | jq -s 'add' | jq -r "$2" |
               while read -r id; do gh api -X DELETE "$packages/$1/versions/$id" --silent; done
           }
-          # The layer caches of earlier weeks (the build writes <env>-<service>-<ISO week>).
-          week=$(date -u +%G-w%V)
-          delete_versions linedesk-buildcache "map(select(any(.metadata.container.tags[]?; endswith(\"-$week\")) | not)) | .[].id" ||
+          # The layer caches older than last week (the build writes <env>-<service>-<ISO week>; last week's stays for a
+          # build that started before Monday 00:00 UTC).
+          week=$(date -u +%G-w%V) prev=$(date -u -d '7 days ago' +%G-w%V)
+          delete_versions linedesk-buildcache \
+            "map(select(any(.metadata.container.tags[]?; endswith(\"-$week\") or endswith(\"-$prev\")) | not)) | .[].id" ||
             echo "::warning::could not clean linedesk-buildcache"
           for service in $IMAGES; do
             delete_versions "linedesk-$service" "sort_by(.created_at) | reverse | .[$KEEP_IMAGE_VERSIONS:][]
