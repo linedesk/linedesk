@@ -156,7 +156,7 @@ release=''
 # the new value alone does not replace it (an unchanged agent is not replaced).
 release_of() {
   local container
-  container=$(containers_of "$1" | head -1)
+  container=$(first_container "$1")
   if [ -n "$container" ] && [ "$(docker inspect -f '{{.Image}}' "$container")" = \
     "$(docker image inspect -f '{{.Id}}' "$(docker inspect -f '{{.Config.Image}}' "$container")" 2>/dev/null)" ]; then
     docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container" | sed -n 's/^SENTRY_RELEASE=//p'
@@ -178,6 +178,14 @@ clean_up() {
 containers_of() {
   docker ps -q --no-trunc --filter "label=com.docker.compose.project=$PROJECT" \
     --filter "label=com.docker.compose.service=$1" --filter label=com.docker.compose.oneoff=False
+}
+
+# The first container of service $1, or nothing. Not `containers_of | head -1`: head may exit before docker has
+# written everything, and SIGPIPE with pipefail and set -e would end the deploy with exit 141.
+first_container() {
+  local ids
+  ids=$(containers_of "$1") || return
+  printf '%s\n' "${ids%%$'\n'*}"
 }
 
 # Of the services given, the ones whose running container `docker compose up` would recreate (new image or
@@ -207,7 +215,7 @@ would_recreate() {
 # image builds), so they match what `docker compose up -d` would recreate.
 is_current() {
   local container
-  container=$(containers_of "$1" | head -1)
+  container=$(first_container "$1")
   [ "$(docker inspect -f '{{.Image}}' "$container")" = \
     "$(docker image inspect -f '{{.Id}}' "$(docker inspect -f '{{.Config.Image}}' "$container")")" ] &&
     ! grep -q Recreate <<<"$(docker compose up --dry-run -d --no-build --no-deps "$1" 2>&1)"
@@ -278,7 +286,8 @@ roll() {
   fi
   log "$service: starting a new container next to the $count running"
   docker compose up -d --no-build --no-deps --no-recreate --scale "$service=$((count + 1))" "$service"
-  new=$(containers_of "$service" | grep -vxF "$old" | head -1 || true)
+  new=$(containers_of "$service" | grep -vxF "$old" || true) # grep reads all of it (no head -1: SIGPIPE)
+  new=${new%%$'\n'*}
   [ -n "$new" ] || { log "$service: no new container was started" >&2; exit 1; }
   if ! wait_healthy "$new"; then
     log "$service: keeping the old version; removing the new container"
@@ -333,7 +342,7 @@ call_services() {
 # deploy: the callers treat no answer as busy or unknown). Each script ends itself after 20 s.
 agent_node() {
   local agent
-  agent=$(containers_of agent | head -1)
+  agent=$(first_container agent)
   if [ -n "$agent" ]; then
     docker exec -i "$agent" node - 2>/dev/null || true
   else
@@ -346,7 +355,7 @@ live_calls() {
   if ! grep -qx postgres <<<"$SERVICES"; then
     # The running LiveKit's start (Unix seconds); unknown: 0, so no room is dropped for it.
     local id started=0
-    id=$(containers_of livekit | head -1)
+    id=$(first_container livekit)
     # Only with a container: `date -d ""` would give today's midnight and drop every call that started before it.
     [ -z "$id" ] || started=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$id" 2>/dev/null)" +%s 2>/dev/null) || started=0
     { echo "const LIVEKIT_STARTED = ${started:-0}"; cat <<'JS'; } | agent_node | tr -d '[:space:]'
@@ -408,7 +417,7 @@ check_sip_setup() {
 sip_cert_renewed() {
   grep -qx sip-cert <<<"$SERVICES" || return 1
   local sip cert started
-  sip=$(containers_of livekit-sip | head -1)
+  sip=$(first_container livekit-sip)
   [ -n "$sip" ] || return 1
   # shellcheck disable=SC2016 # SIP_HOST is the sip-cert container's own
   cert=$(docker compose exec -T sip-cert sh -c 'stat -c %Y "/data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/$SIP_HOST/$SIP_HOST.crt"' 2>/dev/null) || return 1
@@ -511,11 +520,11 @@ others() {
 # The proxy cannot run twice (it owns the published port), so a new Caddyfile is reloaded in place.
 update_proxy() {
   local container tries=0
-  container=$(containers_of proxy | head -1)
+  container=$(first_container proxy)
   if [ -z "$container" ] || ! same_settings proxy "$container"; then
     [ -z "$container" ] || log "proxy: its compose settings changed; recreating it (the site is unreachable for a few seconds)"
     docker compose up -d --no-build --no-deps proxy
-    container=$(containers_of proxy | head -1)
+    container=$(first_container proxy)
   fi
   # Compared with the file in the container, not the image: dev mode builds no new proxy image.
   if docker exec "$container" cat /etc/caddy/Caddyfile | cmp -s - docker/Caddyfile; then
