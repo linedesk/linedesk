@@ -28,6 +28,7 @@ export const noneBillingProvider: BillingProvider = {
   deleteCustomer: off,
   cancelSubscription: off,
   resumeSubscription: off,
+  endTrial: off,
   addInvoiceItem: off,
   findRechargeInvoice: off,
   stopRechargeInvoice: off,

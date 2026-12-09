@@ -113,7 +113,6 @@
   "api.checkout.number.trialLimit": "Tu prueba incluye un número. Puedes agregar más cuando tu plan haya empezado.",
   "api.checkout.otherSubscription": "Esta factura tiene otra suscripción. Pregunta a los administradores del servidor.",
   "api.checkout.ownerNoAccount": "el propietario de esta factura no tiene cuenta",
-  "api.checkout.partnerNoTrial": "White-label Cloud no tiene prueba gratuita. No se cobró nada; vuelve a iniciar el Checkout para pagar el plan.",
   "api.checkout.paymentNotCredited": "Este pago no se puede abonar. Pregunta a los administradores del servidor.",
   "api.checkout.paymentNotFinished": "Este pago aún no terminó.",
   "api.checkout.paymentRunning": "Todavía hay un pago en curso para esta factura. Inténtalo de nuevo en un minuto.",
