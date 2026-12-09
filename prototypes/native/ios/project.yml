@@ -1,0 +1,32 @@
+# Design versions of the native Linedesk iPhone app (SwiftUI, demo data only, no backend).
+# Generate the Xcode project with `xcodegen generate`, then run it in the simulator. Pick a version and a screen with
+# launch arguments: `-variant A|B|C|D` and `-screen inbox|call|contacts|settings`.
+name: LinedeskDesigns
+options:
+  bundleIdPrefix: ai.linedesk
+  deploymentTarget:
+    iOS: '26.0'
+  createIntermediateGroups: true
+targets:
+  LinedeskDesigns:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.linedesk.designs
+        PRODUCT_NAME: LinedeskDesigns
+        SWIFT_VERSION: '5.0'
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Linedesk
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        MARKETING_VERSION: '0.1'
+        CURRENT_PROJECT_VERSION: '1'
+        TARGETED_DEVICE_FAMILY: '1'
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: '-'
+        DEVELOPMENT_TEAM: ''
+        ENABLE_PREVIEWS: YES
