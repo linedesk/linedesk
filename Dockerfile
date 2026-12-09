@@ -9,7 +9,7 @@
 # The API is the last stage, so a platform that builds this file without a target (Railway, Render,
 # Dokku, ...) gets the API, never the empty dev-mode runtime. Keep it last.
 
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS base
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /app
@@ -81,7 +81,7 @@ RUN adduser -D -H -u 1000 caddy && chown -R caddy:caddy /data /config
 USER caddy
 
 # --- agent: the voice agent worker. Debian, not Alpine: its audio and WebRTC libraries ship glibc binaries. ---
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS agent-build
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS agent-build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /app
@@ -100,7 +100,7 @@ COPY . .
 # --- agent bundle: the worker, the job process and the LiveKit Agents SDK in a few files, so the worker and every
 # process it keeps warm for a call start in ~2 s of CPU instead of ~7 s (LIN-569). Same base and lockfile as
 # agent-build, so the packages it leaves in node_modules have the same paths there. ---
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS agent-bundle
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS agent-bundle
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /app
@@ -110,7 +110,7 @@ RUN --mount=type=cache,id=pnpm-glibc,target=/pnpm/store \
 COPY . .
 RUN node apps/agent/scripts/bundle.ts
 
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS agent
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS agent
 ENV NODE_ENV=production
 WORKDIR /app
 # node_modules first, right on the pinned base: a server unpacks a layer again when any layer below it changed, even
@@ -135,7 +135,7 @@ CMD ["node", "--enable-source-maps", "--experimental-async-context-frame", "dist
 # --- live: the runtime for dev mode (docker-compose.dev.yml). No code inside: api, web and agent run
 # from the source checkout mounted at /app and their node_modules live in a volume (docker/dev-run.mjs),
 # so a code change needs no new image. Debian like the agent, so one node_modules fits all three. ---
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS dev
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS dev
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
     && corepack enable && corepack prepare pnpm@10.34.9 --activate
@@ -144,7 +144,7 @@ WORKDIR /app
 # --- api runtime: the `api` target below (the default, see the top) and the base of the all-in-one `app` ---
 # Node runs the bundle from `api-bundle` (built from the TypeScript sources); the sources stay in the image for the
 # command-line scripts (`node apps/api/src/setup-code.ts`) and the files the bundle reads next to them.
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS api-runtime
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS api-runtime
 ENV NODE_ENV=production PORT=3100
 WORKDIR /app
 COPY --from=api-build --chown=node:node /app/node_modules ./node_modules
