@@ -564,8 +564,6 @@
   "calendar.field.email": "Correo electrónico",
   "calendar.field.name": "Nombre",
   "calendar.field.phone": "Teléfono",
-  "calendar.googleUnverified.body": "Google aún está revisando nuestra app, así que puede decir que no la ha verificado. Haz clic en «Configuración avanzada», luego en el enlace «Ir a …» y permite el acceso.",
-  "calendar.googleUnverified.title": "Puede que Google muestre una advertencia",
   "calendar.main": "Calendario principal",
   "calendar.maxWait": "Si el calendario tarda más de {seconds, plural, one {# segundo} many {# segundos} other {# segundos}} en responder, {name} le dice a quien llama que no pudo terminar eso y ofrece tomar un mensaje.",
   "calendar.mode.calendars": "Tus calendarios",

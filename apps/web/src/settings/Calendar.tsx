@@ -22,7 +22,7 @@ import { LinkButton } from '../ui/AppLink.tsx'
 import { SignInMark } from '../ui/brand-logos.tsx'
 import { Checkbox, RadioCard, Switch } from '../ui/controls.tsx'
 import { Card, Dialog, Input, FormField } from '../ui/form.tsx'
-import { Badge, Button, cx, Icon, Note } from '../ui/kit.tsx'
+import { Badge, Button, cx, Icon } from '../ui/kit.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
 import { Loading, SkeletonList, useLoadState } from '../ui/LoadStates.tsx'
 import { EditButton, List, ListEmpty, ListRow, MenuButton } from '../ui/list.tsx'
@@ -959,17 +959,6 @@ function AccountRow({ connection, children }: { connection: CalendarConnection; 
   )
 }
 
-/**
- * Google shows its "unverified app" warning until it approves the app's calendar access (LIN-933): says how to go on.
- * Remove it once Google has approved the app.
- */
-function GoogleUnverifiedNote() {
-  const t = useT()
-  return (
-    <Note title={t('settings.calendar.googleUnverified.title')}>{t('settings.calendar.googleUnverified.body')}</Note>
-  )
-}
-
 /** "Add account": one button, then the choice of provider (only those this install offers). */
 function AddAccount({ providers, busy, connect, blocked }: Connector) {
   const t = useT()
@@ -1106,7 +1095,6 @@ function Start({ name, showConnect, connector }: { name: string; showConnect: bo
       ) : (
         <>
           <ListEmpty>{t('settings.calendar.start.empty', { name })}</ListEmpty>
-          {showConnect && connector.providers?.includes('google') && <GoogleUnverifiedNote />}
           {showConnect && (
             <div className="cal-connect">
               {(connector.providers ?? []).map(p => (

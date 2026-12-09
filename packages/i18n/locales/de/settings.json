@@ -564,8 +564,6 @@
   "calendar.field.email": "E-Mail",
   "calendar.field.name": "Name",
   "calendar.field.phone": "Telefonnummer",
-  "calendar.googleUnverified.body": "Google prüft unsere App noch und meldet deshalb vielleicht, dass sie nicht überprüft ist. Klicke auf „Erweitert“, dann auf den Link „Weiter zu …“ und erlaube den Zugriff.",
-  "calendar.googleUnverified.title": "Google zeigt vielleicht eine Warnung",
   "calendar.main": "Hauptkalender",
   "calendar.maxWait": "Wenn der Kalender länger als {seconds, plural, one {# Sekunde} other {# Sekunden}} für eine Antwort braucht, sagt {name} dem Anrufer, dass das nicht geklappt hat, und bietet an, eine Nachricht aufzunehmen.",
   "calendar.mode.calendars": "Deine Kalender",

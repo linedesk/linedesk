@@ -5813,7 +5813,7 @@
     "admin.countryPrices.description": {
       "by": "ai",
       "out": "dcc993f3d4a1bfeb2fe31fc0e0152c2844a7e5a185188ec02fc7d9e15da31e6f",
-      "src": "8baa5733e3b3b175071d5ba7de65b078cb5643a46ff1c4dd7ecaf08cb6f1ace7"
+      "src": "82c667920fd921f9ad9fd237137cd5831675ddf2f89483ba06d32a5b68e4e713"
     },
     "admin.countryPrices.discard": {
       "by": "ai",
@@ -31655,16 +31655,6 @@
       "out": "b6b44c97f89cbc8dcb67239448d0ea2251c6f99412c3bb0e677f9a8db6f56755",
       "src": "63dceb8800b2dd4af9567a1f54f03b7c3dbdc27fac4799091ebfcc4928899ee5"
     },
-    "settings.calendar.googleUnverified.body": {
-      "by": "ai",
-      "out": "dc8a8524a1321467f6fc577c51b6d458c49350e00294a1f5e087f1dac2ac85d7",
-      "src": "357277185e5d5d441c9b7b7ddad1e78c2cbf8aa79408742f9f8d8501cbce17ce"
-    },
-    "settings.calendar.googleUnverified.title": {
-      "by": "ai",
-      "out": "63054455196af5ce6d4b5f892a1b736d85a5da4b2960252ef90ccce7467726f5",
-      "src": "4988c4ede92b7a86e956016279ef54af0f03c1337476034a174d46d9a60b3cb5"
-    },
     "settings.calendar.main": {
       "by": "ai",
       "out": "74b3e0e7eeeed5067ac706a71cf647d108f3247de71d71941426f1a98fc1c5b2",
@@ -50310,7 +50300,7 @@
     "admin.countryPrices.description": {
       "by": "ai",
       "out": "17ec5311be4603f5c373549466fa5706c0ae024bfa5fef4d7c5def030702991b",
-      "src": "8baa5733e3b3b175071d5ba7de65b078cb5643a46ff1c4dd7ecaf08cb6f1ace7"
+      "src": "82c667920fd921f9ad9fd237137cd5831675ddf2f89483ba06d32a5b68e4e713"
     },
     "admin.countryPrices.discard": {
       "by": "ai",
@@ -76152,16 +76142,6 @@
       "out": "f1186abd0b8bec580263d92f0b7ea2da7c8ee8b48a1b8f7f9a8d2b2d4a49e397",
       "src": "63dceb8800b2dd4af9567a1f54f03b7c3dbdc27fac4799091ebfcc4928899ee5"
     },
-    "settings.calendar.googleUnverified.body": {
-      "by": "ai",
-      "out": "c1087e658b07e8d41a04480057fecbe4ffe7817e7eec6965ee09036cacb2fb68",
-      "src": "357277185e5d5d441c9b7b7ddad1e78c2cbf8aa79408742f9f8d8501cbce17ce"
-    },
-    "settings.calendar.googleUnverified.title": {
-      "by": "ai",
-      "out": "449ec5111861014b265d60db3037ca3e8ce3fb7b4425c6a92edba16bccac8a40",
-      "src": "4988c4ede92b7a86e956016279ef54af0f03c1337476034a174d46d9a60b3cb5"
-    },
     "settings.calendar.main": {
       "by": "ai",
       "out": "4064ac0cda0f3d6c0c0a34a4553558ea5421672284685277aad58e4336af464d",
@@ -94807,7 +94787,7 @@
     "admin.countryPrices.description": {
       "by": "ai",
       "out": "c7bbc90e956bdb367cc75c6e15e33ad90b5c0cdf5ca1d45141834fc9ae2a8d90",
-      "src": "8baa5733e3b3b175071d5ba7de65b078cb5643a46ff1c4dd7ecaf08cb6f1ace7"
+      "src": "82c667920fd921f9ad9fd237137cd5831675ddf2f89483ba06d32a5b68e4e713"
     },
     "admin.countryPrices.discard": {
       "by": "ai",
@@ -120649,16 +120629,6 @@
       "out": "cc4c424b571fc3544531b9b278483b56d8bdf23dfae3d7d86994f682f366e871",
       "src": "63dceb8800b2dd4af9567a1f54f03b7c3dbdc27fac4799091ebfcc4928899ee5"
     },
-    "settings.calendar.googleUnverified.body": {
-      "by": "ai",
-      "out": "f8ab7e5059cc5562d1c1d587842c13db5a72aeb35c1845389dd8471259cc32ab",
-      "src": "357277185e5d5d441c9b7b7ddad1e78c2cbf8aa79408742f9f8d8501cbce17ce"
-    },
-    "settings.calendar.googleUnverified.title": {
-      "by": "ai",
-      "out": "b5a4d6d447414cfc65287d3074dbd6c988169659b68e1dab4e7a23a231dc5a0b",
-      "src": "4988c4ede92b7a86e956016279ef54af0f03c1337476034a174d46d9a60b3cb5"
-    },
     "settings.calendar.main": {
       "by": "ai",
       "out": "ad883ca9bc855172a6534f5c369812e5f6bae892c9c60cedc96e1e327ecccfc4",
@@ -139304,7 +139274,7 @@
     "admin.countryPrices.description": {
       "by": "ai",
       "out": "9951923173ad27ba64a7e664ab94713a8eb666e8c8aa72dbf77e2f2288e2993f",
-      "src": "8baa5733e3b3b175071d5ba7de65b078cb5643a46ff1c4dd7ecaf08cb6f1ace7"
+      "src": "82c667920fd921f9ad9fd237137cd5831675ddf2f89483ba06d32a5b68e4e713"
     },
     "admin.countryPrices.discard": {
       "by": "ai",
@@ -165146,16 +165116,6 @@
       "out": "ef912605d688bb015964cae42312b202ef27659213f19967b600fd3914d70164",
       "src": "63dceb8800b2dd4af9567a1f54f03b7c3dbdc27fac4799091ebfcc4928899ee5"
     },
-    "settings.calendar.googleUnverified.body": {
-      "by": "ai",
-      "out": "9a94bb24ad99094133ffe1451664bc61afd10dc4607daaafa55fa22208803fb4",
-      "src": "357277185e5d5d441c9b7b7ddad1e78c2cbf8aa79408742f9f8d8501cbce17ce"
-    },
-    "settings.calendar.googleUnverified.title": {
-      "by": "ai",
-      "out": "c50ef04441412c1cdcada5bc6287583d5ec5ccec3441dce7aca87fc38db7911a",
-      "src": "4988c4ede92b7a86e956016279ef54af0f03c1337476034a174d46d9a60b3cb5"
-    },
     "settings.calendar.main": {
       "by": "ai",
       "out": "f9aac88a0468c398daa1cfda9ca24369df5d4e64757b08053d2e7298f5ae1ca3",
@@ -183801,7 +183761,7 @@
     "admin.countryPrices.description": {
       "by": "ai",
       "out": "6161f23639311e052b9b26b258efe43fe018c3e982c7a7c6bb9d78a5b957cf32",
-      "src": "8baa5733e3b3b175071d5ba7de65b078cb5643a46ff1c4dd7ecaf08cb6f1ace7"
+      "src": "82c667920fd921f9ad9fd237137cd5831675ddf2f89483ba06d32a5b68e4e713"
     },
     "admin.countryPrices.discard": {
       "by": "ai",
@@ -209642,16 +209602,6 @@
       "by": "ai",
       "out": "2f151735cce73ad3b9e35c7da9467c84e8db5d616940856dab056adf1cc237ee",
       "src": "63dceb8800b2dd4af9567a1f54f03b7c3dbdc27fac4799091ebfcc4928899ee5"
-    },
-    "settings.calendar.googleUnverified.body": {
-      "by": "ai",
-      "out": "b38c5d1c6372c310751dcee0a9ea267c163f34460300e5c982fd449b91f785fd",
-      "src": "357277185e5d5d441c9b7b7ddad1e78c2cbf8aa79408742f9f8d8501cbce17ce"
-    },
-    "settings.calendar.googleUnverified.title": {
-      "by": "ai",
-      "out": "5b59a88ade8c9dc4a9c016f985c1b20e336a1da4462fedf5dc4e1b7a9a01e3f0",
-      "src": "4988c4ede92b7a86e956016279ef54af0f03c1337476034a174d46d9a60b3cb5"
     },
     "settings.calendar.main": {
       "by": "ai",
