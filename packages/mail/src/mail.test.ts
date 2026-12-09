@@ -316,6 +316,20 @@ describe('Gmail', () => {
     expect(retryWaitMs(0, null)).toBeGreaterThanOrEqual(15_000)
     expect(retryWaitMs(2, null)).toBeGreaterThanOrEqual(60_000)
   })
+  test("the wait handles Retry-After as an HTTP date", () => {
+  const futureDate = new Date(Date.now() + 30_000).toUTCString()
+
+  expect(retryWaitMs(0, futureDate)).toBeGreaterThan(0)
+  expect(retryWaitMs(0, futureDate)).toBeLessThanOrEqual(30_000)
+})
+  test("does not wait for an HTTP date in the past", () => {
+  const pastDate = new Date(Date.now() - 30_000).toUTCString()
+  expect(retryWaitMs(0, pastDate)).toBe(0)
+})
+
+  test("falls back for an invalid HTTP date", () => {
+  expect(retryWaitMs(0, "not-a-date")).toBeGreaterThanOrEqual(15_000)
+})
 
   test("the API being off in the app project is the app's failure, not the account's", async () => {
     const fetch: typeof globalThis.fetch = async () =>
