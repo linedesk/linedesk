@@ -26,7 +26,7 @@ Four tiles show the key numbers:
 - **Messages taken**: messages and callback requests.
 - **Missed**: nobody picked up, because the assistant wasn't running or wasn't set up.
 
-Click a tile to show that number in the chart below, per day, week or month. A bar for a day that is not over yet is marked **Not over yet**.
+Click a tile to show that number in the chart below, per day, week or month. Choose **Show calls** below the chart to open the matching individual calls in the inbox. The view uses the selected reporting dates and workspace time zone, including calls that are done or reminded. Counts may change as new call data arrives. Use **All** to return to the ordinary inbox. A bar for a day that is not over yet is marked **Not over yet**.
 
 ## What booked appointments are worth
 

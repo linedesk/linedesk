@@ -42,7 +42,8 @@ import { fmt } from '../i18n/format.ts'
 import { timeZoneLabel } from '../settings/timeZones.ts'
 import { type MessageKey, msg } from '@linedesk/i18n'
 import { T, useT } from '@linedesk/i18n/react'
-import { LinkButton } from '../ui/AppLink.tsx'
+import { AppLink, LinkButton } from '../ui/AppLink.tsx'
+import { insightHash } from './drilldown.ts'
 
 type Choice = InsightPeriod | 'custom'
 type Range = { from: string; to: string }
@@ -389,6 +390,11 @@ function Numbers({
         })}
       </div>
       <Chart data={data} metric={metric} />
+      <div className="in-drilldown">
+        <AppLink to={insightHash({ metric, from: data.from, to: data.to, zone: data.timeZone })}>
+          {t('insights.drilldown.show', { metric: t(NUMBERS.find(n => n.key === metric)!.label) })}
+        </AppLink>
+      </div>
     </section>
   )
 }
@@ -491,7 +497,13 @@ function Outcomes({ data }: { data: InsightsData }) {
             <li key={r.id}>
               <span>{LABEL[r.id]}</span>
               <span className="in-out-n">
-                <b>{fmt().number(r.value)}</b> · {fmt().number(r.value / total, { style: 'percent' })}
+                <AppLink
+                  to={insightHash({ metric: r.id, from: data.from, to: data.to, zone: data.timeZone })}
+                  title={t('insights.drilldown.show', { metric: LABEL[r.id] })}
+                >
+                  <b>{fmt().number(r.value)}</b>
+                </AppLink>{' '}
+                · {fmt().number(r.value / total, { style: 'percent' })}
               </span>
               <span className="in-track">
                 <span
