@@ -21,7 +21,7 @@ x-service: &service
 services:
   postgres:
     <<: *service
-    image: postgres:17@sha256:846a7ddaa67a4b354ae1d21087b683901aa6113a4ed626d3787cfbf6c85e3e07
+    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     # docker-compose.ports.yml and docker-compose.wal.yml repeat these arguments; change them there too.
     command: ["postgres", "-c", "wal_level=logical", "-c", "shared_buffers=64MB"]
     environment:
@@ -135,7 +135,7 @@ services:
   # on LIVEKIT_BIND_IP (default 127.0.0.1; 0.0.0.0 on a server).
   redis:
     <<: *service
-    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9.2.1-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
     # Only LiveKit reaches it (SIP and egress run in LiveKit's network): egress requests on it carry the
     # recording store's keys, and Redis has no password.
     # LiveKit keeps the SIP trunks and dispatch rules here (setup-sip): without a volume, a deploy that recreates
@@ -218,7 +218,7 @@ services:
 
   livekit-sip:
     <<: *service
-    image: livekit/sip:v1.23.0@sha256:26b5e320482c48d999073dfaf830666b1a312ad0f97d35ae67bd499659b9834e
+    image: livekit/sip:v1.27.0@sha256:483041e1d3ea54f8a9e3a65362f7a9ba2f01a9a2239a63b8ec97befba0910916
     network_mode: "service:livekit" # so it reaches LiveKit media on the advertised node IP
     user: "1000:1000"
     security_opt: [no-new-privileges:true]
