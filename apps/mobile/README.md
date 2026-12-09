@@ -34,26 +34,29 @@ and your own bundle ID, team and keys in the iOS and Android projects. Icons and
 Follow the [development setup](../../CONTRIBUTING.md#set-up) and leave `pnpm dev` running. Check that
 `http://localhost:5173` opens on your computer. In a second terminal, run the commands for your platform from `apps/mobile`.
 
-**Android emulator.** Use JDK 21 and put the Android SDK's `platform-tools` on your `PATH` for `adb`. Start an emulator,
-then forward its port 5173 to your computer so the app can use the same address.
+**Android emulator.** Use JDK 21 and Android SDK Platform 36. Set `ANDROID_HOME` to your SDK directory and add
+`$ANDROID_HOME/platform-tools` to your `PATH` for `adb`. Start an emulator and forward its port 5173 to your computer.
+Repeat the `adb reverse` command whenever you restart the emulator.
 
 ```sh
 adb reverse tcp:5173 tcp:5173
 LINEDESK_APP_URL=http://localhost:5173 pnpm exec cap sync android
-pnpm exec cap run android --no-sync
+(cd android && ./gradlew installDebug)
 ```
 
-The local Android build can sign in without Firebase. To test push notifications, supply your project's
-`android/app/google-services.json` before building.
+Open Linedesk on the emulator. The local Android build can sign in without Firebase. To test push notifications,
+supply your project's `android/app/google-services.json` before building.
 
-**iOS Simulator (macOS).** The simulator can reach your Mac at `localhost` directly. For this local build, add
-`localhost` to the `WKAppBoundDomains` array in `ios/App/App/Info.plist`. Choose an iPhone simulator when prompted.
+**iOS Simulator (macOS).** The simulator can reach your Mac at `localhost` directly. Add `localhost` to the
+`WKAppBoundDomains` array in `ios/App/App/Info.plist` for this run and remove it after testing. Choose an iPhone
+simulator when prompted.
 
 ```sh
 LINEDESK_APP_URL=http://localhost:5173 pnpm exec cap sync ios
-pnpm exec cap run ios --no-sync
+pnpm exec cap run ios --scheme App --no-sync
 ```
 
 Sign in with the email and password printed by `pnpm db:seed` to open the demo inbox. Provider sign-in, iOS universal
-links and Android App Links need the server's verified HTTPS address. See [local HTTPS setup](../../docs/local.md)
-to test those flows.
+links and Android App Links need a public HTTPS address. To use a [local HTTPS address](../../docs/local.md), sync
+with that `LINEDESK_APP_URL`, set its host in the Android manifest, iOS associated domains and `WKAppBoundDomains`,
+and configure the server's app IDs as described under [Build](#build).
