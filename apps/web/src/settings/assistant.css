@@ -727,6 +727,49 @@ a.as-chip:hover {
   font-weight: 500;
 }
 
+/* Settings > Assistant > Advanced: Interruptions, a segmented control of three levels (as the plan's Monthly / Yearly). */
+.as-segmented {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-hover);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.as-segmented button {
+  flex: 1 1 0;
+  min-height: 28px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.as-segmented button:hover:not(:disabled) {
+  color: var(--ink);
+}
+.as-segmented button.is-on {
+  color: var(--ink);
+  font-weight: 500;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+.as-segmented button:focus-visible {
+  outline: 2px solid var(--focus, var(--ink));
+  outline-offset: 1px;
+}
+.as-segmented button:disabled {
+  cursor: default;
+}
+.as-segmented-desc {
+  margin: 8px 0 0;
+}
+
 /* The time zone picker (TimeZonePicker): a search field on top of the list, each zone with its GMT offset and time now. */
 .tz {
   display: block;
