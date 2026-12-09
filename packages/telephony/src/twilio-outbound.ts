@@ -1,10 +1,9 @@
-// Outbound calls through Twilio for LiveKit SIP, in a business's own Twilio account: an Elastic SIP
-// trunk with a termination domain (`<name>-<random>.pstn.twilio.com`) and a credential list LiveKit
-// authenticates with. The counterpart of telnyx-outbound.ts, for warm transfers from a workspace that
-// brings its own Twilio account. Only objects with the given `linedesk-*` name are created or changed.
+// Outbound calls through Twilio for LiveKit SIP, in the install's or a workspace's Twilio account:
+// an Elastic SIP trunk with a termination domain (`<name>-<random>.pstn.twilio.com`) and a credential
+// list LiveKit authenticates with. Only objects with the given `linedesk-*` name are created or changed.
 // Which destinations the account may call is Twilio's Voice Geographic Permissions (account-wide, in the
 // console, never changed by Linedesk); Linedesk checks the number before it dials (its destination policy), and
-// twilioBlockedCountries tells which allowed countries the account still blocks, for Server admin.
+// twilioBlockedCountries tells setup-sip and Server admin which requested countries the account still blocks.
 import { randomBytes } from 'node:crypto'
 import { sipTlsFromEnv, TelephonyError } from './provider.ts'
 import type { OutboundSip } from './telnyx-outbound.ts'

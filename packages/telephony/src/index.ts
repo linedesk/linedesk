@@ -3,6 +3,7 @@ import { installCarrierName, sipTlsFromEnv, type TelephonyProvider } from './pro
 import { createTelnyxProvider } from './telnyx.ts'
 import { createTelnyxOutbound, type OutboundSip, TRANSFER_OUTBOUND_NAME, telnyxSpendLimits } from './telnyx-outbound.ts'
 import { createTwilioProvider } from './twilio.ts'
+import { createTwilioOutbound, TWILIO_OUTBOUND_NAME, twilioBlockedCountries } from './twilio-outbound.ts'
 
 export * from './provider.ts'
 export {
@@ -71,6 +72,15 @@ export {
 
 type Env = Record<string, string | undefined>
 
+function twilioCredentialsFromEnv(env: Env): { accountSid: string; authToken: string } {
+  const { TWILIO_ACCOUNT_SID: accountSid, TWILIO_AUTH_TOKEN: authToken } = env
+  if (!accountSid || !authToken) {
+    const missing = (['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'] as const).filter(key => !env[key])
+    throw new Error(`${missing.join(', ')} not set (needed for TELEPHONY_PROVIDER=twilio)`)
+  }
+  return { accountSid, authToken }
+}
+
 /**
  * The provider selected by TELEPHONY_PROVIDER. Without it the provider is `dev`, which never
  * reaches a carrier: buying numbers always takes an explicit choice. Throws naming a missing variable.
@@ -78,11 +88,7 @@ type Env = Record<string, string | undefined>
 export function telephonyProviderFromEnv(env: Env): TelephonyProvider {
   const name = env.TELEPHONY_PROVIDER || 'dev'
   if (name === 'dev') return devProvider
-  if (name === 'twilio') {
-    const missing = (['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'] as const).filter(key => !env[key])
-    if (missing.length) throw new Error(`${missing.join(', ')} not set (needed for TELEPHONY_PROVIDER=twilio)`)
-    return createTwilioProvider({ accountSid: env.TWILIO_ACCOUNT_SID!, authToken: env.TWILIO_AUTH_TOKEN! })
-  }
+  if (name === 'twilio') return createTwilioProvider(twilioCredentialsFromEnv(env))
   if (name === 'telnyx') {
     if (!env.TELNYX_API_KEY) throw new Error('TELNYX_API_KEY is not set')
     return createTelnyxProvider({ apiKey: env.TELNYX_API_KEY, publicKey: env.TELNYX_PUBLIC_KEY })
@@ -91,9 +97,8 @@ export function telephonyProviderFromEnv(env: Env): TelephonyProvider {
 }
 
 /**
- * The SIP credentials warm transfers dial out with, at the carrier TELEPHONY_PROVIDER names. Telnyx
- * only for now; Twilio (Elastic SIP Trunking) comes later. Creates or repairs the carrier side and
- * sets a new password each time.
+ * Creates or repairs the warm-transfer trunk at the carrier TELEPHONY_PROVIDER names and sets a new
+ * SIP password. Telnyx applies the destinations to its voice profile. Twilio uses account permissions.
  */
 export async function transferOutboundSipFromEnv(
   env: Env,
@@ -101,8 +106,16 @@ export async function transferOutboundSipFromEnv(
   destinations?: readonly string[],
 ): Promise<OutboundSip> {
   const name = env.TELEPHONY_PROVIDER || 'dev'
+  if (name === 'twilio') {
+    return createTwilioOutbound({
+      ...twilioCredentialsFromEnv(env),
+      name: installCarrierName(TWILIO_OUTBOUND_NAME, env.LINEDESK_CARRIER_SUFFIX ?? ''),
+      secure: sipTlsFromEnv(env),
+      fetch: doFetch,
+    }).ensureOutboundSip()
+  }
   if (name !== 'telnyx')
-    throw new Error(`warm transfer dials out through Telnyx only for now (TELEPHONY_PROVIDER is ${name})`)
+    throw new Error(`warm transfer needs Telnyx or Twilio (TELEPHONY_PROVIDER is ${name})`)
   if (!env.TELNYX_API_KEY) throw new Error('TELNYX_API_KEY is not set')
   return createTelnyxOutbound({
     apiKey: env.TELNYX_API_KEY,
@@ -112,4 +125,13 @@ export async function transferOutboundSipFromEnv(
     secure: sipTlsFromEnv(env),
     fetch: doFetch,
   }).ensureOutboundSip()
+}
+
+/** Reads the install's Twilio Voice Geographic Permissions for the requested destinations. */
+export function twilioBlockedCountriesFromEnv(
+  env: Env,
+  countries: readonly string[],
+  doFetch?: typeof fetch,
+): Promise<string[]> {
+  return twilioBlockedCountries({ ...twilioCredentialsFromEnv(env), fetch: doFetch }, countries)
 }

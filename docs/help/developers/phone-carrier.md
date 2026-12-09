@@ -49,6 +49,15 @@ From then on, the API keeps the trunk's numbers in step with the numbers in the 
 
 LiveKit takes calls only from the carriers' published signaling addresses (`LIVEKIT_SIP_ALLOWED_ADDRESSES`, default `telnyx twilio`). After a change, run `setup-sip` again.
 
+To set up warm transfers through the server's carrier account, add `--outbound` and pass all the numbers the trunk should serve. Set `TELEPHONY_PROVIDER` and supply the matching credentials in the command's environment (`TELNYX_API_KEY`, or `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`). For Twilio, the command reports which of the requested countries the account blocks.
+
+For example, with `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` exported in your shell:
+
+```sh
+docker compose run --rm -e TELEPHONY_PROVIDER=twilio -e TWILIO_ACCOUNT_SID -e TWILIO_AUTH_TOKEN \
+  agent node src/setup-sip.ts --outbound +15035550142
+```
+
 ## Buy or connect numbers
 
 Numbers belong to workspaces. In a workspace, an admin opens [Workspace settings › Phone numbers](app:workspace/phone) and clicks **Add number**, or picks a number already in the carrier account and clicks **Connect number**. See [Phone numbers](../phone-numbers.md).

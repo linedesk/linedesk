@@ -216,7 +216,7 @@ Target latencies: answer < 1 ring after forward, first agent word < 1.2 s, turn 
 - Why IP allowlists and not SIP digest (`authUsername`/`authPassword`) for both carriers: Twilio's trunk origination does not answer a digest challenge. Telnyx delivers to our FQDN connection, and neither the FQDN connection API nor Telnyx's LiveKit guide offers credentials for calls Telnyx sends out (its user name and password are for calls into Telnyx); a Telnyx credential connection only delivers calls to a registered SIP client, and LiveKit SIP does not register. A digest challenge would refuse every real call. The cost of the allowlist: when a carrier adds signaling addresses, calls from them are refused until the file is updated; the carriers announce such changes, and the `checked` dates say when the list was last compared.
 - Per-workspace carrier accounts (Telnyx or Twilio) send from the same published addresses as the install's account, so one list covers every workspace. A workspace's own phone system or SIP provider is not on this list: it has a trunk of its own with a password ("Own phone system" above).
 
-US practical notes: outbound needs a SIP trunk; Twilio needs Trust Hub + SHAKEN/STIR for A attestation; warm transfer needs the `linedesk-outbound` trunk (`setup-sip --outbound`, Telnyx for now); a cold transfer would need SIP REFER on the trunk (not used).
+US practical notes: outbound needs a SIP trunk; Twilio needs Trust Hub + SHAKEN/STIR for A attestation; warm transfer through the install's carrier needs the `linedesk-outbound` trunk (`setup-sip --outbound`, Telnyx or Twilio); a cold transfer would need SIP REFER on the trunk (not used).
 
 **Calendar:**
 

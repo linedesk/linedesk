@@ -1,9 +1,16 @@
 // Twilio outbound SIP against mocked HTTP: no request ever leaves the process.
 import { describe, expect, test } from 'vitest'
-import { createTwilioOutbound, TelephonyError, twilioBlockedCountries } from './index.ts'
+import {
+  createTwilioOutbound,
+  TelephonyError,
+  transferOutboundSipFromEnv,
+  twilioBlockedCountries,
+  twilioBlockedCountriesFromEnv,
+} from './index.ts'
 
 const SID = `AC${'1'.repeat(32)}`
 const ACCOUNT = `/2010-04-01/Accounts/${SID}`
+const INSTALL_ENV = { TELEPHONY_PROVIDER: 'twilio', TWILIO_ACCOUNT_SID: SID, TWILIO_AUTH_TOKEN: 'token' }
 
 type State = {
   trunks: { sid: string; friendly_name: string; domain_name: string | null; secure?: boolean }[]
@@ -68,6 +75,30 @@ function mockTwilio(initial: Partial<State> = {}) {
 }
 
 describe('twilio outbound SIP', () => {
+  test('install provisioning uses its own trunk, auth token and SIP TLS setting', async () => {
+    const shared = { sid: 'TK1', friendly_name: 'linedesk-outbound', domain_name: 'shared.pstn.twilio.com' }
+    const { state, calls, fakeFetch } = mockTwilio({ trunks: [{ ...shared }] })
+    const sip = await transferOutboundSipFromEnv(
+      { ...INSTALL_ENV, LINEDESK_CARRIER_SUFFIX: 'staging', LIVEKIT_SIP_TLS: 'on' },
+      fakeFetch,
+      ['US', 'CA'],
+    )
+    expect(sip).toMatchObject({ username: 'cflinedeskoutboundstaging', secure: true })
+    expect(state.trunks).toEqual([
+      shared,
+      { sid: 'TK9', friendly_name: 'linedesk-outbound-staging', domain_name: sip.address, secure: true },
+    ])
+    expect(state.lists).toEqual([{ sid: 'CL1', friendly_name: 'linedesk-outbound-staging' }])
+    expect(calls.every(c => c.auth === `Basic ${Buffer.from(`${SID}:token`).toString('base64')}`)).toBe(true)
+    expect(calls.some(c => c.path.includes('DialingPermissions'))).toBe(false)
+  })
+
+  test('install provisioning names missing credentials', async () => {
+    await expect(transferOutboundSipFromEnv({ TELEPHONY_PROVIDER: 'twilio' })).rejects.toThrow(
+      'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN not set',
+    )
+  })
+
   test('creates the trunk with a termination domain, the credential list and its user, and links them', async () => {
     const { state, calls, fakeFetch } = mockTwilio()
     const sip = await createTwilioOutbound({
@@ -150,6 +181,16 @@ describe('twilio outbound SIP', () => {
 })
 
 describe('twilio Geo permissions', () => {
+  test('install setup reads permissions with the install credentials', async () => {
+    const fakeFetch: typeof fetch = async (url, init) => {
+      expect(init?.method).toBe('GET')
+      expect(init?.headers).toHaveProperty('authorization', `Basic ${Buffer.from(`${SID}:token`).toString('base64')}`)
+      expect(String(url)).toBe('https://voice.twilio.com/v1/DialingPermissions/Countries/DE')
+      return Response.json({ low_risk_numbers_enabled: false })
+    }
+    await expect(twilioBlockedCountriesFromEnv(INSTALL_ENV, ['DE'], fakeFetch)).resolves.toEqual(['DE'])
+  })
+
   test('reports the countries whose ordinary numbers the account blocks, and only reads', async () => {
     const calls: { method: string; url: string }[] = []
     const fakeFetch: typeof fetch = async (url, init) => {

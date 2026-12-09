@@ -44,6 +44,8 @@ Warm transfers, the phone call test and the forwarding check go out the same way
 docker compose run --rm agent node src/setup-sip.ts --outbound <all your numbers>
 ```
 
+Run the command with `TELEPHONY_PROVIDER` and the credentials for your server's Telnyx or Twilio account in its environment.
+
 Also run `setup-test-caller` again if you use the phone call test. A workspace's own-account trunk and the forwarding check's trunk are made again on their next call.
 
 ## Certificate renewal
