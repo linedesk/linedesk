@@ -4,7 +4,7 @@
 import { bookings, calls, contacts, type Tx } from '@linedesk/db'
 import type { Contact } from '@linedesk/db/types'
 import { and, eq } from 'drizzle-orm'
-import { type Handler, Reject } from './handler-context.ts'
+import { type Handler, lockContactMerge, Reject } from './handler-context.ts'
 
 type MergeInput = {
   keepId: string
@@ -21,7 +21,7 @@ async function liveContact(tx: Tx, workspaceId: string, contactId: string) {
     .select()
     .from(contacts)
     .where(and(eq(contacts.id, contactId), eq(contacts.workspace_id, workspaceId)))
-  if (!contact || contact.deleted_at) throw Reject.t('server.api.contactNotFound')
+  if (!contact || contact.deleted_at || contact.merged_into) throw Reject.t('server.api.contactNotFound')
   return contact
 }
 
@@ -42,34 +42,41 @@ export const contactMergeHandlers: Record<string, Handler> = {
   'contact.merge': async ({ tx, actor, now }, { keepId, mergeId, ...fields }: MergeInput) => {
     if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     if (keepId === mergeId) throw Reject.t('server.api.pickTwoDifferentContacts')
+    // Serialize merges in this workspace before reading contact state without taking early contact row locks
+    // (which would invert the calls -> contacts lock order used by call.finish).
+    await lockContactMerge(tx, actor.workspaceId)
     const keep = await liveContact(tx, actor.workspaceId, keepId)
     const merged = await liveContact(tx, actor.workspaceId, mergeId)
     const movedCalls = await tx
       .update(calls)
       .set({ contact_id: keep.id })
-      .where(eq(calls.contact_id, merged.id))
+      .where(and(eq(calls.workspace_id, actor.workspaceId), eq(calls.contact_id, merged.id)))
       .returning()
     const movedBookings = await tx
       .update(bookings)
       .set({ contact_id: keep.id })
-      .where(eq(bookings.contact_id, merged.id))
+      .where(and(eq(bookings.workspace_id, actor.workspaceId), eq(bookings.contact_id, merged.id)))
       .returning()
     // Contacts merged into the other one before now point at the kept one: one step from any old number.
     const repointed = await tx
       .update(contacts)
       .set({ merged_into: keep.id })
-      .where(eq(contacts.merged_into, merged.id))
+      .where(and(eq(contacts.workspace_id, actor.workspaceId), eq(contacts.merged_into, merged.id)))
       .returning()
     const [gone] = await tx
       .update(contacts)
       .set({ deleted_at: now, merged_into: keep.id })
-      .where(eq(contacts.id, merged.id))
+      .where(and(eq(contacts.workspace_id, actor.workspaceId), eq(contacts.id, merged.id)))
       .returning()
     // Blocked stays blocked: a caller blocked under either number is still unwanted.
     const [kept] = await tx
       .update(contacts)
-      .set({ ...given(fields), ...(fields.name !== undefined && { name_source: mergedNameSource(fields.name, keep, merged) }), blocked_at: keep.blocked_at ?? merged.blocked_at })
-      .where(eq(contacts.id, keep.id))
+      .set({
+        ...given(fields),
+        ...(fields.name !== undefined && { name_source: mergedNameSource(fields.name, keep, merged) }),
+        blocked_at: keep.blocked_at ?? merged.blocked_at,
+      })
+      .where(and(eq(contacts.workspace_id, actor.workspaceId), eq(contacts.id, keep.id)))
       .returning()
     return {
       rows: { contacts: [kept!, gone!, ...repointed], calls: movedCalls, bookings: movedBookings },
