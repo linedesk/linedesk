@@ -202,10 +202,14 @@ Your own test data in every local stack and worktree: `pnpm db:seed -- --user <y
 | [`apps/api`](apps/api)                            | API server (Hono): sign-in, the action registry (the one write path), read sync, MCP                                      |
 | [`apps/web`](apps/web)                            | The inbox: a local-first, keyboard-first web app (installable)                                                            |
 | [`apps/agent`](apps/agent)                        | The voice assistant (LiveKit Agents) and a call simulator                                                                 |
+| [`apps/mobile`](apps/mobile)                      | Native shell for iOS and Android around the web app (Capacitor)                                                           |
+| [`apps/desktop`](apps/desktop)                    | Native shell for macOS and Windows around the web app (Electron)                                                          |
 | [`apps/ios-native`](apps/ios-native), [`apps/android-native`](apps/android-native) | The native phone apps (SwiftUI, Jetpack Compose), in public beta |
 | [`packages/`](packages)                           | Database schema, actions, sync, telephony, calendar, billing and CRM adapters, translations                               |
 | [`integrations/`](integrations)                   | The HubSpot, Slack, Shopify, Zoho CRM and Zapier apps, and the Jobber app (coming soon)                                    |
 | [`prototypes/inbox-html/`](prototypes/inbox-html) | The reference design as a single-file clickable prototype. Run: `cd prototypes/inbox-html && python3 -m http.server 4173` |
+| [`scripts/`](scripts)                             | Install, update, deploy, backup, restore and local development scripts                                                    |
+| [`ops/server/`](ops/server/README.md)             | Production server setup: alerts, resource and capacity checks, backup checks, unattended security updates and firewalls   |
 | [`docs/`](docs/README.md)                         | Architecture, API, self-hosting, design principles and more                                                               |
 
 Demo data is fictional (Brightwater Plumbing & Heating, Portland; assistant "Maya").

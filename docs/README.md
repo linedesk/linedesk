@@ -37,6 +37,7 @@
 **Work on the code**
 
 - [architecture.md](architecture.md): how Linedesk works, the single source of truth
+- [apps.md](apps.md): how the web, mobile and desktop apps fit together
 - [commands.md](commands.md): every command: dev stack, voice, call tests, recordings, snapshots, seeding
 - [local.md](local.md): a local stack like production, on a public HTTPS address
 - [dev-mode.md](dev-mode.md): run the stack from a git checkout, on your machine or a test server
