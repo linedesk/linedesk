@@ -9,6 +9,7 @@
 import {
   APP_SETTINGS,
   type AppConnectStartData,
+  type AppConnectWebhookData,
   type AppDisconnectData,
   type AppPush,
   type AppPushesData,
@@ -30,16 +31,16 @@ import { refreshOnReturn } from '../refreshOnReturn.ts'
 import { Section } from '../settings/fields.tsx'
 import { callAction, readAction, useWriteAction } from '../settings/settings-api.ts'
 import { useRows, useRun } from '../store.tsx'
+import { useConnectBlocked } from '../supportAccess.ts'
 import { Checkbox, Switch } from '../ui/controls.tsx'
 import { Badge, Button, Icon } from '../ui/kit.tsx'
-import { StatusMark } from '../ui/StatusMark.tsx'
 import { Loading, SkeletonList, useLoadState } from '../ui/LoadStates.tsx'
 import { List, ListEmpty, ListRow } from '../ui/list.tsx'
 import { SettingRow } from '../ui/SettingRow.tsx'
-import { appConnectErrorKey, appConnectResult, appPushErrorKey, appSettingsWith, nameKey } from './catalog.ts'
+import { StatusMark } from '../ui/StatusMark.tsx'
 import { NotOnServer, useIntegrationsAvailable } from './available.tsx'
+import { appConnectErrorKey, appConnectResult, appPushErrorKey, appSettingsWith, nameKey } from './catalog.ts'
 import { loadShopifySetup, SHOPIFY_SETUP, ShopifyNotConnected, shopToConnect, withoutConnect } from './ShopifySetup.tsx'
-import { useConnectBlocked } from '../supportAccess.ts'
 
 type Props = {
   app: ConnectableApp
@@ -96,6 +97,13 @@ const APP_TEXT: Record<ConnectableApp, AppText> = {
     disconnectConfirmTip: msg('settings.integrations.app.disconnectConfirmTip'),
     scope: msg('settings.integrations.app.error.scope'),
   },
+  teams: {
+    help: msg('settings.integrations.app.teams.help'),
+    notConnected: msg('settings.integrations.app.teams.notConnected'),
+    trust: msg('settings.integrations.app.teams.trust'),
+    disconnectConfirmTip: msg('settings.integrations.app.teams.disconnectConfirmTip'),
+    scope: msg('settings.integrations.app.teams.scope'),
+  },
 }
 
 /** Why connecting did not work, in the app's words where they differ (Slack gave no channel). */
@@ -113,7 +121,9 @@ export function ConnectedApp({ app, canEdit, toast }: Props) {
     <>
       <Section
         id="ig-app"
-        learnMore={app === 'shopify' || app === 'slack' ? 'shopify-and-slack' : 'crm-apps'}
+        learnMore={
+          app === 'teams' ? 'microsoft-teams' : app === 'shopify' || app === 'slack' ? 'shopify-and-slack' : 'crm-apps'
+        }
         title={t('settings.integrations.app.title')}
         help={t(APP_TEXT[app].help, { name })}
       >
@@ -198,11 +208,65 @@ function useConnect(app: ConnectableApp, toast: Props['toast']) {
   return { opening, connect, blocked }
 }
 
+function TeamsNotConnected({ canEdit, toast }: { canEdit: boolean; toast: Props['toast'] }) {
+  const t = useT()
+  const name = t(nameKey('teams'))
+  const blocked = useConnectBlocked()
+  const [webhookUrl, setWebhookUrl] = useState('')
+  const [saving, setSaving] = useState(false)
+  if (!canEdit) return <p className="help">{t('settings.integrations.app.onlyAdmins', { name })}</p>
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (blocked || saving || !webhookUrl.trim()) return
+    setSaving(true)
+    try {
+      await callAction<AppConnectWebhookData>('app.connectWebhook', { app: 'teams', webhookUrl: webhookUrl.trim() })
+      toast(t('settings.integrations.app.connected', { name }))
+    } catch (err) {
+      toast(t(connectErrorKey('teams', codeOf(err)), { name }))
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="ig-app-connect" onSubmit={e => void submit(e)}>
+      <p className="help">
+        {t(APP_TEXT.teams.notConnected, { name })}
+        <br />
+        {t(APP_TEXT.teams.trust!, { name })}
+      </p>
+      <label className="k-field">
+        <span className="k-label">{t('settings.integrations.app.teams.webhookUrl')}</span>
+        <input
+          type="url"
+          required
+          className="k-input"
+          value={webhookUrl}
+          onChange={e => setWebhookUrl(e.target.value)}
+          placeholder={t('settings.integrations.app.teams.webhookPlaceholder')}
+          disabled={saving || blocked !== null}
+        />
+        <span className="help">{t('settings.integrations.app.teams.webhookHelp')}</span>
+      </label>
+      <Button
+        type="submit"
+        variant="primary"
+        disabled={saving || blocked !== null || !webhookUrl.trim()}
+        title={blocked ?? t('settings.integrations.app.connectTip', { name })}
+      >
+        {saving ? t('settings.integrations.app.opening', { name }) : t('settings.integrations.app.connect', { name })}
+      </Button>
+    </form>
+  )
+}
+
 function NotConnected({ app, canEdit, toast, openShop }: Props & { openShop: string | null }) {
   const t = useT()
   const name = t(nameKey(app))
   const { opening, connect, blocked } = useConnect(app, toast)
   const available = useIntegrationsAvailable()
+  if (app === 'teams') return <TeamsNotConnected canEdit={canEdit} toast={toast} />
   if (app === 'shopify')
     return (
       <ShopifyNotConnected
@@ -256,7 +320,7 @@ function Connection({ app, connection, canEdit, toast }: Props & { connection: A
     try {
       const { revoked } = await write<AppDisconnectData>('app.disconnect', { app })
       toast(
-        revoked
+        revoked || app === 'teams'
           ? t('settings.integrations.app.disconnected', { name })
           : t('settings.integrations.app.disconnectedNotRevoked', { name }),
       )
@@ -413,6 +477,13 @@ const SETTING_TEXT: Record<AppSettingId, SettingText> = {
  */
 const APP_SETTING_TEXT: Partial<Record<ConnectableApp, Partial<typeof SETTING_TEXT>>> = {
   slack: {
+    log_calls: {
+      title: msg('settings.integrations.app.settings.postCalls'),
+      help: msg('settings.integrations.app.settings.postCallsHelp'),
+      tip: msg('settings.integrations.app.settings.postCallsTip'),
+    },
+  },
+  teams: {
     log_calls: {
       title: msg('settings.integrations.app.settings.postCalls'),
       help: msg('settings.integrations.app.settings.postCallsHelp'),

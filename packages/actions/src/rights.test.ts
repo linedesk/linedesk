@@ -146,6 +146,7 @@ const expectedRights: Record<Right, readonly string[]> = {
     // Connected apps (apps.ts, docs/crm-sync.md): connecting HubSpot and the like is a workspace setting.
     'app.connectStart',
     'app.connectFinish',
+    'app.connectWebhook',
     'app.disconnect',
     // A store's own Shopify app, asked for before connecting (LIN-719).
     'shopify.requestSetup',

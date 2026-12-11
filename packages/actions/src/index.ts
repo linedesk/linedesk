@@ -83,7 +83,9 @@ export * from './calls.ts'
 export * from './carrier.ts'
 export * from './client.ts'
 export * from './code-cooldown.ts'
+export * from './country-coverage.ts'
 export * from './define.ts'
+export * from './document-kinds.ts'
 export * from './eea.ts'
 export * from './email-routing.ts'
 export * from './emergency-numbers.ts'
@@ -102,8 +104,6 @@ export * from './mail.ts'
 export * from './membership.ts'
 export * from './nearby-area-codes.ts'
 export * from './notifications.ts'
-export * from './country-coverage.ts'
-export * from './document-kinds.ts'
 export * from './number-buy.ts'
 export * from './number-choice.ts'
 export * from './number-requests.ts'
@@ -304,6 +304,7 @@ const all = [
   calendar.calendarDisconnect,
   apps.appConnectStart,
   apps.appConnectFinish,
+  apps.appConnectWebhook,
   apps.appDisconnect,
   apps.appUpdateSettings,
   apps.appPushes,

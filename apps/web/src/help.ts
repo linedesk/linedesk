@@ -45,6 +45,7 @@ export const HELP_ARTICLES = [
   'zapier-make-n8n',
   'crm-apps',
   'shopify-and-slack',
+  'microsoft-teams',
   'support-mail',
   'connect-ai-agent',
   'team-and-roles',

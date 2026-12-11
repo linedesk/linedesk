@@ -4,17 +4,18 @@
 // stored encrypted beside it), and
 // disconnecting with revocation. Sending finished calls to them is app-pushes.ts. Each app's HTTP is in
 // @linedesk/connectors; its OAuth app (client ID and secret) is the install's, under Server admin › Providers.
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
   APP_SETTINGS,
-  appSettingOn,
-  SHOP_VERIFY_SETTINGS,
   type AppConnectError,
   type AppConnectStartData,
+  type AppConnectWebhookData,
   type AppDisconnectData,
   type AppSettingId,
+  appSettingOn,
   type ConnectableApp,
   type IntegrationAvailableData,
+  SHOP_VERIFY_SETTINGS,
 } from '@linedesk/actions'
 import {
   APP_IDS,
@@ -27,6 +28,7 @@ import {
   appConnector,
   appOAuth,
   GrantRevoked,
+  isTeamsWebhookUrl,
   type OAuthTokens,
   type ShopifyStore,
   shopDomain,
@@ -43,13 +45,13 @@ import {
 } from '@linedesk/db'
 import { and, eq, gt, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
 import type { Actor } from './context.ts'
-import { type Handler, type HandlerCtx, Forbidden, Reject } from './handler-context.ts'
+import { Forbidden, type Handler, type HandlerCtx, Reject } from './handler-context.ts'
+import { mailAvailable } from './mail-connections.ts'
 import { noteProviderFailure, noteProviderOk } from './provider-failures.ts'
 import { resolveProvider } from './provider-settings.ts'
-import { carrierSlot } from './workspace-carrier.ts'
-import { mailAvailable } from './mail-connections.ts'
-import { markShopifySetupConnected, shopifyConnectOpen } from './shopify-setup.ts'
 import { decryptSecret, encryptSecret, hasSecretsKey, SecretsKeyError } from './secrets.ts'
+import { markShopifySetupConnected, shopifyConnectOpen } from './shopify-setup.ts'
+import { carrierSlot } from './workspace-carrier.ts'
 
 // The action's list of apps and the connectors' are the same.
 const sameApps: readonly ConnectableApp[] = APP_IDS satisfies readonly ConnectableApp[]
@@ -119,6 +121,7 @@ export async function workspaceApps(tx: Tx, app: AppId): Promise<{ workspaceId: 
 
 export const defaultAppServices: AppServices = {
   async oauth(tx, app, workspaceId) {
+    if (app === 'teams') return null
     const own = workspaceId ? await workspaceAppKeys(tx, app, workspaceId) : null
     if (own) return appOAuth(app, own)
     const config = await resolveProvider(tx, app)
@@ -163,6 +166,7 @@ const REQUIRED_SCOPES: Record<AppId, readonly string[]> = {
   shopify: ['write_customers', 'write_orders', 'read_products'],
   // Zoho names no scopes in its token answer; checked only if it ever does.
   zoho: ['ZohoCRM.modules.contacts.ALL', 'ZohoCRM.modules.calls.CREATE', 'ZohoSearch.securesearch.READ'],
+  teams: [],
 }
 /** An access token that does not run out (Slack without token rotation) is stored with this expiry. */
 const NEVER = '9999-12-31T00:00:00.000Z'
@@ -202,7 +206,7 @@ function rejectAppError(e: unknown): never {
     console.warn(`app connect: ${e.message}`)
     // The install's own app was refused (a wrong client secret, which Slack checks only here): Server admin's to fix,
     // so it shows there as this provider failing; the member reads that the app is not set up.
-    if (e instanceof AppError && e.kind === 'client') {
+    if (e instanceof AppError && e.kind === 'client' && e.app !== 'teams') {
       void noteProviderFailure(
         e.app,
         {
@@ -577,7 +581,7 @@ export const appConnectionHandlers: Record<string, Handler> = {
     const workspaceId = actor.workspaceId ?? null
     const apps: ConnectableApp[] = []
     for (const app of APP_IDS) {
-      if (app === 'shopify') {
+      if (app === 'shopify' || app === 'teams') {
         apps.push(app)
         continue
       }
@@ -644,12 +648,16 @@ export const appConnectionHandlers: Record<string, Handler> = {
     if (started.workspace_id !== workspace_id)
       throw rejectApp('not_yours', 'You switched workspace while connecting. Start again from Integrations.')
     if (!hasSecretsKey()) throw rejectApp('no_secrets_key', NO_SECRETS_KEY)
-    const oauth = await oauthOrReject(tx, ctx, input.app, workspace_id)
-    const label = APP_LABEL[input.app]
+    const app = input.app
+    if (app === 'teams')
+      // i18n-ignore: the API error body for logs and API clients; the web app shows the key of the code
+      throw rejectApp('not_set_up', 'Microsoft Teams connects with a webhook URL.')
+    const oauth = await oauthOrReject(tx, ctx, app, workspace_id)
+    const label = APP_LABEL[app]
     const tokens = await oauth
-      .exchangeCode({ code: input.code, redirectUri: appRedirectUri(input.app), params: input.params })
+      .exchangeCode({ code: input.code, redirectUri: appRedirectUri(app), params: input.params })
       .catch(rejectAppError)
-    onCommit?.(async () => void (await noteProviderOk(input.app)))
+    onCommit?.(async () => void (await noteProviderOk(app)))
     // The lasting grant: the refresh token; an app without one (Slack) has an access token that does not run out.
     const grant = tokens.refreshToken ?? (oauth.grantPerAccount ? tokens.accessToken : null)
     // A grant one per account that another connection already uses is that connection's too: never withdrawn here.
@@ -689,6 +697,62 @@ export const appConnectionHandlers: Record<string, Handler> = {
     // A store set up on request is connected now: its request is done (Integrations › Shopify stops showing it).
     if (input.app === 'shopify') await markShopifySetupConnected(tx, workspace_id, account.id, now)
     return { rows: { app_connections: [connection] }, data: { connectionId: connection.id } }
+  },
+
+  'app.connectWebhook': async ({ tx, actor }, input: { app: 'teams'; webhookUrl: string }) => {
+    const workspace_id = workspaceOf(actor)
+    if (actor.impersonation) throw new Forbidden(IMPERSONATING)
+    if (!hasSecretsKey()) throw rejectApp('no_secrets_key', NO_SECRETS_KEY)
+    const url = input.webhookUrl.trim()
+    if (!isTeamsWebhookUrl(url))
+      // i18n-ignore: the API error body for logs and API clients; the web app shows the key of the code
+      throw rejectApp('invalid_webhook', 'Enter a valid HTTPS webhook URL from Microsoft Teams or Power Automate.')
+    const accountId = createHash('sha256').update(url).digest('hex').slice(0, 24)
+    const existing = await connectionOf(tx, workspace_id, input.app)
+    let connection: AppConnection
+    if (existing) {
+      await lockConnection(tx, existing.id)
+      ;[connection] = (await tx
+        .update(app_connections)
+        .set({
+          account_id: accountId,
+          account_name: APP_LABEL[input.app],
+          channel: null,
+          status: 'connected',
+          error_code: null,
+          failures: 0,
+          connected_by: actor.actorId,
+        })
+        .where(eq(app_connections.id, existing.id))
+        .returning()) as [AppConnection]
+    } else {
+      ;[connection] = (await tx
+        .insert(app_connections)
+        .values({
+          id: newId('appc'),
+          workspace_id,
+          provider: input.app,
+          account_id: accountId,
+          account_name: APP_LABEL[input.app],
+          channel: null,
+          connected_by: actor.actorId,
+        })
+        .returning()) as [AppConnection]
+    }
+    const values = {
+      access_token_encrypted: encryptSecret('webhook', appSlot(connection, 'access')),
+      refresh_token_encrypted: encryptSecret('webhook', appSlot(connection, 'refresh')),
+      expires_at: NEVER,
+      scope: null,
+      webhook_url_encrypted: encryptSecret(url, appSlot(connection, 'webhook')),
+      updated_at: new Date().toISOString(),
+    }
+    await tx
+      .insert(app_credentials)
+      .values({ connection_id: connection.id, workspace_id, ...values })
+      .onConflictDoUpdate({ target: app_credentials.connection_id, set: values })
+    const data: AppConnectWebhookData = { connected: true }
+    return { rows: { app_connections: [connection] }, data }
   },
 
   // The switches of what Linedesk does in the app (APP_SETTINGS). Merged into what is stored, so two members changing

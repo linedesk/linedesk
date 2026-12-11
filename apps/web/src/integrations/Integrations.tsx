@@ -25,8 +25,8 @@ import { setPageKeys } from '../shell/keys.ts'
 import { PageBar } from '../shell/PageBar.tsx'
 import { useRows } from '../store.tsx'
 import { AppLink, adminLink, appLink, LinkButton } from '../ui/AppLink.tsx'
-import { FilterChip, FilterChips } from '../ui/FilterChips.tsx'
 import { LineGroup } from '../ui/FeatureLine.tsx'
+import { FilterChip, FilterChips } from '../ui/FilterChips.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
 import { Card } from '../ui/form.tsx'
 import { copyText } from '../ui/HelpTip.tsx'
@@ -606,6 +606,7 @@ const CARD_SAYS_WHAT: ReadonlySet<DetailId> = new Set([
   'hubspot',
   'zoho',
   'slack',
+  'teams',
   'jobber',
   'shopify',
   'gmail',
@@ -632,6 +633,7 @@ function Detail({ id, canManageKeys, toast }: { id: DetailId; canManageKeys: boo
       {id === 'hubspot' && <ConnectedApp app="hubspot" canEdit={canManageKeys} toast={toast} />}
       {id === 'zoho' && <ConnectedApp key="zoho" app="zoho" canEdit={canManageKeys} toast={toast} />}
       {id === 'slack' && <ConnectedApp key="slack" app="slack" canEdit={canManageKeys} toast={toast} />}
+      {id === 'teams' && <ConnectedApp key="teams" app="teams" canEdit={canManageKeys} toast={toast} />}
       {id === 'jobber' && <ConnectedApp key="jobber" app="jobber" canEdit={canManageKeys} toast={toast} />}
       {id === 'shopify' && <ConnectedApp key="shopify" app="shopify" canEdit={canManageKeys} toast={toast} />}
       {id === 'gmail' && <SupportEmailPage key="google" provider="google" canEdit={canManageKeys} toast={toast} />}
