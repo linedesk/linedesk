@@ -51,8 +51,6 @@ function data(set: ProviderName[], over: Partial<AdminData> = {}): AdminData {
   return {
     workspaces: [],
     users: [],
-    usage: [],
-    usageMonths: 0,
     providers,
     activeProviders: active,
     canStoreKeys: true,
