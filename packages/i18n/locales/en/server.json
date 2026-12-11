@@ -546,6 +546,8 @@
   "letterOfIntent.unsigned": "Not signed yet: preview",
   "letterOfIntent.use": "The {count, plural, one {number} other {numbers}} will be used to receive calls from the customers of {company}, answered by its phone assistant. {company} will follow the numbering rules of {country} and will not resell or pass on the {count, plural, one {number} other {numbers}} to anyone else.",
   "letterOfIntent.valid": "This letter is valid for one month from the date above and only for the {count, plural, one {number} other {numbers}} listed.",
+  "openapi.notFound": "Unknown action at this address, or what it names is not yours.",
+  "openapi.tooLarge": "The request body is over the size limit (4 MB for most actions).",
   "sample.appointment.caller": "Daniel Okafor",
   "sample.appointment.line1": "I would like to set up an appointment for next week.",
   "sample.appointment.line2": "Of course. Which days and times suit you best?",
