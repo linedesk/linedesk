@@ -38,3 +38,10 @@ describe('search matching', () => {
     expect(searchHit(item, 'emily flooding')).toEqual({ field: 'Emily Carter', text: 'The basement is flooding', atMs: 65_000 })
   })
 })
+
+describe('search accents', () => {
+  const jose = { ...item, contact: { name: 'José Müller', company: null } as never }
+  it('ignores accents in the query and the text', () => {
+    for (const q of ['jose', 'JOSÉ', 'muller', 'müller', 'muller jose']) expect(matchesSearch(jose, q)).toBe(true)
+  })
+})

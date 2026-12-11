@@ -3,6 +3,7 @@ import type { Call, Contact, TranscriptSegment } from '@linedesk/db/types'
 import type { ReactNode } from 'react'
 import { callerName, callTitle, formatPhone } from '../inbox-model.ts'
 import { i18n } from '../i18n/index.tsx'
+import { fold } from '../ui/fold.ts'
 
 export type SearchHit = { field: string; text: string; atMs?: number }
 
@@ -27,8 +28,8 @@ function textsOf({ call, contact, segments, assistantName }: Searchable): Search
   ]
 }
 
-const has = (text: string, q: string) => text.toLowerCase().includes(q)
-const normalize = (query: string) => query.trim().toLowerCase()
+const has = (text: string, q: string) => fold(text).includes(q)
+const normalize = (query: string) => fold(query.trim())
 const wordsOf = (query: string) => normalize(query).split(/\s+/).filter(Boolean)
 const digitsOf = (text: string) => text.replace(/\D/g, '')
 
@@ -50,22 +51,23 @@ export function matchesSearch(item: Searchable, query: string): boolean {
   const { call, contact } = item
   const phone = phoneDigits(query)
   if (phone && digitsOf(call.from_number).includes(phone)) return true
-  const everything = [
-    callerName(call, contact),
-    contact?.company,
-    call.from_number,
-    formatPhone(call.from_number),
-    ...textsOf(item).map(t => t.text),
-  ]
-    .filter(Boolean)
-    .join('\n')
-    .toLowerCase()
+  const everything = fold(
+    [
+      callerName(call, contact),
+      contact?.company,
+      call.from_number,
+      formatPhone(call.from_number),
+      ...textsOf(item).map(t => t.text),
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  )
   return wordsOf(query).every(word => everything.includes(word))
 }
 
 /** What to mark in a text: the whole query if it is there, else the first of its words that is. */
 function termIn(text: string, query: string): string | null {
-  const lower = text.toLowerCase()
+  const lower = fold(text)
   return [normalize(query), ...wordsOf(query)].find(term => term && lower.includes(term)) ?? null
 }
 
@@ -74,7 +76,7 @@ export function highlight(text: string, query: string | null, max?: number): Rea
   const clip = (t: string) => (max && t.length > max ? `${t.slice(0, max)}…` : t)
   const q = query ? termIn(text, query) : null
   if (!q) return clip(text)
-  const i = text.toLowerCase().indexOf(q)
+  const i = fold(text).indexOf(q)
   const from = max && text.length > max ? Math.max(0, i - Math.round(max * 0.3)) : 0
   const to = max && text.length > max ? Math.min(text.length, from + max) : text.length
   return (

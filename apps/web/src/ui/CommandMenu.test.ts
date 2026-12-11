@@ -39,3 +39,15 @@ describe('uniqueKeys', () => {
     expect(uniqueKeys(['Call back', 'Send quote', 'Call back', 'Call back'])).toEqual(['Call back', 'Send quote', 'Call back#2', 'Call back#3'])
   })
 })
+
+describe('command matching with accents', () => {
+  it('finds a label with accents when typed without them', () => {
+    expect(commandScore('José Ramírez', 'jose')).toBe(4)
+    expect(commandScore('José Ramírez', 'ramirez')).toBe(3)
+  })
+  it('keeps the word-start score for a word with an accent inside', () => {
+    expect(commandScore('José Ramírez', 'rami')).toBe(3)
+    expect(commandScore('Call José Ramírez', 'jo ram')).toBe(3)
+    expect(commandScore('José Ramírez', 'jr')).toBe(2)
+  })
+})

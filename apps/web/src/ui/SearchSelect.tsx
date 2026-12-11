@@ -3,6 +3,7 @@
 import { useT } from '@linedesk/i18n/react'
 import { Fragment, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { OptionCheck } from './controls.tsx'
+import { fold } from './fold.ts'
 import { useActiveOptionInView, useAnchoredList } from './floating.ts'
 import { cx, Icon } from './kit.tsx'
 import './search-select.css'
@@ -38,8 +39,6 @@ type Props = {
   /** Off for a short list: no search field, the list itself takes the keys. */
   searchable?: boolean
 }
-
-const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /** Options whose label starts with what was typed first, then those that contain it, or whose meta is it. */
 export function searchOptions(options: readonly SearchOption[], query: string): SearchOption[] {
