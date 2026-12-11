@@ -31,6 +31,7 @@
 
 - [api.md](api.md): the public API, API keys, MCP and the setup MCP for AI agents
 - [webhooks.md](webhooks.md): an assistant's webhook: hooks, payloads, signatures, the during-call lookup
+- [n8n-and-make.md](n8n-and-make.md): send each finished call to n8n or Make, with a first flow into Google Sheets
 - [crm-sync.md](crm-sync.md): connected business apps: HubSpot, Slack, Shopify, Zoho CRM, Jobber (coming soon)
 - [white-label.md](white-label.md): agencies and partners running workspaces for their clients
 
