@@ -64,4 +64,16 @@ describe('OpenAPI document', () => {
     expect(Object.keys(schema('during_call_lookup').properties)).toEqual(expect.arrayContaining(['id', 'event', 'lookup', 'values', 'values_text', 'answer', 'answered']))
     expect(Object.keys(schema('during_call_lookup').properties)).not.toContain('test')
   })
+
+  test('webhooks document their delivery headers, with signatures only on assistant hooks', () => {
+    const names = (hook: keyof typeof doc.webhooks) =>
+      doc.webhooks[hook].post.parameters.map((p: { name: string }) => p.name)
+    for (const hook of ['call_start', 'during_call', 'call_end'] as const)
+      expect(names(hook)).toEqual(['Linedesk-Hook', 'Linedesk-Delivery', 'Linedesk-Signature'])
+    for (const hook of ['call_started', 'during_call_lookup', 'call_finished'] as const)
+      expect(names(hook)).toEqual(['Linedesk-Hook', 'Linedesk-Delivery'])
+    for (const hook of Object.values(doc.webhooks))
+      for (const parameter of hook.post.parameters)
+        expect(parameter).toMatchObject({ in: 'header', required: true, schema: { type: 'string' } })
+  })
 })

@@ -72,10 +72,32 @@ const jsonSchema = (schema: z.ZodType): JsonSchema => {
 /** An assistant's webhook's three hooks, as OpenAPI 3.1 webhooks (docs/webhooks.md has signing and delivery). */
 function webhooks() {
   const body = (schema: z.ZodType) => ({ required: true, content: { 'application/json': { schema: jsonSchema(schema) } } })
+  const header = (name: string, description: string) => ({
+    name,
+    in: 'header',
+    required: true,
+    description,
+    schema: { type: 'string' },
+  })
+  const deliveryHeaders = [
+    header('Linedesk-Hook', 'The webhook hook being delivered, for example call_start.'),
+    header(
+      'Linedesk-Delivery',
+      'Unique delivery id; the same on every retry, so receivers can deduplicate.',
+    ),
+  ]
+  const signedHeaders = [
+    ...deliveryHeaders,
+    header(
+      'Linedesk-Signature',
+      'Signature in the form t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">; verify it and check t is recent.',
+    ),
+  ]
   return {
     call_start: {
       post: {
         summary: 'A call comes in: tell the assistant about the caller.',
+        parameters: signedHeaders,
         requestBody: body(callStartRequestSchema),
         responses: {
           200: {
@@ -88,6 +110,7 @@ function webhooks() {
     during_call: {
       post: {
         summary: 'During a call: the assistant asks one of its lookups, e.g. an order status.',
+        parameters: signedHeaders,
         requestBody: body(duringCallRequestSchema),
         responses: {
           200: {
@@ -100,6 +123,7 @@ function webhooks() {
     call_finished: {
       post: {
         summary: `An integration's subscription (integration.subscribe): a finished phone call, about ${CALL_END_DELAY_SEC} s after it. Not signed; the subscribed URL is the secret.`,
+        parameters: deliveryHeaders,
         requestBody: body(integrationCallSchema),
         responses: {
           200: { description: 'Any 2xx answer within 10 seconds counts as delivered; 410 ends the subscription; anything else is tried again for about an hour.' },
@@ -109,6 +133,7 @@ function webhooks() {
     call_started: {
       post: {
         summary: "An integration's subscription (integration.subscribe): a phone call came in and the assistant answers it, a few seconds after it rang. Not signed.",
+        parameters: deliveryHeaders,
         requestBody: body(integrationCallStartedSchema),
         responses: { 200: { description: 'Any 2xx answer counts as delivered; 410 ends the subscription.' } },
       },
@@ -116,6 +141,7 @@ function webhooks() {
     during_call_lookup: {
       post: {
         summary: "An integration's subscription (integration.subscribe): the assistant asked one of its during-call webhook's lookups, with the answer. Not signed.",
+        parameters: deliveryHeaders,
         requestBody: body(integrationLookupSchema),
         responses: { 200: { description: 'Any 2xx answer counts as delivered; 410 ends the subscription.' } },
       },
@@ -123,6 +149,7 @@ function webhooks() {
     call_end: {
       post: {
         summary: `A call ended: the whole call, about ${CALL_END_DELAY_SEC} s after it.`,
+        parameters: signedHeaders,
         requestBody: body(callEndPayloadSchema),
         responses: { 200: { description: 'Any 2xx answer within 10 seconds counts as delivered; anything else is tried again for about an hour.' } },
       },
