@@ -38,11 +38,7 @@ While the setting is `on`, LiveKit SIP still takes plain RTP from a carrier acco
 
 ## Calls Linedesk places
 
-Warm transfers, the phone call test and the forwarding check go out the same way: over TLS (5061) with SRTP once `LIVEKIT_SIP_TLS` is set. After you change `LIVEKIT_SIP_TLS` (on, or back off), run this again (the numbers replace the trunk's whole list, so pass every number):
-
-```sh
-docker compose run --rm agent node src/setup-sip.ts --outbound <all your numbers>
-```
+Warm transfers, the phone call test and the forwarding check go out the same way: over TLS (5061) with SRTP once `LIVEKIT_SIP_TLS` is set. After you change `LIVEKIT_SIP_TLS` (on, or back off), [run `setup-sip --outbound` again](phone-carrier.md#set-up-warm-transfers) with the server's carrier credentials and all your Linedesk numbers.
 
 Also run `setup-test-caller` again if you use the phone call test. A workspace's own-account trunk and the forwarding check's trunk are made again on their next call.
 
