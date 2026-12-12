@@ -262,6 +262,7 @@
     border-radius: 9px;
     background: var(--phone-fill);
     overflow: visible;
+    white-space: nowrap;
   }
   .cv > .ib-head .ib-tab {
     flex: 1 1 0;
