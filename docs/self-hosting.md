@@ -275,13 +275,13 @@ These rules are not saved across reboots (use `iptables-persistent` or your own 
 
 ## Memory and CPU
 
-Every service has a hard memory limit, a CPU limit, a restart policy and rotated logs (3 files of 10 MB), so the stack cannot take more than its share of a machine it does not own. In all: 2.2 GB of memory and at most 2.35 CPUs, 3.2 GB with recording (egress).
+Every service has a hard memory limit, a CPU limit, a restart policy and rotated logs (3 files of 10 MB), so the stack cannot take more than its share of a machine it does not own. In all: 2.8 GB of memory and at most 2.35 CPUs, 3.8 GB with recording (egress). A limit is a cap, not a reservation.
 
 CPU is split in two. The call-audio services (LiveKit, the SIP bridge, the agent and egress) share one pinned core, `LINEDESK_VOICE_CPUSET` (default: core `1`, the second core; set `0` on a machine with one core). A CPU quota made the agent stall audio even when idle, a pinned core does not. After a resize to fewer cores, set `LINEDESK_VOICE_CPUSET` to cores the machine has and run `scripts/deploy.sh --no-build`: a container created for a core that is gone cannot start (it stays down after the reboot), and the deploy creates it again; a cpuset naming missing cores stops the deploy with a message. The other services have quotas that add up to 1.35 cores, most of it Electric's: a page's first load asks it for about 20 shapes at once, and at its old 0.2 it was throttled for several seconds of every such load. A quota only caps a burst; at rest these services use a few percent of a core.
 
 | Service                                | Memory limit | CPU        | Measured at rest                                                     |
 | -------------------------------------- | ------------ | ---------- | -------------------------------------------------------------------- |
-| agent                                  | 672 MB       | voice core | 480 to 495 MB (registered with LiveKit, one process kept warm)       |
+| agent                                  | 1280 MB      | voice core | 215 to 230 MB (registered with LiveKit, one process kept warm)       |
 | electric                               | 384 MB       | 1          | 230 MB                                                               |
 | postgres                               | 256 MB       | 0.1        | 45 to 55 MB                                                          |
 | api                                    | 256 MB       | 0.1        | 65 to 70 MB                                                          |
@@ -291,7 +291,16 @@ CPU is split in two. The call-audio services (LiveKit, the SIP bridge, the agent
 | redis (Valkey)                         | 48 MB        | 0.05       | 13 to 22 MB                                                          |
 | web (Caddy)                            | 48 MB        | 0.05       | 14 to 22 MB                                                          |
 
-Whole stack at rest: 880 MB to 1 GB, measured on three runs. Each call in progress adds memory in the agent, so the default is sized for one or two calls at a time; raise `LINEDESK_AGENT_MEM` for more. Every memory limit has a variable `LINEDESK_<SERVICE>_MEM`, every quota `LINEDESK_<SERVICE>_CPUS` (`POSTGRES`, `ELECTRIC`, `API`, `WEB`, `REDIS`, `LIVEKIT`, `SIP`, `AGENT`, `EGRESS`).
+Whole stack at rest: 880 MB to 1 GB, measured on three runs. Every limit has a variable `LINEDESK_<SERVICE>_MEM`, every quota `LINEDESK_<SERVICE>_CPUS` (`POSTGRES`, `ELECTRIC`, `API`, `WEB`, `REDIS`, `LIVEKIT`, `SIP`, `AGENT`, `EGRESS`).
+
+**The agent's memory grows with every call in progress.** Each call runs in its own process, so size `LINEDESK_AGENT_MEM` for the most calls you expect at the same moment:
+
+- about 250 MB for the worker with one warm process,
+- plus about 110 MB for each further warm process (`AGENT_IDLE_PROCESSES` above 1),
+- plus about 160 MB for each call in progress,
+- plus a fifth on top, so the peak stays below 80 % of the limit.
+
+The default 1280m holds 5 calls at once with one warm process (the calls a workspace includes; about 1 GB at the peak). 3 calls peak at about 700 MB and 10 at about 1.9 GB, so 10 calls need `LINEDESK_AGENT_MEM=2400m`. Measured with LiveKit Agents 1.11.1 and the three-stage voice (load test, 2026-12-13). When the limit is too small, the kernel kills a call's process: the caller hears silence or the call drops, and `docker compose exec agent cat /sys/fs/cgroup/memory.events` shows `oom_kill` above 0. Check a new size with the load test (docs/commands.md, "Load test"): it stops at a level where the agent lost a process to the memory limit or went above 90 % of it.
 
 One agent worker answers every call, however busy the machine is: the agent's CPU load is the whole machine's (a build, Postgres next to it), and a single worker that called itself full would leave calls unanswered ("no servers available" in the LiveKit log). Above 95% load the agent logs a warning instead, at most once a minute. `AGENT_LOAD_THRESHOLD` (between 0 and 1, e.g. `0.8`) makes a worker take no new call from that load on, and LiveKit (`agents.target_load`) gets the same value: only set this when more than one agent worker runs, so another worker takes the call.
 

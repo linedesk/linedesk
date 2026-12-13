@@ -11,9 +11,9 @@
 # (LINEDESK_LIVEKIT_HOST:7880). The worker registers with that LiveKit, which hands it calls like any other worker;
 # call audio goes to LiveKit's public address directly.
 #
-# Capacity: one call at once takes about 0.33 vCPU and 0.3 GB, so a 4 vCPU, 8 GB server takes about 10. The load
+# Capacity: one call at once takes about 0.33 vCPU and 0.3 GB (0.16 GB of it in the agent), so a 4 vCPU, 8 GB server takes about 10. The load
 # threshold, the cores and the memory are required here, because the single-server defaults (never refuse a call, one
-# shared core, 672m) are wrong for a server that does nothing else.
+# shared core, 1280m) are wrong for a server that does nothing else.
 name: linedesk-voice
 
 services:
@@ -90,7 +90,8 @@ services:
     stop_grace_period: ${LINEDESK_AGENT_DRAIN:-130m}
     # Pinned cores, not a quota (a quota stalls real-time audio): all of them on a voice server, e.g. 0-3 on 4 vCPUs.
     cpuset: ${LINEDESK_VOICE_CPUSET:?set LINEDESK_VOICE_CPUSET in .env to the cores the agent may use, e.g. 0-3}
-    # About 0.8 GB at rest plus 0.3 GB per call at once; e.g. 6g on an 8 GB server.
+    # About 0.25 GB, 0.11 GB per further warm process and 0.16 GB per call at once, plus a fifth to spare
+    # (docs/self-hosting.md, "Memory and CPU"); e.g. 6g on an 8 GB server.
     mem_limit: ${LINEDESK_AGENT_MEM:?set LINEDESK_AGENT_MEM in .env, e.g. 6g on an 8 GB server}
 
 volumes:

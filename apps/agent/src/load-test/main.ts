@@ -8,7 +8,7 @@
 //     [--pipeline realtime|three_stage] [--to <number>[,<number>…]] [--container linedesk-agent-1] [--memory 4g]
 //     [--cpuset 1-3] [--caller-memory 3g] [--caller-cpuset 6-13] [--phone] [--remote] [--project linedesk] [--no-abort]
 // Without --remote the local business agent is measured: its limits are raised for the test (--memory, --cpuset; e.g.
-// the defaults: --memory 672m --cpuset 1) and put back, its container is sampled (CPU, memory, its processes).
+// the defaults: --memory 1280m --cpuset 1) and put back, its container is sampled (CPU, memory, its processes).
 // --phone: real calls over the install's test-caller trunk from CALL_TEST_FROM to --to (the numbers in turn), the
 //   callers on the three stages only; the calls of a level start spread over --spread seconds.
 // --remote (implies --phone, needs --to): the numbers are another install's (e.g. production called from staging); the
@@ -28,6 +28,7 @@ import { callsArgs, type LoadTestOptions, parseLoadTestArgs } from './args.ts'
 import type { CallResult } from './calls.ts'
 import {
   abortReasons,
+  agentMemoryReasons,
   type CallerLoad,
   callerOverload,
   type CallsSummary,
@@ -35,6 +36,7 @@ import {
   formatCallsSummaries,
   formatSummaries,
   type LevelSummary,
+  memoryLimitMb,
   parseDockerStats,
   parsePressureTotal,
   parseRss,
@@ -353,10 +355,15 @@ async function main() {
       const args = callsArgs(o, calls, `${run}-${n}`, CALLER_AGENT)
       let results: CallResult[]
       let callerLoad: CallerLoad
+      let memory: string[] = []
       if (before) {
         const measured = await runMeasuredLevel(calls, o.container, args)
         levels.push(measured.level)
         ;({ results, callerLoad } = measured)
+        memory = agentMemoryReasons(measured.level, memoryLimitMb(o.memory))
+        console.log(
+          `Agent memory: peak ${Math.round(measured.level.peakMb)} MB of ${o.memory}, ${measured.level.oomKills} OOM kill(s)${memory.length ? ` (${memory.join('; ')})` : ''}`,
+        )
       } else {
         ;({ results, callerLoad } = await startWatchedCalls(args))
         printResults(calls, results)
@@ -372,7 +379,7 @@ async function main() {
         console.log(
           `The callers were overloaded, so this level's numbers are not the business's: ${overload.join('; ')}. Give them more cores (--caller-cpuset) or memory (--caller-memory).`,
         )
-      const reasons = [...abortReasons(summary), ...overload]
+      const reasons = [...abortReasons(summary), ...memory, ...overload]
       if (!reasons.length) continue
       process.exitCode = 1
       if (n === o.levels.length - 1) console.log(`The last level failed: ${reasons.join('; ')}`)

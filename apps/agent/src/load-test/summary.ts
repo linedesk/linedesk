@@ -162,6 +162,29 @@ export function abortReasons(s: CallsSummary): string[] {
   return reasons
 }
 
+/** A docker memory value (`672m`, `4g`, `1.5g`, bytes) in MB; 0 when it cannot be read. */
+export function memoryLimitMb(value: string) {
+  const match = /^([\d.]+)\s*([bkmg]?)b?$/i.exec(value.trim())
+  if (!match) return 0
+  const unit = { '': 1 / 2 ** 20, b: 1 / 2 ** 20, k: 1 / 1024, m: 1, g: 1024 }[match[2]!.toLowerCase()]!
+  return Number(match[1]) * unit
+}
+
+/** Above this share of its memory limit the business agent has no room left for one more call (or a warm process). */
+export const AGENT_MAX_MEM_PCT = 90
+
+/**
+ * Why the business agent's memory limit is too small for a level; empty: it fits. A process killed for memory is a
+ * dropped or never-answered call, even where the answered figures still look fine (the SDK starts a new process).
+ */
+export function agentMemoryReasons(l: LevelSummary, limitMb: number): string[] {
+  const reasons: string[] = []
+  if (l.oomKills) reasons.push(`${l.oomKills} agent process(es) killed for memory: raise LINEDESK_AGENT_MEM`)
+  else if (limitMb > 0 && l.peakMb > (AGENT_MAX_MEM_PCT / 100) * limitMb)
+    reasons.push(`the agent used ${mb(l.peakMb)} of its ${mb(limitMb)}: no room for another call`)
+  return reasons
+}
+
 export function formatCallsSummaries(rows: CallsSummary[]): string {
   const head = '| Calls | Answered | Greeting heard p50 / p95 | Reply p50 / p95 | Dial failed | Problems |'
   const lines = rows.map(
