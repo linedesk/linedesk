@@ -90,7 +90,7 @@ importers:
         version: 4.6.7
     devDependencies:
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       '@types/ws':
         specifier: ^8.18.2
@@ -105,7 +105,7 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
       ws:
-        specifier: ^8.23.1
+        specifier: ^8.23.2
         version: 8.23.2
 
   apps/api:
@@ -162,10 +162,10 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
       hono:
-        specifier: ^4.13.23
+        specifier: ^4.13.24
         version: 4.13.24
       nodemailer:
-        specifier: ^10.6.3
+        specifier: ^10.6.6
         version: 10.6.6
       pdf-lib:
         specifier: 1.17.1
@@ -193,7 +193,7 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       '@types/web-push':
         specifier: 3.6.4
@@ -214,7 +214,7 @@ importers:
         specifier: 1.65.1
         version: 1.65.1
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       electron:
         specifier: 45.5.0
@@ -269,7 +269,7 @@ importers:
         specifier: 8.6.2
         version: 8.6.2
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
 
   apps/web:
@@ -395,7 +395,7 @@ importers:
         version: 22.2.2(@types/node@26.6.12)
     devDependencies:
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       vitest:
         specifier: ^5.1.2
@@ -410,7 +410,7 @@ importers:
   packages/cli:
     devDependencies:
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       vitest:
         specifier: ^5.1.2
@@ -436,7 +436,7 @@ importers:
         version: 8.23.1
     devDependencies:
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       '@types/pg':
         specifier: ^8.23.1
@@ -461,10 +461,10 @@ importers:
         version: 12.2.3(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
       '@anthropic-ai/sdk':
-        specifier: ^1.17.0
+        specifier: ^1.19.0
         version: 1.19.0(zod@4.6.7)
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       '@types/react':
         specifier: ^19.3.3
@@ -520,7 +520,7 @@ importers:
   packages/telephony:
     devDependencies:
       '@types/node':
-        specifier: ^26.6.11
+        specifier: ^26.6.12
         version: 26.6.12
       vitest:
         specifier: ^5.1.2

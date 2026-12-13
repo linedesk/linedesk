@@ -29,8 +29,8 @@
     }
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
-    "@types/node": "^26.6.11",
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "oxc-parser": "^0.158.0",
     "react": "^19.3.1",
