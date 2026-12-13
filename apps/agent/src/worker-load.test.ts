@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
+import { initializeLogger } from '@livekit/agents'
 import { describe, expect, test, vi } from 'vitest'
 import {
   DEFAULT_LOAD_THRESHOLD,
@@ -135,13 +137,14 @@ describe('describeProcessWait', () => {
 })
 
 test('the SDK starts warm processes in parallel, up to four (LIN-226)', async () => {
-  // patches/@livekit__agents.patch: without it the SDK starts one at a time, and calls in a burst wait in turn.
+  // Upstream since @livekit/agents 1.11 (MAX_CONCURRENT_INITIALIZATIONS); patches/@livekit__agents.patch adds the
+  // container's cpuset, which the SDK does not count (compose pins the agent to one voice core without a CPU quota).
   const { ProcPool } = await import(new URL('ipc/proc_pool.js', import.meta.resolve('@livekit/agents')).href)
   const pool = new ProcPool({ agent: 'unused', numIdleProcesses: 2 })
   // Only the SDK's MultiMutex has a limit; its plain Mutex (one at a time) has none.
   const limit = pool.initMutex._limit
   expect(limit).toBeGreaterThanOrEqual(1)
-  expect(limit).toBeLessThanOrEqual(4)
+  expect(limit).toBeLessThanOrEqual(Math.min(4, availableParallelism()))
 })
 
 test('while calls start, new warm processes wait; one loads when none is left; a waiting call ends the hold (LIN-485)', async () => {
@@ -176,5 +179,20 @@ test('while calls start, new warm processes wait; one loads when none is left; a
   first() // a second call does not free a second slot
   expect(pool.heldInits).toBe(0)
   expect(await settled(second)).toBe(true)
+  pool.closed = true
+})
+
+test('a call waiting in the launch flow of agents 1.11+ (JobLaunchHandle) ends the refill hold (LIN-485)', async () => {
+  // patches/@livekit__agents.patch hooks launchJobTask: on upgrade, this fails if the SDK launches jobs another way.
+  const { ProcPool } = await import(new URL('ipc/proc_pool.js', import.meta.resolve('@livekit/agents')).href)
+  initializeLogger({ pretty: false, level: 'fatal' })
+  const pool = new ProcPool({ agent: 'unused', numIdleProcesses: 2 })
+  const handle = pool.launchJob({ job: { id: 'job-1' } })
+  await new Promise(r => setTimeout(r, 10))
+  expect(pool.waitingJobs).toBe(1)
+  expect(Date.now() - pool.lastLaunchAt).toBeLessThan(1000)
+  expect(handle.cancel()).toBe(true)
+  await handle.waitForLaunch()
+  expect(pool.waitingJobs).toBe(0)
   pool.closed = true
 })

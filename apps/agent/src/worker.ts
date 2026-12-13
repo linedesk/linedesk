@@ -1440,7 +1440,8 @@ async function main() {
   if (readiness.ready) keepGreetingsStored(apiClientFromEnv(), loadAgentConfig)
   // Processes kept warm for the next call: a call takes one, and a phone call test two (the test caller and the
   // business), while the next one starts (a new process needs ~2 s of CPU). The SDK loads up to one new process per CPU at
-  // once (at most four; our patch, LIN-226), so calls beyond the warm ones that start together wait for those (LIN-465).
+  // once (at most four, since 1.11; our patch makes it count the container's cpuset, LIN-226), so calls beyond the warm
+  // ones that start together wait for those (LIN-465).
   // docker-compose.yml sets 1 unless the install's .env says otherwise; 3 is the default outside compose.
   const numIdleProcesses = Number(process.env.AGENT_IDLE_PROCESSES) || 3
   // How long a new process may take to load the agent. Under a running call on a small box this takes
