@@ -56,22 +56,22 @@ importers:
         specifier: workspace:*
         version: link:../../packages/telephony
       '@livekit/agents':
-        specifier: ^1.10.0
+        specifier: ~1.10.0
         version: 1.10.0(patch_hash=31cc1a85d72dbb6841a3481b2e666714073f1a9fcc2a02372920867e7c191034)(@livekit/rtc-node@1.2.2)(@modelcontextprotocol/client@2.4.0)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7)
       '@livekit/agents-plugin-assemblyai':
-        specifier: ^1.10.0
+        specifier: ~1.10.0
         version: 1.10.0(@livekit/agents@1.10.0(patch_hash=31cc1a85d72dbb6841a3481b2e666714073f1a9fcc2a02372920867e7c191034)(@livekit/rtc-node@1.2.2)(@modelcontextprotocol/client@2.4.0)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.2)
       '@livekit/agents-plugin-cartesia':
-        specifier: ^1.10.0
+        specifier: ~1.10.0
         version: 1.10.0(@livekit/agents@1.10.0(patch_hash=31cc1a85d72dbb6841a3481b2e666714073f1a9fcc2a02372920867e7c191034)(@livekit/rtc-node@1.2.2)(@modelcontextprotocol/client@2.4.0)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.2)(zod@4.6.7)
       '@livekit/agents-plugin-deepgram':
-        specifier: ^1.10.0
+        specifier: ~1.10.0
         version: 1.10.0(@livekit/agents@1.10.0(patch_hash=31cc1a85d72dbb6841a3481b2e666714073f1a9fcc2a02372920867e7c191034)(@livekit/rtc-node@1.2.2)(@modelcontextprotocol/client@2.4.0)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.2)
       '@livekit/agents-plugin-elevenlabs':
-        specifier: ^1.10.0
+        specifier: ~1.10.0
         version: 1.10.0(@livekit/agents@1.10.0(patch_hash=31cc1a85d72dbb6841a3481b2e666714073f1a9fcc2a02372920867e7c191034)(@livekit/rtc-node@1.2.2)(@modelcontextprotocol/client@2.4.0)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.2)
       '@livekit/agents-plugin-openai':
-        specifier: ^1.10.0
+        specifier: ~1.10.0
         version: 1.10.0(@livekit/agents@1.10.0(patch_hash=31cc1a85d72dbb6841a3481b2e666714073f1a9fcc2a02372920867e7c191034)(@livekit/rtc-node@1.2.2)(@modelcontextprotocol/client@2.4.0)(@types/node@26.6.6)(typescript@7.0.2)(zod@4.6.7))(@livekit/rtc-node@1.2.2)(zod@4.6.7)
       '@livekit/protocol':
         specifier: 1.54.1
