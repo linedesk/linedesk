@@ -5835,6 +5835,11 @@
       "out": "bfe44e784eb41c44b863dc65afe5c08e98cafdb54953933470aa776ddcc1f0e8",
       "src": "2d463a039c6e2eda3b647d0ec0ba4a8fe34e0d7d33f16d93c06b0a2ea1e39421"
     },
+    "admin.countryPrices.numberType": {
+      "by": "ai",
+      "out": "cd5b493030953359d6b8402dc4b14ed3ee333bae5f244f50d30b5204ce1296a1",
+      "src": "8f95b1af08f0386efc4d8503f6e86a49470c7ab96a6ad18ea8b4788e3ad69b62"
+    },
     "admin.countryPrices.proposal": {
       "by": "ai",
       "out": "9d6166c187de3c885de11f649af7d8520e563359f89b8d046bf02226b29e1d4f",
@@ -25905,6 +25910,11 @@
       "out": "af61ed45f01862a5054ae274af804ee9c57a465b5386f3a259d78e12e31910ae",
       "src": "6b68e8e909d82f5901c80d67f6a0d6da684e3dbbabf51b633388b92c84d069e8"
     },
+    "server.api.contactNotFound": {
+      "by": "ai",
+      "out": "0a12417607b819665785fc5ce1053ea0b363d331374605c0d1fc12b68b5c1817",
+      "src": "9304bc996b9d7aec2b9b2c60a46a2541b008450077f002bb78a3a94219938c48"
+    },
     "server.api.countryPrices.outdated": {
       "by": "ai",
       "out": "44dc01ee84d48e6209eb9dfe00ba44665ce00070937e491c67550745ebe1ab34",
@@ -26584,6 +26594,11 @@
       "by": "ai",
       "out": "2bb794eb645bd902364e932f6be68051a8db7ec28ab9bc59cc3f9a5f8a267840",
       "src": "d9bc2e598bbd66101f74fc0af35afc3abfe1470e810e05b1c5ffc531832dbd8b"
+    },
+    "server.api.pickTwoDifferentContacts": {
+      "by": "ai",
+      "out": "95cf6178246d50c3ba18bd6e189b4f30fb9114a8e8310a7c7e587e49e9138868",
+      "src": "8e83fb82febfc0a39629f073e238e78b867253df44fac5f3ebff8832643afc27"
     },
     "server.api.providerTest.answered": {
       "by": "ai",
@@ -40660,6 +40675,31 @@
       "out": "50ce188f43d81c19a431dcf4002b7b94558b4cae8abe6ef3d03eaad0f1b88aef",
       "src": "2411e1749f4c6ee76b3a95fb88c2691111fc7d1528d185054ca6266da148112f"
     },
+    "shell.feedback.agent.copied": {
+      "by": "ai",
+      "out": "d3eed5c0e8baa9cfab320f4ab694854c0cc743d879e860f0ee29285160f83088",
+      "src": "7a20678db0709977e20b79ab437fac8276f79531c7e04fcd7bbc2117fe65dd11"
+    },
+    "shell.feedback.agent.copy": {
+      "by": "ai",
+      "out": "10670129b389b5b37d6b8257dcb2a0f865d04627420a679b2628beeb120043c7",
+      "src": "64d2d48d463cb4240e7c30c9a8a666446fce43071ef149a603719adba70eab27"
+    },
+    "shell.feedback.agent.copyTip": {
+      "by": "ai",
+      "out": "9b4b5ebebeede905b112d09c1162ab12c427415aa2842580add036028e6e935f",
+      "src": "8a1997d9e7ea4511c5e4102de50d9f05a22ca51ebe55a74eea83d24015e9d387"
+    },
+    "shell.feedback.agent.failed": {
+      "by": "ai",
+      "out": "9cb48c907c295b2d8d09657ab656f92f685d4e0f30cfdc60cd71091d177f63e0",
+      "src": "d14d9e3480039e8d91118c92937a5831b0b19d69cab4a4658cb1fa036cbd93b4"
+    },
+    "shell.feedback.agent.hint": {
+      "by": "ai",
+      "out": "ad371fe52674e90420dfaf0ac0e29c20180449cff5f5d850fd1afa7d116c60c6",
+      "src": "8fdcef4e5442cc3ddc93d9c9ab37f776db12a5ba25faaf6e67f98496780592bb"
+    },
     "shell.feedback.attachTitle": {
       "by": "ai",
       "out": "bd214fabfd61929d32a4f397dc3ff5681bc3f835c2898c792e7787c69f41b5be",
@@ -50321,6 +50361,11 @@
       "by": "ai",
       "out": "d082391e0d06e1cc4840963773cb9bc2a6184b92319ac727ab6a6c002e9ec15a",
       "src": "2d463a039c6e2eda3b647d0ec0ba4a8fe34e0d7d33f16d93c06b0a2ea1e39421"
+    },
+    "admin.countryPrices.numberType": {
+      "by": "ai",
+      "out": "c2c5630d74501fdf6fafe70f93e7d77d4012bee308286d6f7b1ce8d2d75af24e",
+      "src": "8f95b1af08f0386efc4d8503f6e86a49470c7ab96a6ad18ea8b4788e3ad69b62"
     },
     "admin.countryPrices.proposal": {
       "by": "ai",
@@ -70392,6 +70437,11 @@
       "out": "893c8824a45c9962c08040ee1b8584a2436b78741c08acd20af9cdb76a965c67",
       "src": "6b68e8e909d82f5901c80d67f6a0d6da684e3dbbabf51b633388b92c84d069e8"
     },
+    "server.api.contactNotFound": {
+      "by": "ai",
+      "out": "c3a76bc0dee70fba12286a0c8df7e84beda58dd75f7ee2d8004e44844ed2746f",
+      "src": "9304bc996b9d7aec2b9b2c60a46a2541b008450077f002bb78a3a94219938c48"
+    },
     "server.api.countryPrices.outdated": {
       "by": "ai",
       "out": "a8197b46cdfdcbeb64be72c607de0884e06b9b46d9a36e0cd92c643be385d21b",
@@ -71071,6 +71121,11 @@
       "by": "ai",
       "out": "0bd7484bb55e66c2c9d0c47c474f5936488031cadd1d1d4e4c68170676102e8d",
       "src": "d9bc2e598bbd66101f74fc0af35afc3abfe1470e810e05b1c5ffc531832dbd8b"
+    },
+    "server.api.pickTwoDifferentContacts": {
+      "by": "ai",
+      "out": "e89ebc0754512955648aaebd367fcc2e07e3b8dc1e676d1aa1c6a9e956e93b9f",
+      "src": "8e83fb82febfc0a39629f073e238e78b867253df44fac5f3ebff8832643afc27"
     },
     "server.api.providerTest.answered": {
       "by": "ai",
@@ -85147,6 +85202,31 @@
       "out": "00b4eba3b926ae6d731520d0b910c1d4897cd680d10b5c6b2e7092d7c83dd153",
       "src": "2411e1749f4c6ee76b3a95fb88c2691111fc7d1528d185054ca6266da148112f"
     },
+    "shell.feedback.agent.copied": {
+      "by": "ai",
+      "out": "64fdfb95a0df9e726444b63604ebff5c9d139fdd5116e7fa5c9c656914b48fc9",
+      "src": "7a20678db0709977e20b79ab437fac8276f79531c7e04fcd7bbc2117fe65dd11"
+    },
+    "shell.feedback.agent.copy": {
+      "by": "ai",
+      "out": "31dc855b1027566e5f92be5eeb69dc4fd376d24b9a8313f7ae76d501bc742525",
+      "src": "64d2d48d463cb4240e7c30c9a8a666446fce43071ef149a603719adba70eab27"
+    },
+    "shell.feedback.agent.copyTip": {
+      "by": "ai",
+      "out": "c9c642437e3d588ee1c40787af3e08fc2341af5440c017c20beff3d3413fb460",
+      "src": "8a1997d9e7ea4511c5e4102de50d9f05a22ca51ebe55a74eea83d24015e9d387"
+    },
+    "shell.feedback.agent.failed": {
+      "by": "ai",
+      "out": "424299832e4c025a06ca4a56bb512ff0e213f07ee554f38ccfdb5e2012f44536",
+      "src": "d14d9e3480039e8d91118c92937a5831b0b19d69cab4a4658cb1fa036cbd93b4"
+    },
+    "shell.feedback.agent.hint": {
+      "by": "ai",
+      "out": "95f8236198e55b657a55f20a3a73d1bca69db007b3cb61709a3c5cfe07fc946e",
+      "src": "8fdcef4e5442cc3ddc93d9c9ab37f776db12a5ba25faaf6e67f98496780592bb"
+    },
     "shell.feedback.attachTitle": {
       "by": "ai",
       "out": "dec075d9c44cd23d15c4b4e27dde0b968f4308bec2a9a958628906392771a19a",
@@ -94808,6 +94888,11 @@
       "by": "ai",
       "out": "423a974a46ca038c081b01e268440f0be17b44b621b78490580fb3db01e1b126",
       "src": "2d463a039c6e2eda3b647d0ec0ba4a8fe34e0d7d33f16d93c06b0a2ea1e39421"
+    },
+    "admin.countryPrices.numberType": {
+      "by": "ai",
+      "out": "2b8781652fa97e8da70dc194145028e37f9476b08fc5b39438a9aa9542ad8534",
+      "src": "8f95b1af08f0386efc4d8503f6e86a49470c7ab96a6ad18ea8b4788e3ad69b62"
     },
     "admin.countryPrices.proposal": {
       "by": "ai",
@@ -114879,6 +114964,11 @@
       "out": "cee96691a133563ff26dac0a8304805fa94460d1212086c371060eb55117291c",
       "src": "6b68e8e909d82f5901c80d67f6a0d6da684e3dbbabf51b633388b92c84d069e8"
     },
+    "server.api.contactNotFound": {
+      "by": "ai",
+      "out": "7a233ae66b5620a7a2216a804f2fb50534fc31ac4af49a13557a95c7c654e3d6",
+      "src": "9304bc996b9d7aec2b9b2c60a46a2541b008450077f002bb78a3a94219938c48"
+    },
     "server.api.countryPrices.outdated": {
       "by": "ai",
       "out": "2d2cf8889171c6ec6a99ad9fcd3d7663da85e85e9f1fa97586e8f495c9c0246e",
@@ -115558,6 +115648,11 @@
       "by": "ai",
       "out": "521b81d0b41aa38fbb2d14ee64f6d707aab29a4d15ab06f86ba1a49fb3cd56f2",
       "src": "d9bc2e598bbd66101f74fc0af35afc3abfe1470e810e05b1c5ffc531832dbd8b"
+    },
+    "server.api.pickTwoDifferentContacts": {
+      "by": "ai",
+      "out": "aae89e46fe63229e9192b4040c1e84397be135fc90d3970abb91cff193964ccb",
+      "src": "8e83fb82febfc0a39629f073e238e78b867253df44fac5f3ebff8832643afc27"
     },
     "server.api.providerTest.answered": {
       "by": "ai",
@@ -129634,6 +129729,31 @@
       "out": "fd9215e04546a0f2042357d83a4de02ecb5d6fac160ecaefc73d4e62147180f6",
       "src": "2411e1749f4c6ee76b3a95fb88c2691111fc7d1528d185054ca6266da148112f"
     },
+    "shell.feedback.agent.copied": {
+      "by": "ai",
+      "out": "983f55d16cf17f33e341fc697bfde260daba63a53262a1903b902ca6e6773389",
+      "src": "7a20678db0709977e20b79ab437fac8276f79531c7e04fcd7bbc2117fe65dd11"
+    },
+    "shell.feedback.agent.copy": {
+      "by": "ai",
+      "out": "656e0482e8bff6a5eb74c43655047075de1b465fb67ffc7bd8bf30f124229e69",
+      "src": "64d2d48d463cb4240e7c30c9a8a666446fce43071ef149a603719adba70eab27"
+    },
+    "shell.feedback.agent.copyTip": {
+      "by": "ai",
+      "out": "d4b869fdf3e676810b10a6118a19456daf69f68a3524f0da9664d24d86cec191",
+      "src": "8a1997d9e7ea4511c5e4102de50d9f05a22ca51ebe55a74eea83d24015e9d387"
+    },
+    "shell.feedback.agent.failed": {
+      "by": "ai",
+      "out": "1921504f2a64e4e431c0178a456da63f58967da270f1f5ec1eb9e42f025a8492",
+      "src": "d14d9e3480039e8d91118c92937a5831b0b19d69cab4a4658cb1fa036cbd93b4"
+    },
+    "shell.feedback.agent.hint": {
+      "by": "ai",
+      "out": "9db312629f66487aa868e70dcf6b1e668f9282a5718c7e2be2531e7853b0f29b",
+      "src": "8fdcef4e5442cc3ddc93d9c9ab37f776db12a5ba25faaf6e67f98496780592bb"
+    },
     "shell.feedback.attachTitle": {
       "by": "ai",
       "out": "038005f84fe51327079c3ff6a0376037c18b554baf01c8072bfa69f554e7d9bb",
@@ -139295,6 +139415,11 @@
       "by": "ai",
       "out": "c23d703a08f07d95aef7df1b2f62047b71573101f9a18ef91db751bf8554ff67",
       "src": "2d463a039c6e2eda3b647d0ec0ba4a8fe34e0d7d33f16d93c06b0a2ea1e39421"
+    },
+    "admin.countryPrices.numberType": {
+      "by": "ai",
+      "out": "81907159c72e8bc9b43e6806827f9e58962b1fdf72d7d8e4583e5e305bc019b5",
+      "src": "8f95b1af08f0386efc4d8503f6e86a49470c7ab96a6ad18ea8b4788e3ad69b62"
     },
     "admin.countryPrices.proposal": {
       "by": "ai",
@@ -159366,6 +159491,11 @@
       "out": "6f4906e3f7118be18366b3a1b604e8ea36687f1b217b6deff933e228bc657594",
       "src": "6b68e8e909d82f5901c80d67f6a0d6da684e3dbbabf51b633388b92c84d069e8"
     },
+    "server.api.contactNotFound": {
+      "by": "ai",
+      "out": "6655081d36d602b8a486aece2f2e9fc0163f2479eecef5d66050ef9655fd56bf",
+      "src": "9304bc996b9d7aec2b9b2c60a46a2541b008450077f002bb78a3a94219938c48"
+    },
     "server.api.countryPrices.outdated": {
       "by": "ai",
       "out": "bc91ce4695ea4f14069fea62687d472e07b6886c644a194fe27b620581a4f942",
@@ -160045,6 +160175,11 @@
       "by": "ai",
       "out": "9ae30cffa8dd0b12b68fc231e8a20ac0a2740ca77c6fd0a79f32fe7dbc93c7a1",
       "src": "d9bc2e598bbd66101f74fc0af35afc3abfe1470e810e05b1c5ffc531832dbd8b"
+    },
+    "server.api.pickTwoDifferentContacts": {
+      "by": "ai",
+      "out": "399fd8fc2585fa25112910af41c9b25d3dbba4e94b221eb05316d83a780d8fcc",
+      "src": "8e83fb82febfc0a39629f073e238e78b867253df44fac5f3ebff8832643afc27"
     },
     "server.api.providerTest.answered": {
       "by": "ai",
@@ -174121,6 +174256,31 @@
       "out": "8da08ce62cd2e1bd88a4d89bc02feb614acea132f1e8e2e349e03c8cfd6a80f4",
       "src": "2411e1749f4c6ee76b3a95fb88c2691111fc7d1528d185054ca6266da148112f"
     },
+    "shell.feedback.agent.copied": {
+      "by": "ai",
+      "out": "62146a5c4b25cce6e19b71dcd66427b0c10415206c69dad31506fdede5617f8b",
+      "src": "7a20678db0709977e20b79ab437fac8276f79531c7e04fcd7bbc2117fe65dd11"
+    },
+    "shell.feedback.agent.copy": {
+      "by": "ai",
+      "out": "d8bbdccb963acd09bf004110a78d4d503e07f78346fdfe82a2905465987311ee",
+      "src": "64d2d48d463cb4240e7c30c9a8a666446fce43071ef149a603719adba70eab27"
+    },
+    "shell.feedback.agent.copyTip": {
+      "by": "ai",
+      "out": "e706e14c753d5d579f30d03cbfd79282917fc4f06fbb59c12072e9a626d83180",
+      "src": "8a1997d9e7ea4511c5e4102de50d9f05a22ca51ebe55a74eea83d24015e9d387"
+    },
+    "shell.feedback.agent.failed": {
+      "by": "ai",
+      "out": "c14902a646b7aa5d632b808c615a28bda1de77f06a7ba0d5a05bd44a5e792016",
+      "src": "d14d9e3480039e8d91118c92937a5831b0b19d69cab4a4658cb1fa036cbd93b4"
+    },
+    "shell.feedback.agent.hint": {
+      "by": "ai",
+      "out": "a1d7b7999c1410947672698938c1c0cb382571e8c2193ae58a34e28db6252908",
+      "src": "8fdcef4e5442cc3ddc93d9c9ab37f776db12a5ba25faaf6e67f98496780592bb"
+    },
     "shell.feedback.attachTitle": {
       "by": "ai",
       "out": "f7f96cd86acf9be964882f23cfe9d58b3d888be76e084df25705afa460339533",
@@ -183782,6 +183942,11 @@
       "by": "ai",
       "out": "f6c69a8f451fc5c59cf20a74d5442b016736eca6333864d3f19d3c722bbde9ec",
       "src": "2d463a039c6e2eda3b647d0ec0ba4a8fe34e0d7d33f16d93c06b0a2ea1e39421"
+    },
+    "admin.countryPrices.numberType": {
+      "by": "ai",
+      "out": "358f1722f5a7334c1696ecf6432dbb19bd310315bd2283f544fd3d8f293bbe8a",
+      "src": "8f95b1af08f0386efc4d8503f6e86a49470c7ab96a6ad18ea8b4788e3ad69b62"
     },
     "admin.countryPrices.proposal": {
       "by": "ai",
@@ -203853,6 +204018,11 @@
       "out": "feb146bc3030d94dffdfb1000ba3068ede3e039189c4d52f3b50f6ef1660c165",
       "src": "6b68e8e909d82f5901c80d67f6a0d6da684e3dbbabf51b633388b92c84d069e8"
     },
+    "server.api.contactNotFound": {
+      "by": "ai",
+      "out": "df5d29c98813b900ce1a3e44c28205e668a93c3a504b234f3a2b550eebefc272",
+      "src": "9304bc996b9d7aec2b9b2c60a46a2541b008450077f002bb78a3a94219938c48"
+    },
     "server.api.countryPrices.outdated": {
       "by": "ai",
       "out": "9cb684d552f5cb105cf659ebf1784f8376b5866734083a9c7a91038dd878caf7",
@@ -204532,6 +204702,11 @@
       "by": "ai",
       "out": "b3132f1c662b2bbce3911c9e21e08cdc2d85101afb7b9e5e5fa28fa4f27330f0",
       "src": "d9bc2e598bbd66101f74fc0af35afc3abfe1470e810e05b1c5ffc531832dbd8b"
+    },
+    "server.api.pickTwoDifferentContacts": {
+      "by": "ai",
+      "out": "730f72f5412dfbb093eec80658b887252e85734f7d91f24c46e557d0cadfb6ea",
+      "src": "8e83fb82febfc0a39629f073e238e78b867253df44fac5f3ebff8832643afc27"
     },
     "server.api.providerTest.answered": {
       "by": "ai",
@@ -218607,6 +218782,31 @@
       "by": "ai",
       "out": "7737e6d4fbae5e8ae9505ee38651b1cfb1c982133135eb18b91a7a74c266787f",
       "src": "2411e1749f4c6ee76b3a95fb88c2691111fc7d1528d185054ca6266da148112f"
+    },
+    "shell.feedback.agent.copied": {
+      "by": "ai",
+      "out": "fcdf97767582c3075b0471392c1df4db172fe8ea57101f54610c843b382a806d",
+      "src": "7a20678db0709977e20b79ab437fac8276f79531c7e04fcd7bbc2117fe65dd11"
+    },
+    "shell.feedback.agent.copy": {
+      "by": "ai",
+      "out": "ddba865c58a5be3199fb264169ab6d99c3cbe6e32632924b35c25d1a3489dfb1",
+      "src": "64d2d48d463cb4240e7c30c9a8a666446fce43071ef149a603719adba70eab27"
+    },
+    "shell.feedback.agent.copyTip": {
+      "by": "ai",
+      "out": "a94f5a5d9dc820d1928fa5a74c430e1a0d4e60d2fc5330b7d9b9c20e497be227",
+      "src": "8a1997d9e7ea4511c5e4102de50d9f05a22ca51ebe55a74eea83d24015e9d387"
+    },
+    "shell.feedback.agent.failed": {
+      "by": "ai",
+      "out": "1926e548358fd15e0dc77c99421cdaa30b98c45fc02bfde2551a97e9b4b43582",
+      "src": "d14d9e3480039e8d91118c92937a5831b0b19d69cab4a4658cb1fa036cbd93b4"
+    },
+    "shell.feedback.agent.hint": {
+      "by": "ai",
+      "out": "9c3355ace5d7cd2e1634352bc5a85a2e2ab00b96a506b66ad64c1cd67a3cf61e",
+      "src": "8fdcef4e5442cc3ddc93d9c9ab37f776db12a5ba25faaf6e67f98496780592bb"
     },
     "shell.feedback.attachTitle": {
       "by": "ai",

@@ -892,6 +892,7 @@
   "countryPrices.failed": "Die Entscheidung konnte nicht gespeichert werden. Versuch es noch einmal.",
   "countryPrices.none": "Keine Änderung wartet. Preise gelten seit {at}.",
   "countryPrices.notSold": "Keine Nummer",
+  "countryPrices.numberType": "{type, select, local {Lokal} national {National} mobile {Mobil} shared_cost {Shared-Cost} toll_free {Gebührenfrei} other {Nummer}}",
   "countryPrices.proposal": "Stand {at}: {count, plural, one {# Land weicht} other {# Länder weichen}} von den geltenden Preisen ab. Größte Änderungen zuerst.",
   "countryPrices.review": "Prüfen",
   "countryPrices.stateNone": "Auf dem neuesten Stand",

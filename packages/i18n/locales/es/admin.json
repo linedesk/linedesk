@@ -892,6 +892,7 @@
   "countryPrices.failed": "No se pudo guardar la decisión. Inténtalo de nuevo.",
   "countryPrices.none": "Ningún cambio en espera. Precios en uso desde {at}.",
   "countryPrices.notSold": "Sin número",
+  "countryPrices.numberType": "{type, select, local {Local} national {Nacional} mobile {Móvil} shared_cost {Costo compartido} toll_free {Gratuito} other {Número}}",
   "countryPrices.proposal": "Leído {at}: {count, plural, one {# país difiere} many {# países difieren} other {# países difieren}} de los precios en uso. Primero los cambios más grandes.",
   "countryPrices.review": "Revisar",
   "countryPrices.stateNone": "Al día",
