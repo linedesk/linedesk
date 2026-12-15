@@ -415,6 +415,13 @@ test('htmlToText drops scripts, styles, the head and tags', () => {
   expect(htmlToText('a < b')).toBe('a < b')
 })
 
+test('htmlToText decodes numeric and common named entities and drops comments', () => {
+  expect(htmlToText('<p>It&#8217;s &#x201c;ready&#x201D; &mdash; caf&eacute;</p>')).toBe('It’s “ready” — café')
+  expect(htmlToText('<p>One<!-- <b>hidden</b> --> two</p>')).toBe('One  two')
+  expect(htmlToText('<p>&#x110000; &#0; &#xD800; &unknown;</p>')).toBe('&#x110000; &#0; &#xD800; &unknown;')
+  expect(htmlToText('<p>&amp;lt; &amp;amp;</p>')).toBe('&lt; &amp;')
+})
+
 test('hostile headers and bodies are read quickly', () => {
   const started = Date.now()
   htmlToText('<head'.repeat(50_000))

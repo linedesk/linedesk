@@ -289,6 +289,39 @@ export function addressOf(value: string): string {
   return bare.toLowerCase()
 }
 
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  eacute: 'é',
+}
+
+/** HTML character references in text. Unknown or invalid ones are left unchanged; one pass, so `&amp;lt;` stays `&lt;`. */
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, code: string) => {
+    if (code[0] === '#') {
+      const n =
+        code[1] === 'x' || code[1] === 'X' ? Number.parseInt(code.slice(2), 16) : Number.parseInt(code.slice(1), 10)
+      const valid = Number.isInteger(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)
+      return valid ? String.fromCodePoint(n) : entity
+    }
+    return ENTITIES[code.toLowerCase()] ?? entity
+  })
+}
+
 const BLOCK_OPEN = /<(script|style|head)/gi
 const BLOCK_CLOSE: Record<string, RegExp> = { script: /<\/script>/gi, style: /<\/style>/gi, head: /<\/head>/gi }
 
@@ -336,13 +369,8 @@ export function withoutTags(text: string, minInside: 0 | 1 = 1): string {
 
 /** Plain text of an HTML body: no tags, scripts or styles; entities that matter decoded; blank runs collapsed. */
 export function htmlToText(html: string): string {
-  return withoutTags(withoutBlocks(html).replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n'))
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&amp;/g, '&')
+  const visible = html.replace(/<!--[\s\S]*?-->/g, ' ')
+  return decodeEntities(withoutTags(withoutBlocks(visible).replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n')))
     .replace(/(?<![ \t])[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
