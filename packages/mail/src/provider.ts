@@ -347,6 +347,21 @@ function withoutBlocks(html: string): string {
   return out + html.slice(from)
 }
 
+function withoutComments(html: string): string {
+  const out: string[] = []
+  let from = 0
+  let at = html.indexOf('<!--')
+  while (at >= 0) {
+    const close = html.indexOf('-->', at + 4)
+    if (close < 0) break
+    out.push(html.slice(from, at), ' ')
+    from = close + 3
+    at = html.indexOf('<!--', from)
+  }
+  out.push(html.slice(from))
+  return out.join('')
+}
+
 /**
  * The text without its tags: each "<" up to the next ">" (with at least `minInside` characters between them) goes; a
  * "<" without a ">" after it stays. One pass, so a text full of "<" never takes long.
@@ -369,8 +384,9 @@ export function withoutTags(text: string, minInside: 0 | 1 = 1): string {
 
 /** Plain text of an HTML body: no tags, scripts or styles; entities that matter decoded; blank runs collapsed. */
 export function htmlToText(html: string): string {
-  const visible = html.replace(/<!--[\s\S]*?-->/g, ' ')
-  return decodeEntities(withoutTags(withoutBlocks(visible).replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n')))
+  return decodeEntities(
+    withoutTags(withoutBlocks(withoutComments(html)).replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, '\n')),
+  )
     .replace(/(?<![ \t])[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
