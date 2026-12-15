@@ -25,6 +25,21 @@ describe('redactPersonal', () => {
       'This is [name] from 5th street, [name] [name]',
     )
   })
+
+  test('names that start or end with an accented letter, and only as whole words', () => {
+    const names = [...namesOf('José Núñez <jose@example.com>'), 'Émile', 'Zoë']
+    expect(redactPersonal('I spoke with José, then émile and Zoë Núñez.', names)).toBe(
+      'I spoke with [name], then [name] and [name] [name].',
+    )
+    expect(redactPersonal('Renée and Andréa called', ['René', 'André', 'Ren'])).toBe('Renée and Andréa called')
+  })
+
+  test('phone numbers without separators; shorter numbers stay', () => {
+    expect(redactPersonal('Call +15035550142, 5035550142 or 15035550142.')).toBe('Call [phone], [phone] or [phone].')
+    expect(redactPersonal('Text +442079460123')).toBe('Text [phone]')
+    expect(redactPersonal('Order 1234567 of 20300107')).toBe('Order 1234567 of 20300107')
+    expect(redactPersonal('card 4111111111111111')).toBe('card [number]')
+  })
 })
 
 describe('stripQuoted', () => {
