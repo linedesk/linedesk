@@ -69,3 +69,39 @@ describe('--help', () => {
     }
   })
 })
+
+describe('running an action', () => {
+  const nullableText = { anyOf: [{ type: 'string' }, { type: 'null' }] }
+  const action = {
+    name: 'contact.update',
+    description: 'Change a contact',
+    input: {
+      type: 'object',
+      properties: {
+        contactId: { type: 'string' },
+        note: nullableText,
+        company: nullableText,
+        nested: { type: 'object', properties: { text: { type: ['string', 'null'] } } },
+        size: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+      },
+    },
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete process.env.LINEDESK_URL
+    delete process.env.LINEDESK_API_KEY
+  })
+  it('sends digits as text to a field that takes text or null', async () => {
+    process.env.LINEDESK_URL = 'https://linedesk.example.com'
+    process.env.LINEDESK_API_KEY = 'ldp_test'
+    const sent: unknown[] = []
+    vi.stubGlobal('fetch', async (_url: string, init?: { body?: string }) => {
+      if (init?.body) sent.push(JSON.parse(init.body))
+      return Response.json({ actions: [action] })
+    })
+    const argv = ['contact.update', '--contactId', '1', '--note', '12345', '--company', 'null']
+    const code = await main([...argv, '--nested.text', '67', '--size', '8'], { out: () => {}, err: () => {} })
+    expect(code).toBe(0)
+    expect(sent).toEqual([{ contactId: '1', note: '12345', company: null, nested: { text: '67' }, size: 8 }])
+  })
+})
