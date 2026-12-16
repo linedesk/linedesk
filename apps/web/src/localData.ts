@@ -95,10 +95,15 @@ function claimLocalData(account: string): string | null {
 }
 
 /** Ends the session and deletes what this browser kept of it ("Use a different account" and the like). */
-export async function signOutAndForget() {
-  await stopPushOnSignOut()
-  const result = await auth.signOut()
-  if (result.error) throw result.error
+export async function signOutAndForget({ accountDeleted = false } = {}) {
+  try {
+    await stopPushOnSignOut()
+    const result = await auth.signOut()
+    if (result.error) throw result.error
+  } catch (error) {
+    // Once the account is gone, a failed sign-out must not leave its data on this device.
+    if (!accountDeleted) throw error
+  }
   setReportedMember(null)
   await forgetLocalData()
   forgetSetupLinks()
@@ -118,8 +123,10 @@ export async function signInAgain(onError?: (message: string) => void) {
   try {
     await signOutAndForget()
   } catch (error) {
-    onError?.(authErrorMessage(error))
-    return
+    if (onError) {
+      onError(authErrorMessage(error))
+      return
+    }
   }
   window.location.reload()
 }

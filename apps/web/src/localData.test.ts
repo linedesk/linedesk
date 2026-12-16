@@ -105,6 +105,29 @@ describe('leaving a session deletes everything this browser kept of it', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it('reloads after a refused sign-out when the page has no error handler', async () => {
+    fakeStorage({})
+    vi.mocked(auth.signOut).mockResolvedValueOnce({ error: { status: 403 } } as never)
+    const reload = vi.fn()
+    vi.stubGlobal('window', { location: { reload } })
+
+    await signInAgain()
+
+    expect(reload).toHaveBeenCalledOnce()
+    expect(stopAllStores).not.toHaveBeenCalled()
+  })
+
+  it('forgets a deleted account even if sign-out fails', async () => {
+    const idb = fakeIndexedDb(['linedesk-ws_open'])
+    const storage = fakeStorage({ 'linedesk-account': 'u1' })
+    vi.mocked(auth.signOut).mockRejectedValueOnce(new Error('offline'))
+
+    await signOutAndForget({ accountDeleted: true })
+
+    expect(idb.left()).toEqual([])
+    expect(storage.keys()).not.toContain('linedesk-account')
+  })
+
   it('Electric’s keys only', () => {
     const storage = fakeStorage({ electric_a: '1', electricity: '2', b_electric_: '3' })
     forgetElectricState()
