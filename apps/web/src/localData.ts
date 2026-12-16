@@ -10,6 +10,7 @@ import { forgetOtherMembersQueries } from './cachedQuery.ts'
 import { endBrowserPush, stopPushOnSignOut } from './push.ts'
 import { forgetMe, forgetSignInEmail, rememberSignInEmail, type Session } from './session.ts'
 import { stopAllStores } from './storeCache.ts'
+import { authErrorMessage } from './sign-in-code.ts'
 
 const DB_PREFIX = 'linedesk-'
 const ELECTRIC_PREFIX = 'electric_'
@@ -96,7 +97,8 @@ function claimLocalData(account: string): string | null {
 /** Ends the session and deletes what this browser kept of it ("Use a different account" and the like). */
 export async function signOutAndForget() {
   await stopPushOnSignOut()
-  await auth.signOut()
+  const result = await auth.signOut()
+  if (result.error) throw result.error
   setReportedMember(null)
   await forgetLocalData()
   forgetSetupLinks()
@@ -107,13 +109,18 @@ export async function signOutAndForget() {
  * Ends this session and shows the sign-in screen with the account's email filled in; signing in comes back to the same
  * page.
  */
-export async function signInAgain() {
+export async function signInAgain(onError?: (message: string) => void) {
   const email = await auth
     .getSession()
     .then(r => r.data?.user.email ?? null)
     .catch(() => null)
   rememberSignInEmail(email)
-  await signOutAndForget()
+  try {
+    await signOutAndForget()
+  } catch (error) {
+    onError?.(authErrorMessage(error))
+    return
+  }
   window.location.reload()
 }
 

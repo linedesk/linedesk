@@ -46,7 +46,7 @@ function useAddPasskey(onAdded: () => void | Promise<void>) {
       setStep('ask')
     }
   }
-  return { step, error, needsSignIn, add }
+  return { step, error, needsSignIn, setError, add }
 }
 
 type PageProps = {
@@ -93,7 +93,7 @@ export function AddPasskeyPage({ account, onAdded, onDone }: PageProps) {
         </p>
         {request.error && <AuthError message={request.error} />}
         {request.needsSignIn ? (
-          <Button variant="primary" size="lg" onClick={() => void signInAgain()}>
+          <Button variant="primary" size="lg" onClick={() => void signInAgain(request.setError)}>
             {t('auth.addPasskey.signInAgain')}
           </Button>
         ) : (
@@ -159,7 +159,7 @@ export function PasskeyCard({ account, needsEnrolmentCode, onAdded, onClose }: C
           <Button
             size="sm"
             variant="primary"
-            onClick={() => void signInAgain()}
+            onClick={() => void signInAgain(request.setError)}
             title={t('auth.addPasskey.signInAgainTitle')}
           >
             {t('auth.addPasskey.signInAgain')}
