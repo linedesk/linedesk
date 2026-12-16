@@ -49,6 +49,62 @@ Open the address, enter the setup code, add your passkey when it asks (Server ad
 
 **With an AI agent:** Claude Code or Codex on your computer can do the whole move. The Linedesk setup tells your agent when it runs only on your computer; ask it to put Linedesk on a server. It helps you pick a provider, and once it can reach the server over SSH, it runs the install there and reads you the setup code.
 
+## First call: Telnyx, Deepgram, Groq and Cartesia
+
+After the first admin exists, connect a phone carrier, speech to text, a language model and a voice. This walk-through uses one combination: Telnyx, Deepgram, Groq and Cartesia, in that order. Prices change, so each step links to the provider's own pricing page and gives no fixed price.
+
+Open Server admin › Providers. Keys are saved in the app. **Save** stores a key and tests it at once. When the test works, the dialog closes and the row says **Works**. When it does not, the dialog stays open with the error. **Test again** checks the key again. It is free and spends nothing.
+
+### Telnyx
+
+Telnyx is the phone carrier. The number itself is bought or connected later, in the business.
+
+1. Create an account at [telnyx.com](https://telnyx.com) and add a payment method. Numbers need a verified account.
+2. In Mission Control, open Keys & Credentials › API Keys and click **Create API Key**. Copy the key. It is shown once.
+3. On the same page, copy the **Public Key**. Linedesk checks the signature of Telnyx's webhooks with it.
+4. In Linedesk, open Server admin › Providers › Phone carrier and click **Connect** on **Telnyx**.
+5. Paste the key into **API key** and the public key into **Webhook public key**. Click **Save**.
+
+Telnyx charges for each number each month, and for each minute of a call. See [Telnyx pricing](https://telnyx.com/pricing).
+
+### Deepgram, Groq and Cartesia
+
+Open Server admin › Providers › Answering calls. Under **How calls are answered**, open the **Three parts** tab. That tab is where speech to text, the language model and the voice are connected. Leave **One realtime model** unconnected, and skip **Or use one key for speech, model and voice**. That one key answers with OpenAI and does not use these three.
+
+Deepgram, Groq and Cartesia are past the recommended row. Click **Show more** on each list.
+
+**Deepgram** hears the caller.
+
+1. Sign up at [console.deepgram.com](https://console.deepgram.com/).
+2. Open API Keys, click **Create a New API Key**, and choose the role **Member**. Copy the key.
+3. Click **Connect** on **Deepgram**. Paste the key into **API key**. The steps in the dialog say to leave the model empty, so the default is used. Click **Save**.
+
+Deepgram charges per minute of audio. See [Deepgram pricing](https://deepgram.com/pricing).
+
+**Groq** decides what the assistant says.
+
+1. Sign up at [console.groq.com](https://console.groq.com/).
+2. Open API Keys and click **Create API Key**. Copy the key.
+3. Click **Connect** on **Groq**. Paste the key into **API key**. The models come from Call quality on the Providers page. Click **Save**.
+
+Groq has a free tier with rate limits, then charges per token. See [Groq's model prices](https://console.groq.com/docs/models).
+
+**Cartesia** speaks.
+
+1. Sign up at [play.cartesia.ai](https://play.cartesia.ai/).
+2. Open API Keys and click **New**. Copy the key.
+3. Click **Connect** on **Cartesia**. Paste the key into **API key**. Each assistant picks its own voice. Click **Save**.
+
+Cartesia charges per character on your plan. See [Cartesia pricing](https://www.cartesia.ai/pricing).
+
+When each of the three says **Works**, the **Three parts** tab shows **Works** as well. With only these three connected, calls use them.
+
+### Make a test call
+
+Open Assistant and select **Start test call**. Allow the microphone when the browser asks. The panel shows **Connecting…**, then **Ringing…**, then the assistant answers and a live transcript of what you both say. Select **Hang up** when you are done.
+
+A test call in the browser does not use the phone line. To check Telnyx, buy or connect a number for the workspace, keep ports 5060 (tcp) and 10000-10100 (udp) open ([Firewall](#firewall)), and call that number from a phone.
+
 ## Your own domain
 
 Point the domain's DNS A record at the server, then run the install command again with the domain:

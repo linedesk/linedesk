@@ -21,7 +21,7 @@
 
 **Run it**
 
-- [hosting.md](hosting.md): put Linedesk on a server: providers, sizes, the one-command install, your own domain, calls to other countries, billing your own workspaces
+- [hosting.md](hosting.md): put Linedesk on a server: providers, sizes, the one-command install, [a first call with Telnyx, Deepgram, Groq and Cartesia](hosting.md#first-call-telnyx-deepgram-groq-and-cartesia), your own domain, calls to other countries, billing your own workspaces
 - [self-hosting.md](self-hosting.md): the self-hosting reference: settings, HTTPS and proxies, deploy methods, ports and firewall, memory and CPU, push, recordings, updates, backups and restore
 - [backups-wal.md](backups-wal.md): WAL archiving, for restores that lose minutes instead of a day
 - [operator-responsibilities.md](operator-responsibilities.md): your responsibilities when you run Linedesk: callers' data, recording, AI disclosure, emergencies
