@@ -1,5 +1,5 @@
 // Call test: our test-caller agent calls the business and the result is checked in the inbox.
-//   pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--cancel-booking] [--persona "<who the caller is>"]
+//   pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--cancel-booking] [--json <file>] [--persona "<who the caller is>"]
 // --phone answers as a call from a new caller (LIN-531): the assistant gets no name, note, earlier calls or bookings
 // of the test number, whose many earlier test calls would steer it. --keep-history: as a returning caller, with all that.
 // --persona: the caller plays this instead of the scenario's persona; the scenario's checks stay.
@@ -29,7 +29,14 @@ import {
 import { apiClientFromEnv, type ApiClient } from './api-client.ts'
 import { isRealtimeModelId } from './call-session.ts'
 import { requireEnv, runScript } from './env.ts'
-import { evaluateCall, formatCallerLatency, formatReport, greetingCheck } from './test-caller/report.ts'
+import {
+  buildJsonReport,
+  evaluateCall,
+  formatCallerLatency,
+  formatReport,
+  greetingCheck,
+  writeJsonReport,
+} from './test-caller/report.ts'
 import { latencyReader, type RoomCall, startByPhone, startInRoom, waitForCallEnd } from './test-caller/room.ts'
 import { waitForFinishedCall } from './test-caller/wait.ts'
 import {
@@ -53,10 +60,10 @@ const isPipeline = (value: string | undefined): value is VoicePipeline =>
 
 async function main() {
   const args = process.argv.slice(2)
-  const { name, persona, pipeline, realtimeModel } = parseCallTestArgs(args)
+  const { name, persona, pipeline, realtimeModel, jsonPath } = parseCallTestArgs(args)
   if (!isScenario(name))
     throw new Error(
-      `usage: call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--cancel-booking] [--persona "…"]; scenarios: ${scenarioNames.join(', ')}`,
+      `usage: call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--cancel-booking] [--json <file>] [--persona "…"]; scenarios: ${scenarioNames.join(', ')}`,
     )
   const mode: CallTestMode = args.includes('--phone') ? 'phone' : 'room'
   if (args.includes('--pipeline') && !isPipeline(pipeline))
@@ -125,10 +132,12 @@ async function main() {
   // check; what the caller heard is all there is. The call's own data is on the install that answered.
   if (from && external) {
     await waitForCallEnd(run.room, Date.now() + maxCallSeconds * 1000, latency.poll)
-    console.log(formatCallerLatency(latency.get()))
+    const heard = latency.get()
+    console.log(formatCallerLatency(heard))
     console.log(
       'External number: no checks here; the call, its transcript and reply times are on the install that answered.',
     )
+    if (jsonPath) await writeJsonReport(jsonPath, buildJsonReport(name, mode, [], heard, null))
     return
   }
   const lookup = from ? { from } : { room: run.room }
@@ -139,13 +148,16 @@ async function main() {
     expectRecording,
   })
   // Room mode: the business agent's job starts when the call is picked up, so its own timing is pickup to greeting.
+  const heard = latency.get()
+  const setup = latency.setup()
   const checks = [
     ...evaluateCall(finding, scenarios[name], { expectRecording }),
-    ...(mode === 'room' ? [greetingCheck(latency.setup())] : []),
+    ...(mode === 'room' ? [greetingCheck(setup)] : []),
   ]
-  console.log(formatReport(finding, checks, latency.get(), latency.setup()))
-  if (mode === 'phone') await recordHeard(run.api, finding, latency.get()?.replyMs ?? [])
+  console.log(formatReport(finding, checks, heard, setup))
+  if (mode === 'phone') await recordHeard(run.api, finding, heard?.replyMs ?? [])
   if (args.includes('--cancel-booking')) await cancelTestBookings(run.api, finding)
+  if (jsonPath) await writeJsonReport(jsonPath, buildJsonReport(name, mode, checks, heard, setup))
   if (!checks.every(c => c.ok)) process.exitCode = 1
 }
 

@@ -64,7 +64,7 @@ A test-caller agent calls the business; transcript, summary, pass/fail and laten
 
 On a live server, test with the three stages (`--pipeline three_stage`; over the phone, set the test business's assistant to three stages). OpenAI realtime models are costly: run `--pipeline realtime` only when you need to test them.
 
-`pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording]`
+`pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--json <file>]`
 
 - Default: both agents in one LiveKit room, no phone (cheap).
 - `--phone`: a real call over Telnyx from `CALL_TEST_FROM` to `CALL_TEST_TO` (run `setup-test-caller` once; a few cents).
@@ -72,6 +72,7 @@ On a live server, test with the three stages (`--pipeline three_stage`; over the
 - `--external`: `CALL_TEST_TO` is another install's number (e.g. the server under test, called from a test server's test caller): no checks, only what the caller heard.
 - `--pipeline` (no phone only): the business answers with the realtime model or the three stages instead of what its assistant's call quality picks (Ultra: the realtime model; over the phone the call quality applies).
 - `--realtime-unreachable` (no phone only): a realtime call's model is pointed at an address that never answers, to check that the call goes on without it (the three stages answer after 4 s when the install has them).
+- `--json <file>`: also write the scenario, mode, checks, caller latency and agent setup timings as JSON. Timing values are in milliseconds; an unavailable sample is `null`. External calls have no checks or agent setup data. The console report and exit code for failed checks are unchanged. Use a new output path for each run; existing files are not overwritten. Check details may contain call data; keep the output file private.
 - Needs the worker running and `CALL_TEST_TO` (names the workspace).
 
 Scenarios: `apps/agent/src/test-caller/scenarios.ts`.
