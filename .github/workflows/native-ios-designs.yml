@@ -1,0 +1,41 @@
+name: Native iOS designs
+
+# Renders the SwiftUI design versions of the native iPhone app (prototypes/native/ios, LIN-904) in the iOS Simulator
+# and keeps the screenshots as an artifact (ios-designs). Demo data only: nothing is signed or uploaded anywhere else.
+on:
+  pull_request:
+    paths: ['prototypes/native/ios/**', '.github/workflows/native-ios-designs.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ios-designs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: Screenshots
+    runs-on: depot-macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: XcodeGen
+        run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Build and take screenshots
+        run: prototypes/native/ios/scripts/screenshots.sh "$RUNNER_TEMP/ios-designs"
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-designs
+          path: ${{ runner.temp }}/ios-designs
+          retention-days: 14
