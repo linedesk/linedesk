@@ -481,7 +481,7 @@ export function LeaveWorkspace({
       markLeft({ accountDeleted })
       if (accountDeleted) {
         // The account and its sessions are gone: forget what this browser kept, then the sign-in page.
-        await signOutAndForget().catch(() => {})
+        await signOutAndForget({ accountDeleted: true }).catch(() => {})
         window.location.replace('/')
       } else if (nextWorkspaceId) await switchToWorkspace(nextWorkspaceId)
       else window.location.replace('/')
