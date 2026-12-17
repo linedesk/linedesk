@@ -1,6 +1,7 @@
 import { useT } from '@linedesk/i18n/react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { AdminWorkspace, UsageRow } from './api.ts'
+import { Loading, SkeletonRows } from '../ui/LoadStates.tsx'
+import type { AdminUsage, AdminWorkspace, UsageRow } from './api.ts'
 import { usdOfMicros } from './billingModel.ts'
 import {
   formatMinutes,
@@ -16,6 +17,24 @@ import { EMPTY, SortTh, useSort } from './parts.tsx'
 
 type Column = 'name' | 'month'
 type Props = { workspaces: AdminWorkspace[]; usage: UsageRow[]; months: number }
+type CardProps = { workspaces: AdminWorkspace[]; usage: AdminUsage | null; error: string | null; onRetry: () => void }
+
+/** Usage by month once its own request answers; a failed one says so here, with Try again for usage alone. */
+export function UsageCard({ workspaces, usage, error, onRetry }: CardProps) {
+  const t = useT()
+  if (usage) return <Usage workspaces={workspaces} usage={usage.usage} months={usage.usageMonths} />
+  return (
+    <div className="k-card adm-listcard">
+      <Loading
+        what={t('admin.workspaces.view.usage')}
+        loading
+        error={error}
+        onRetry={onRetry}
+        skeleton={<SkeletonRows rows={6} columns={4} className="adm-sk-rows" />}
+      />
+    </div>
+  )
+}
 
 /**
  * Answered minutes, calls and, with billing, the dollars charged per workspace and calendar month (UTC). Only months
