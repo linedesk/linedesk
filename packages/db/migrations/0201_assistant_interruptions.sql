@@ -1,0 +1,1 @@
+ALTER TABLE "assistants" ADD COLUMN "interruptions" text DEFAULT 'normal' NOT NULL;

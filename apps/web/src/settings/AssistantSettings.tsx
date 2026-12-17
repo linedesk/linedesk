@@ -18,6 +18,8 @@ import {
   disclosesAtStart,
   greetingWithDisclosure,
   inEeaOrUk,
+  INTERRUPTION_LEVELS,
+  type InterruptionLevel,
   type Language,
   mainLanguageOf,
   mentionsRecording,
@@ -40,7 +42,17 @@ import type { Assistant, PhoneNumber } from '@linedesk/db/types'
 import type { PhoneSetupStatus } from '../auth.ts'
 import { languageInSentence, languageLabel, type MessageKey, msg } from '@linedesk/i18n'
 import { T, useFormat, useLocale, useT } from '@linedesk/i18n/react'
-import { type CSSProperties, type FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type CSSProperties,
+  type FormEvent,
+  Fragment,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { i18n } from '../i18n/index.tsx'
 import { BackToIntegrations } from '../integrations/fromIntegrations.tsx'
 import { renameInGreeting } from '../onboarding/flow.ts'
@@ -239,6 +251,7 @@ const sectionFields: Record<Exclude<SectionId, OwnSection>, (keyof Draft)[]> = {
   emails: ['email_rules'],
   advanced: [
     'talking_speed_pct',
+    'interruptions',
     'silence_first_gap_s',
     'silence_reminders',
     'silence_hang_up_s',
@@ -913,6 +926,83 @@ function TalkingSpeedSection({ draft, set }: SectionProps) {
   )
 }
 
+const INTERRUPTION_TEXT: Record<InterruptionLevel, { label: MessageKey; description: MessageKey }> = {
+  patient: {
+    label: msg('settings.assistant.interruptions.patient.label'),
+    description: msg('settings.assistant.interruptions.patient.description'),
+  },
+  normal: {
+    label: msg('settings.assistant.interruptions.normal.label'),
+    description: msg('settings.assistant.interruptions.normal.description'),
+  },
+  quick: {
+    label: msg('settings.assistant.interruptions.quick.label'),
+    description: msg('settings.assistant.interruptions.quick.description'),
+  },
+}
+
+/**
+ * What the assistant does when the caller talks over it: Patient, Normal or Quick, one segmented control (a radio
+ * group: the arrow keys move the choice) with the picked level's line under it and each level's line as its tooltip.
+ */
+function InterruptionsSection({ draft, set }: SectionProps) {
+  const t = useT()
+  const name = assistantName(draft, t)
+  const value = draft.interruptions
+  const refs = useRef<Partial<Record<InterruptionLevel, HTMLButtonElement | null>>>({})
+  const pick = (level: InterruptionLevel) => {
+    set('interruptions', level)
+    refs.current[level]?.focus()
+  }
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    const step =
+      e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0
+    if (!step) return
+    e.preventDefault()
+    const at = INTERRUPTION_LEVELS.indexOf(value)
+    pick(INTERRUPTION_LEVELS[(at + step + INTERRUPTION_LEVELS.length) % INTERRUPTION_LEVELS.length]!)
+  }
+  return (
+    <Section
+      id="as-interruptions"
+      title={t('settings.assistant.interruptions.title')}
+      help={t('settings.assistant.interruptions.help', { name })}
+    >
+      <div
+        className="as-segmented"
+        role="radiogroup"
+        aria-label={t('settings.assistant.interruptions.title')}
+        aria-describedby="as-interruptions-desc"
+        onKeyDown={onKey}
+      >
+        {INTERRUPTION_LEVELS.map(level => {
+          const on = level === value
+          return (
+            <button
+              key={level}
+              ref={el => {
+                refs.current[level] = el
+              }}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              className={on ? 'is-on' : undefined}
+              title={t(INTERRUPTION_TEXT[level].description, { name })}
+              onClick={() => pick(level)}
+            >
+              {t(INTERRUPTION_TEXT[level].label)}
+            </button>
+          )
+        })}
+      </div>
+      <p id="as-interruptions-desc" className="k-field-desc as-segmented-desc">
+        {t(INTERRUPTION_TEXT[value].description, { name })}
+      </p>
+    </Section>
+  )
+}
+
 /** A number in a settings sentence: a small field, labelled for screen readers by what it sets. */
 function SentenceNumber({ id, label, value, onChange, invalid }: SentenceFieldProps) {
   return (
@@ -1121,6 +1211,7 @@ function updateOf(clean: Draft, base: Draft): Record<string, unknown> {
     ...levelChoicesToSave(d),
     realtime_voice: d.realtime_voice,
     talking_speed_pct: d.talking_speed_pct,
+    interruptions: d.interruptions,
     email_rules: d.email_rules,
   })
   const next = fields(clean)
@@ -1399,6 +1490,7 @@ function Form({
         {current === 'advanced' && (
           <>
             <TalkingSpeedSection draft={draft} set={set} />
+            <InterruptionsSection draft={draft} set={set} />
             <Advanced draft={draft} set={set} />
           </>
         )}

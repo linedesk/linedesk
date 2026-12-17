@@ -2,6 +2,7 @@
 // callers get is stored as a whole copy (a snapshot): who saved it, when, and what changed in a few words.
 // Save is live; an older version comes back by restoring it, which is saved as a new version.
 import type { Assistant, AssistantCalendar } from '@linedesk/db/types'
+import { type MessageKey, msg } from '@linedesk/i18n'
 import { z } from 'zod'
 import { AI_DISCLOSURE_LABELS, BEHAVIOURS, behaviourOn, COMMUNICATION_STYLE_LABELS } from './assistant-prompt.ts'
 import { defineAction } from './define.ts'
@@ -9,11 +10,14 @@ import { LANGUAGES, type Language, languageNames, mainLanguageOf, otherLanguages
 import {
   silenceClosingOf,
   DEFAULT_GOODBYE_LINE,
+  INTERRUPTIONS_DEFAULT,
+  type InterruptionLevel,
   silenceReminderOf,
   talkingSpeedLabel,
   talkingSpeedPctOf,
 } from './settings.ts'
 import { CALL_QUALITY_LABELS } from './usage-level.ts'
+import { english } from './words.ts'
 
 /**
  * The assistant's columns a version keeps: everything that changes a call. Not the recording notice: a restore must
@@ -41,6 +45,7 @@ export const VERSIONED_FIELDS = [
   'record_calls',
   'talking_speed',
   'talking_speed_pct',
+  'interruptions',
   'call_quality',
   'realtime_voice',
   'realtime_model',
@@ -76,6 +81,8 @@ export function storedSnapshot(settings: unknown): AssistantSnapshot {
   // A version from before percentages has only the old speed: its percentage, so restoring it brings the speed back.
   if ('talking_speed' in stored && !('talking_speed_pct' in stored))
     fields.talking_speed_pct = talkingSpeedPctOf(stored as Parameters<typeof talkingSpeedPctOf>[0])
+  // A version from before the setting: calls then took interruptions as `normal` does now.
+  if (!('interruptions' in stored)) fields.interruptions = INTERRUPTIONS_DEFAULT
   return { ...fields, calendars: stored.calendars ?? [] } as AssistantSnapshot
 }
 
@@ -96,6 +103,13 @@ const onOff = (on: boolean) => (on ? 'On' : 'Off')
 
 /** One part of the settings as a person reads it: the History panel compares these texts line by line. */
 export type VersionPart = { id: string; label: string; text: (s: AssistantSnapshot) => string }
+
+/** The names of the interruption levels, as Settings › Assistant › Advanced shows them. */
+const INTERRUPTION_KEYS: Record<InterruptionLevel, MessageKey> = {
+  patient: msg('settings.assistant.interruptions.patient.label'),
+  normal: msg('settings.assistant.interruptions.normal.label'),
+  quick: msg('settings.assistant.interruptions.quick.label'),
+}
 
 export const VERSION_PARTS: readonly VersionPart[] = [
   { id: 'name', label: 'Name', text: s => s.name },
@@ -217,6 +231,11 @@ export const VERSION_PARTS: readonly VersionPart[] = [
       ),
   },
   { id: 'talking_speed', label: 'Talking speed', text: s => talkingSpeedLabel(talkingSpeedPctOf(s)) },
+  {
+    id: 'interruptions',
+    label: english.t('settings.assistant.interruptions.title'),
+    text: s => english.t(INTERRUPTION_KEYS[s.interruptions ?? INTERRUPTIONS_DEFAULT]),
+  },
   {
     id: 'record_calls',
     label: 'Recording',
