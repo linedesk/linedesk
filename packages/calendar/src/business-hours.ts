@@ -9,7 +9,10 @@ export type BusinessHoursContext = {
   /** Weekly hours, wall-clock `HH:MM` in `timeZone`; 0 = Sunday. */
   weekly: { weekday: number; start: string; end: string }[]
   openNow: boolean
-  /** When the office opens next (ISO instant), or when it closes if it is open; null without hours. */
+  /**
+   * When the office opens next (ISO instant), or when it closes if it is open; null without hours, or when it is
+   * open and stays open past the lookahead (open around the clock).
+   */
   nextChangeAt: string | null
   /** For the assistant: the hours and where "now" falls, in one or two sentences. */
   summary: string
@@ -111,12 +114,18 @@ export function businessHoursContext(
   const next = spans.find(s => s.from > nowMs)
   const hours = [`Opening hours: ${weeklyLabel(weekly)}.`, upcomingLabel(exceptions, today)].filter(Boolean).join(' ')
   if (current) {
+    // Back-to-back spans are one opening: Fri 18:00–24:00 then Sat 00:00–02:00 (hours past midnight) is open
+    // until 2 AM, and 00:00–24:00 every day (open 24 hours) does not close at midnight.
+    let last = current
+    for (const s of spans) if (s.from > current.from && s.from <= last.to && s.to > last.to) last = s
+    const roundTheClock = last.end === '24:00' && last.date === addDays(today, LOOKAHEAD_DAYS - 1)
+    const until = last.date === today ? timeLabel(last.end) : whenLabel(last.date, today, last.end)
     return {
       timeZone,
       weekly,
       openNow: true,
-      nextChangeAt: new Date(current.to).toISOString(),
-      summary: `${hours} Open now, until ${timeLabel(current.end)}.`,
+      nextChangeAt: roundTheClock ? null : new Date(last.to).toISOString(),
+      summary: roundTheClock ? `${hours} Open now.` : `${hours} Open now, until ${until}.`,
     }
   }
   const opens = next ? (next.date <= addDays(today, 6) ? whenLabel(next.date, today, next.start) : `on ${dateLabel(next.date)} at ${timeLabel(next.start)}`) : null
