@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, type BrowserWindow, screen } from 'electron'
+import { isWindowVisible } from './windowStateVisibility.ts'
 
 type State = { x?: number; y?: number; width: number; height: number; maximized?: boolean }
 const DEFAULT: State = { width: 1280, height: 820 }
@@ -12,13 +13,8 @@ export function readWindowState(): State {
     const state = JSON.parse(readFileSync(file(), 'utf8')) as State
     if (typeof state.width !== 'number' || typeof state.height !== 'number') return DEFAULT
     // A place on a screen that is gone (another monitor) is dropped; the system centers the window.
-    const visible =
-      state.x === undefined ||
-      screen.getAllDisplays().some(d => {
-        const b = d.workArea
-        return state.x! >= b.x - 50 && state.y! >= b.y - 50 && state.x! < b.x + b.width && state.y! < b.y + b.height
-      })
-    return visible ? state : { width: state.width, height: state.height }
+    const workAreas = state.x === undefined ? [] : screen.getAllDisplays().map(d => d.workArea)
+    return isWindowVisible(state, workAreas) ? state : { width: state.width, height: state.height }
   } catch {
     return DEFAULT
   }
