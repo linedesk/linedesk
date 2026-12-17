@@ -19,6 +19,7 @@ import {
   integrationEvents,
   integrationLookupSchema,
 } from './integrations.ts'
+import { english } from './words.ts'
 
 type JsonSchema = Record<string, unknown>
 
@@ -31,7 +32,16 @@ const ok: JsonSchema = {
     data: { type: 'object', description: 'What the action returns besides rows (for example the free slots).' },
   },
 }
-const rejection: JsonSchema = { type: 'object', required: ['ok', 'error'], properties: { ok: { const: false }, error: { type: 'string' } } }
+export const actionRejectionSchema = z.object({
+  ok: z.literal(false),
+  error: z.string(),
+  code: z
+    .string()
+    .optional()
+    .describe(
+      "A stable code for the kind of refusal, the same in every language, such as forbidden, not_found, UNKNOWN_FIELDS or feedback_rate_limited. Branch on it rather than on error; not every refusal has one.",
+    ),
+})
 const errorResponse = (description: string) => ({ description, content: { 'application/json': { schema: { $ref: '#/components/schemas/Rejection' } } } })
 
 /** The action's input as JSON Schema; parts Zod cannot express (transforms) become `{}`. */
@@ -57,7 +67,9 @@ function operation(def: ActionDef) {
       400: errorResponse('The request body is not valid JSON.'),
       401: unauthorized,
       403: errorResponse("The key's role lacks the permission."),
+      404: errorResponse(english.t('server.openapi.notFound')),
       409: errorResponse('Refused, for example the call does not exist in this workspace.'),
+      413: errorResponse(english.t('server.openapi.tooLarge')),
       422: errorResponse('The input does not match the schema.'),
       429: errorResponse('Rate limited; see the retry-after header.'),
     },
@@ -244,7 +256,7 @@ export function openApiDocument(actions: Iterable<ActionDef>, serverUrl: string)
     webhooks: webhooks(),
     components: {
       securitySchemes: { apiKey: { type: 'http', scheme: 'bearer', description: 'A workspace API key: ld_…' } },
-      schemas: { Result: ok, Rejection: rejection },
+      schemas: { Result: ok, Rejection: jsonSchema(actionRejectionSchema) },
     },
   }
 }

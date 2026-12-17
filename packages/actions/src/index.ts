@@ -58,6 +58,8 @@ import * as voices from './voices.ts'
 import * as webhooks from './webhooks.ts'
 import * as workspaceCreation from './workspace-creation.ts'
 import * as workspaceIcon from './workspace-icon.ts'
+import type { z } from 'zod'
+import type { actionRejectionSchema } from './openapi.ts'
 
 export * from './admin.ts'
 export * from './agent-client-links.ts'
@@ -547,4 +549,4 @@ export type ActionResult = {
  * What `POST /v1/actions/<name>` returns when it does not run the action: 403 with `code: 'forbidden'`
  * when this caller may not do it, 409 when the data's state does not allow it, 422 for invalid input.
  */
-export type ActionRejection = { ok: false; error: string; code?: string }
+export type ActionRejection = z.infer<typeof actionRejectionSchema>

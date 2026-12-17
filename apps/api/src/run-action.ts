@@ -216,7 +216,7 @@ export const needsConfirmedEmail = (name: string, input: unknown) =>
 export const EMAIL_NOT_VERIFIED = 'EMAIL_NOT_VERIFIED'
 const emailNotVerified: RunResult = {
   status: 403,
-  body: { ok: false, error: 'Confirm your email first', code: EMAIL_NOT_VERIFIED } as ActionRejection,
+  body: { ok: false, error: 'Confirm your email first', code: EMAIL_NOT_VERIFIED } satisfies ActionRejection,
 }
 
 /** Runs every undo, newest first; each reports in a few words what it did, or that it failed. */
@@ -350,7 +350,7 @@ export async function runAction(
   if (actor.partnerHost && mainHostOnlyAction(def, rawInput))
     return {
       status: 404,
-      body: { ok: false, error: `unknown action ${name}`, code: MAIN_HOST_ONLY } as ActionRejection,
+      body: { ok: false, error: `unknown action ${name}`, code: MAIN_HOST_ONLY } satisfies ActionRejection,
     }
   // Server admin needs the passkey check, for every instance-admin action (admin-second-factor.ts).
   const refusal = secondFactorRefusal(actor, def.permission) ?? adminPasskeyRefusal(actor, def.permission)
