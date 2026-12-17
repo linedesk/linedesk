@@ -68,3 +68,9 @@ export {
   zohoDuration,
   zohoPhoneSearchTerms,
 } from './zoho.ts'
+export {
+  createTeamsConnector,
+  isTeamsWebhookUrl,
+  teamsMessage,
+  teamsWebhookError,
+} from './teams.ts'

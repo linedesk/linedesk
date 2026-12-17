@@ -57,6 +57,7 @@ export const DETAIL_IDS = [
   'zapier',
   'hubspot',
   'slack',
+  'teams',
   'jobber',
   'shopify',
   'zoho',
@@ -96,6 +97,7 @@ export type Mark =
         | 'hubspot'
         | 'zoho'
         | 'slack'
+        | 'microsoftteams'
         | 'shopify'
         | 'modelcontextprotocol'
         | 'gmail'
@@ -224,6 +226,13 @@ export const CATALOG: readonly Integration[] = [
     mark: { kind: 'logo', logo: 'slack', color: '#4A154B' },
     opens: detail('slack'),
     keywords: 'team chat channel notify message',
+  },
+  {
+    id: 'teams',
+    category: 'chat',
+    mark: { kind: 'logo', logo: 'microsoftteams', color: '#5B5FC7' },
+    opens: detail('teams'),
+    keywords: 'microsoft teams chat channel webhook workflow adaptive card notify message',
   },
   {
     id: 'gmail',
@@ -455,6 +464,7 @@ export function statusOf(id: IntegrationId, facts: Facts): Status {
       return { kind: 'ready' }
     case 'hubspot':
     case 'slack':
+    case 'teams':
     case 'jobber':
     case 'shopify':
     case 'zoho': {
@@ -546,6 +556,7 @@ const CONNECT_ERROR: Record<AppConnectError, MessageKey> = {
   no_grant: msg('settings.integrations.app.error.noGrant'),
   not_set_up: msg('settings.integrations.app.error.notSetUp'),
   setup_needed: msg('settings.integrations.app.error.setupNeeded'),
+  invalid_webhook: msg('settings.integrations.app.error.invalidWebhook'),
   no_secrets_key: msg('settings.integrations.app.error.noSecretsKey'),
   not_connected: msg('settings.integrations.app.error.notConnected'),
   shop: msg('settings.integrations.app.error.shop'),

@@ -241,6 +241,7 @@
   "adminAlert.unknown": "不明",
   "adminAlert.utc": "{time} UTC",
   "appPush.caller": "発信者",
+  "appPush.duration": "通話時間",
   "appPush.nextSteps": "次のステップ",
   "appPush.number": "番号",
   "appPush.openCall": "{brand}で通話を開く",
