@@ -254,15 +254,17 @@ type RuleUntil =
   | { kind: 'instant'; date: string; time: string }
 
 function ruleUntilOf(value: string | undefined): RuleUntil | null {
-  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i.exec((value ?? '').trim())
-  if (!m) return null
-  const date = `${m[1]}-${m[2]}-${m[3]}`
-  if (Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return null
-  if (!m[4]) return { kind: 'date', date }
-  const time = `${m[4]}:${m[5]}:${m[6]}`
-  // Without a valid time (as before) only the date counts.
+  const text = (value ?? '').trim()
+  const dateMatch = /^(\d{4})(\d{2})(\d{2})/.exec(text)
+  if (!dateMatch) return null
+  const date = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`
+  if (Number.isNaN(Date.parse(date))) return null
+  // A missing or malformed time suffix keeps the date-only bound it always had (`20300102T0900Z`: January 2).
+  const m = /^T(\d{2})(\d{2})(\d{2})(Z)?$/i.exec(text.slice(8))
+  if (!m) return { kind: 'date', date }
+  const time = `${m[1]}:${m[2]}:${m[3]}`
   if (Number.isNaN(Date.parse(`${date}T${time}Z`))) return { kind: 'date', date }
-  return m[7] ? { kind: 'instant', date, time } : { kind: 'wall', date, time }
+  return m[4] ? { kind: 'instant', date, time } : { kind: 'wall', date, time }
 }
 
 /**

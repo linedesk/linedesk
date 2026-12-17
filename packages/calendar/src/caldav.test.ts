@@ -524,6 +524,15 @@ describe('iCalendar', () => {
       '1997-12-23T14:00:00.000Z',
     ])
 
+    // A malformed time suffix keeps the date-only bound, as on main: 2030-01-02T0900Z ends the series on January 2.
+    expect(
+      starts(
+        series(':20300101T100000Z', 'FREQ=DAILY;UNTIL=20300102T0900Z'),
+        '2030-01-01T00:00:00.000Z',
+        '2030-01-05T00:00:00.000Z',
+      ),
+    ).toEqual(['2030-01-01T10:00:00.000Z', '2030-01-02T10:00:00.000Z'])
+
     // The time of day counts in UTC too: 09:00Z ends a 10:00Z series after Jan 2; 10:00Z includes Jan 3 (inclusive).
     expect(
       starts(
