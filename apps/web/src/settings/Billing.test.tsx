@@ -260,6 +260,9 @@ test('the trial says each fact once (LIN-780): the days in the badge, one line w
   expect(html).toMatch(/k-btn-secondary[^"]*"[^>]*><span>Switch to yearly/)
   expect(html).toContain('Cancel trial')
   expect(html).not.toContain('Cancel plan')
+  // End trial now: only for the bill's owner (the server sends the amount only to them).
+  expect(html).not.toContain('End trial now')
+  expect(trial({ endTrialCents: 1100 })).toContain('End trial now')
   // Untaxed: the charge alone. Several workspaces: the charge for all of them, and how many.
   const two = trial({ taxed: false, workspaces: 2 })
   expect(two).toContain('First charge then: <b>$22.00</b>.')

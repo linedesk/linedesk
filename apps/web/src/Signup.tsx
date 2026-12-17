@@ -115,7 +115,8 @@ export function Signup({
       interval={params.interval}
       partner={partner}
       terms={config.terms!}
-      noTrial={!partner && !config.trial}
+      noTrial={!config.trial}
+      trialDays={config.plan?.trialDays ?? null}
       fromApp={fromApp}
       onTermsChanged={() => void loadSignupConfig().then(setConfig)}
       onDone={workspaceId => onDone(partner, workspaceId)}
@@ -518,6 +519,7 @@ export function DetailsStep({
   partner,
   terms,
   noTrial = false,
+  trialDays = null,
   fromApp,
   onTermsChanged,
   onDone,
@@ -528,6 +530,8 @@ export function DetailsStep({
   terms: SignupTerms
   /** No free trial for this account (it had one): its plan starts at the setup's last step, never here. */
   noTrial?: boolean
+  /** The free trial's length (the install's rules); a partner's line names it (White-label Cloud has it, LIN-932). */
+  trialDays?: number | null
   fromApp?: { onBack: () => void }
   onTermsChanged: () => void
   onDone: (workspaceId: string | null) => void | Promise<void>
@@ -615,9 +619,15 @@ export function DetailsStep({
         )}
         {error && <AuthError message={error} />}
         {/* Not in the iOS and Android app (LIN-874): no word of paying there. */}
-        {partner && !isNativeApp() && <p className="auth-plan-now">{t('auth.signup.partnerPayLater')}</p>}
+        {partner && !isNativeApp() && (
+          <p className="auth-plan-now">
+            {!noTrial && trialDays
+              ? t('auth.signup.partnerTrialLater', { days: trialDays })
+              : t('auth.signup.partnerPayLater')}
+          </p>
+        )}
         {/* Nothing is charged at sign-up: the plan and its price come at the setup's last step (Activate). */}
-        {noTrial && !isNativeApp() && <p className="auth-plan-now">{t('auth.signup.payLater')}</p>}
+        {!partner && noTrial && !isNativeApp() && <p className="auth-plan-now">{t('auth.signup.payLater')}</p>}
         <p className="auth-terms">
           <T
             k={

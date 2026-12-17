@@ -399,6 +399,38 @@ export function createStripeBillingProvider(keys: StripeKeys, doFetch: typeof fe
       if (!sub.cancel_at_period_end || sub.status === 'canceled') return subscriptionOf(sub)
       return subscriptionOf(await stripe.subscriptions.update(id, { cancel_at_period_end: false }))
     },
+    async endTrial(id, { idempotencyKey }) {
+      let sub: Stripe.Subscription
+      try {
+        sub = await stripe.subscriptions.retrieve(id)
+      } catch (error) {
+        if (missing(error)) return { outcome: 'not_trialing', subscription: null }
+        throw error
+      }
+      if (sub.status !== 'trialing') return { outcome: 'not_trialing', subscription: subscriptionOf(sub) }
+      let ended: Stripe.Subscription
+      try {
+        // error_if_incomplete: a payment that fails leaves the subscription as it was (still trialing), so the owner
+        // is never moved onto an unpaid plan; the first invoice is the plan's full period, nothing prorated.
+        ended = await stripe.subscriptions.update(
+          id,
+          { trial_end: 'now', payment_behavior: 'error_if_incomplete', proration_behavior: 'none' },
+          { idempotencyKey },
+        )
+      } catch (error) {
+        const e = error as { statusCode?: number; code?: string }
+        if (e.code && (NEEDS_CUSTOMER.has(e.code) || e.code === 'subscription_payment_intent_requires_action'))
+          return { outcome: 'authentication_required' }
+        const account = accountRefusal(error)
+        if (account) throw account
+        if (e.statusCode === 402) return { outcome: 'declined' }
+        throw setupError(error) ?? error
+      }
+      const invoice = ended.latest_invoice
+      const invoiceId = typeof invoice === 'string' ? invoice : invoice?.id
+      if (!invoiceId) throw new Error(`stripe: subscription ${id} ended its trial without an invoice`)
+      return { outcome: 'paid', invoiceId, subscription: subscriptionOf(ended) }
+    },
     async addInvoiceItem(input) {
       const item = await stripe.invoiceItems.create(
         {

@@ -68,7 +68,7 @@ import {
   stillManages,
   trialOffered,
 } from './billing-checkout.ts'
-import { busyCallersByWorkspace } from './billing-recharge.ts'
+import { busyCallersByWorkspace, subscriptionCents } from './billing-recharge.ts'
 import { billingRules } from './billing-rules.ts'
 import { billingProvider, billingState } from './billing-settings.ts'
 import { DEFAULT_TIME_ZONE, timeZoneOf } from './bookings.ts'
@@ -449,17 +449,26 @@ async function overview(
     (bill.stripe_subscription_id ? await seatCentsOf(bill.stripe_subscription_id, key) : null) ??
     planPrice(key, rules)?.cents ??
     0
+  const seatCents = await chargedCents(lookupKey)
+  const clientSeatCents = bill.kind === 'partner' ? await chargedCents(seatKey) : null
   const data: BillingOverviewBill = {
     status: bill.status,
     interval: bill.interval,
     kind: bill.kind,
-    seatCents: await chargedCents(lookupKey),
-    clientSeatCents: bill.kind === 'partner' ? await chargedCents(seatKey) : null,
+    seatCents,
+    clientSeatCents,
     workspaces: workspaces.length,
     timeZone: await billTimeZone(tx, bill.id),
     trialEndsAt: bill.status === 'trialing' ? bill.trial_ends_at : null,
     currentPeriodEnd: bill.current_period_end,
     cancelAtPeriodEnd: bill.cancel_at_period_end,
+    // "End trial now" (`billing.endTrial`): only the bill's owner, in a trial not canceled for its end; what the
+    // first period costs, charged at once: every item of the subscription at its own price (seats, a partner's base
+    // fee, extra calls bought on the activation step). No button when Stripe cannot say it (security review).
+    endTrialCents:
+      bill.status === 'trialing' && !bill.cancel_at_period_end && bill.owner_user_id === actor.actorId
+        ? await subscriptionCents(db, bill.stripe_subscription_id)
+        : null,
     intervalSwitch: switchesInterval(bill) ? intervalSwitchOf(bill, rules) : null,
     balanceMicros,
     availableMicros: balanceMicros - reservedMicros,

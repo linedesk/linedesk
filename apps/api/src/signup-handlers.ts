@@ -193,12 +193,15 @@ async function partnerSignUp(
   const partnerName = input.businessName
   if (!partnerName) throw Reject.t('server.api.signup.partnerNameMissing')
   const billId = crypto.randomUUID()
+  // White-label Cloud has the free trial too (LIN-932), one per account across both plans: decided now, as for Cloud.
+  const trialUsed = await accountTrialUsed(tx, me.id)
   await tx.insert(billing_accounts).values({
     id: billId,
     kind: 'partner',
     owner_user_id: me.id,
     status: 'pending_payment',
     interval: input.interval,
+    ...(trialUsed ? { trial_refused: 'account_used' as const } : {}),
     created_at: now,
     updated_at: now,
   })

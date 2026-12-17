@@ -113,7 +113,6 @@
   "api.checkout.number.trialLimit": "Deine Testphase enthält eine Nummer. Weitere kannst du hinzufügen, sobald dein Tarif begonnen hat.",
   "api.checkout.otherSubscription": "Diese Abrechnung hat ein anderes Abonnement. Frag die Server-Admins.",
   "api.checkout.ownerNoAccount": "der Inhaber dieser Abrechnung hat kein Konto",
-  "api.checkout.partnerNoTrial": "White-label Cloud hat keine kostenlose Testphase. Es wurde nichts berechnet; starte den Checkout erneut, um den Tarif zu bezahlen.",
   "api.checkout.paymentNotCredited": "Diese Zahlung kann nicht gutgeschrieben werden. Frag die Server-Admins.",
   "api.checkout.paymentNotFinished": "Diese Zahlung ist noch nicht abgeschlossen.",
   "api.checkout.paymentRunning": "Eine Zahlung für diese Abrechnung läuft noch. Versuche es in einer Minute erneut.",

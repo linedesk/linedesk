@@ -113,7 +113,6 @@
   "api.checkout.number.trialLimit": "Seu teste inclui um número. Você pode adicionar mais depois que o plano começar.",
   "api.checkout.otherSubscription": "Esta fatura tem outra assinatura. Pergunte aos administradores do servidor.",
   "api.checkout.ownerNoAccount": "o proprietário desta fatura não tem conta",
-  "api.checkout.partnerNoTrial": "O White-label Cloud não tem teste grátis. Nada foi cobrado; inicie o Checkout de novo para pagar o plano.",
   "api.checkout.paymentNotCredited": "Este pagamento não pode ser creditado. Pergunte aos administradores do servidor.",
   "api.checkout.paymentNotFinished": "Este pagamento ainda não foi concluído.",
   "api.checkout.paymentRunning": "Ainda há um pagamento em andamento para esta fatura. Tente de novo em um minuto.",

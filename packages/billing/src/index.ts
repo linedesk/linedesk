@@ -23,6 +23,7 @@ export type {
   CustomerBusiness,
   CustomerContact,
   CustomerPurchases,
+  EndTrialResult,
   ExtraCallsAnswer,
   ExtraCallsQuantityInput,
   PlanIntervalAnswer,

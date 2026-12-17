@@ -529,7 +529,7 @@ export const SIGNUP_GROUPS = [
   },
   {
     id: 'trial',
-    fields: ['pendingDays', 'trialWorkspacesCloud', 'trialNumbersPerWorkspace'],
+    fields: ['pendingDays', 'trialWorkspacesCloud', 'trialWorkspacesPartner', 'trialNumbersPerWorkspace'],
   },
 ] as const satisfies readonly { id: string; fields: readonly SignupCountRule[] }[]
 

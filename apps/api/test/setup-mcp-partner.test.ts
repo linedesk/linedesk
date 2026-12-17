@@ -301,7 +301,7 @@ describe('what a partner setup link reaches', () => {
     const byId = Object.fromEntries(status.steps.map((s: { id: string }) => [s.id, s]))
     expect(byId.plan).toMatchObject({ label: 'Activate White-label Cloud', state: 'admin_only' })
     expect(byId.plan.hint).toMatch(/^\$\d+ a month, plus \$\d+ per client workspace$/)
-    expect(byId.plan.how.join(' ')).toContain('no free trial')
+    expect(byId.plan.how.join(' ')).toContain('starts the free trial')
     expect(byId.plan.how.join(' ')).toContain('Never start it for them')
     // The team step, once it is next: the invitations wait for the activation.
     expect((await call(key, 'partner_setSetupStep', { step: 'team' })).body.result.isError).toBeFalsy()
