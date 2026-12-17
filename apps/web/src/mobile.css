@@ -275,6 +275,9 @@
     color: var(--ink);
     background: transparent;
   }
+  .cv > .ib-head .ib-tab + .ib-tab {
+    margin-inline-start: 6px;
+  }
   .cv > .ib-head .ib-tab[aria-selected="true"] {
     background: var(--surface);
     color: var(--ink);
