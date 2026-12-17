@@ -146,4 +146,36 @@ describe('alignCallerLines', () => {
       'Afternoons are best.',
     )
   })
+
+  it('with speaker labels, words after a cut-off assistant line do not leak into an earlier caller line', () => {
+    const lines = [
+      line('c1', 'caller', 'I need a plumber'),
+      line('a1', 'agent', 'Sure, I can help with'),
+      line('c2', 'caller', 'can you come tomorrow'),
+    ]
+    const turns = [
+      { speaker: 'B', start: 0, text: 'I need a plumber' },
+      { speaker: 'A', start: 1000, text: 'Sure, I can help with your problem' },
+      { speaker: 'B', start: 2000, text: 'Could you come tomorrow' },
+    ]
+    // The caller's words of the cut-off stretch go to the caller line there (c2), and c1 keeps its text.
+    expect(alignCallerLines(lines, { text: turns.map(t => t.text).join(' '), turns })).toEqual([
+      { id: 'c2', text: 'Could you come tomorrow' },
+    ])
+  })
+
+  it('with speaker labels, caller words in a cut-off stretch with no caller line there stay out of earlier lines', () => {
+    const lines = [
+      line('c1', 'caller', 'My name is Dana'),
+      line('a1', 'agent', 'Thanks, let me check'),
+      line('a2', 'agent', 'What number can we reach you on?'),
+    ]
+    const turns = [
+      { speaker: 'B', start: 0, text: 'My name is Dana' },
+      { speaker: 'A', start: 1000, text: 'Thanks, let me check the schedule for you' },
+      { speaker: 'B', start: 2000, text: 'Sure, take your time' },
+      { speaker: 'A', start: 3000, text: 'What number can we reach you on?' },
+    ]
+    expect(alignCallerLines(lines, { text: turns.map(t => t.text).join(' '), turns })).toEqual([])
+  })
 })
