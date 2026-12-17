@@ -98,6 +98,16 @@ export class NotFound extends Reject {}
 export const lockCall = (tx: Tx, callId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`call:${callId}`}))`)
 
+/**
+ * Serialises contact merges in a workspace (exclusive) against caller resolution, contact creation and
+ * contact imports (shared) until the transaction ends.
+ */
+export const lockContactMerge = (tx: Tx, workspaceId: string) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`contact-merge:${workspaceId}`}, 0))`)
+
+export const lockContactMergeShared = (tx: Tx, workspaceId: string) =>
+  tx.execute(sql`select pg_advisory_xact_lock_shared(hashtextextended(${`contact-merge:${workspaceId}`}, 0))`)
+
 /** Reverses something a handler did outside the database; resolves to a short note on what it did. */
 export type Undo = () => Promise<string>
 
