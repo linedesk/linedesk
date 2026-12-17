@@ -53,7 +53,7 @@ function Tabs({ tab, setTab, counts }: Pick<InboxHeadProps, 'tab' | 'setTab' | '
   const assistant = name ?? ''
   const info: Record<(typeof splits)[number], [label: string, description: string, short?: string]> = {
     all: [t('inbox.view.all'), t('inbox.tab.allDescription')],
-    you: [t('inbox.view.you'), t('inbox.tab.youDescription')],
+    you: [t('inbox.view.you'), t('inbox.tab.youDescription'), t('inbox.tab.youShort')],
     ai: [t('inbox.view.ai', { assistant }), t('inbox.tab.aiDescription', { assistant }), t('inbox.tab.aiShort')],
     spam: [t('inbox.view.spam'), t('inbox.tab.spamDescription')],
   }
