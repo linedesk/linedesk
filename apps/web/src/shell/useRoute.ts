@@ -5,12 +5,13 @@
 // (`#call/<id>?ws=<workspace id>`); the app switches to it before the page opens (linkWorkspaceTarget).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { InboxTab } from '../inbox-model.ts'
+import { insightFilter, insightHash, type InsightFilter } from '../insights/drilldown.ts'
 import { DIALOG_PLACES, dialogOf } from './dialogAddress.ts'
 import { hasSections, isPageRoute, type PageRoute, type Route } from './pages.tsx'
 import { i18n } from '../i18n/index.tsx'
 
 /** `member`: whose calls the `member` view lists (null in every other view). */
-export type InboxPlace = { tab: InboxTab; search: string | null; member?: string | null }
+export type InboxPlace = { tab: InboxTab; search: string | null; member?: string | null; insight?: InsightFilter }
 /** `known` is false when the hash names nothing the app has; the inbox shows instead. */
 export type Location = InboxPlace & { route: Route; callId: string | null; known: boolean }
 /** Open a page, or one section of it (`go('workspace', 'team')` → `#workspace/team`); a new history entry. */
@@ -30,7 +31,8 @@ export function contactIdOf(hash: string): string | null {
   // `#contacts/new` and `#contacts/import` are dialogs of the page (dialogAddress.ts), not contacts.
   return page === 'contacts' && id && rest.length === 0 && !dialogOf(hash) ? decode(id) : null
 }
-export function listHash({ tab, search, member }: InboxPlace): string {
+export function listHash({ tab, search, member, insight }: InboxPlace): string {
+  if (insight) return insightHash(insight)
   const view =
     tab === 'member' && member
       ? `/member/${encodeURIComponent(member)}`
@@ -78,7 +80,8 @@ export function parseHash(hash: string, last: InboxPlace = HOME): Location {
     return found === undefined ? null : decode(found.slice(name.length + 1))
   }
   // The search rides along in every list view, a member's included.
-  const filters = { search: param('q') }
+  const insight = path === 'calls' ? insightFilter(query ?? '') : undefined
+  const filters = { search: insight ? null : param('q'), ...(insight ? { insight } : {}) }
   const [head, view = 'all', ...rest] = path.split('/')
   if (head === 'calls' && view === 'member' && rest.length === 1 && rest[0])
     return { route: 'calls', callId: null, tab: 'member', member: decode(rest[0]), ...filters, known: true }
@@ -250,8 +253,9 @@ export function useRoute() {
   const setView = useCallback(
     (place: InboxPlace) => {
       const now = current.current
-      if (now.route === 'calls' && !now.callId) replace(listHash({ ...now, ...place }))
-      apply({ ...now, ...place })
+      const next = { ...now, ...place, insight: place.insight }
+      if (now.route === 'calls' && !now.callId) replace(listHash(next))
+      apply(next)
     },
     [apply],
   )

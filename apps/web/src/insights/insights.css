@@ -413,3 +413,8 @@
   font-size: 11.5px;
   color: var(--ink-muted);
 }
+
+.in-drilldown {
+  padding: 0 16px 12px;
+  font-size: 13px;
+}

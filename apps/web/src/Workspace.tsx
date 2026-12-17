@@ -318,7 +318,7 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
   const selection = useSelection(list)
   // A new view or search starts with nothing selected.
   // biome-ignore lint/correctness/useExhaustiveDependencies: clear when the view changes, not when the clear function does
-  useEffect(() => selection.clear(), [tab, search])
+  useEffect(() => selection.clear(), [tab, search, view.insight])
   const open = (call: Call) => {
     setOverlay(null)
     view.open(call)
@@ -797,6 +797,8 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
           />
         ) : (
           <Inbox
+            insight={view.insight}
+            insightReady={view.insightReady}
             list={list}
             segments={view.segments}
             cursor={target?.id ?? null}
