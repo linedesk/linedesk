@@ -273,7 +273,6 @@
     font-size: 14px;
     font-weight: 500;
     color: var(--ink);
-    background: transparent;
   }
   .cv > .ib-head .ib-tab + .ib-tab {
     margin-inline-start: 6px;
