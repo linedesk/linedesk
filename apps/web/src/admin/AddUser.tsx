@@ -6,6 +6,7 @@ import { type MembershipRole, membershipRoles, type UserInviteData } from '@line
 import { useT } from '@linedesk/i18n/react'
 import { type FormEvent, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { compareNames } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
 import { emailError } from '../sign-in-code.ts'
 import { roleLabel } from '../team/team-model.ts'
@@ -73,7 +74,7 @@ export function addedText(data: Pick<UserInviteData, 'email' | 'existing' | 'del
 /** Workspaces whose name matches the search, at most `limit`, by name. */
 export function matchWorkspaces(workspaces: AdminWorkspace[], query: string, limit = 6): AdminWorkspace[] {
   const q = query.trim().toLowerCase()
-  const sorted = [...workspaces].sort((a, b) => a.name.localeCompare(b.name))
+  const sorted = [...workspaces].sort((a, b) => compareNames(a.name, b.name))
   return (q ? sorted.filter(w => w.name.toLowerCase().includes(q)) : sorted).slice(0, limit)
 }
 

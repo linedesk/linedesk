@@ -4,12 +4,13 @@ import { avatarUrlOf } from '@linedesk/actions'
 import type { WorkspaceMember } from '@linedesk/db/types'
 import { useMemo } from 'react'
 import { useRows } from '../store.tsx'
+import { compareNames } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
 
 /** Every member, by name; disabled accounts included (calls they had still show who). */
 export function useMembers(): WorkspaceMember[] {
   const rows = useRows('workspace_members')
-  return useMemo(() => [...rows].sort((a, b) => memberLabel(a).localeCompare(memberLabel(b))), [rows])
+  return useMemo(() => [...rows].sort((a, b) => compareNames(memberLabel(a), memberLabel(b))), [rows])
 }
 
 /** The members a call can be assigned to: not disabled. */

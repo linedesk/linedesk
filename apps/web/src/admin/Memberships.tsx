@@ -4,6 +4,7 @@
 import { type MembershipRole, membershipRoles } from '@linedesk/actions'
 import { useT } from '@linedesk/i18n/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react'
+import { compareNames } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
 import { removeMemberConfirmation, roleLabel } from '../team/team-model.ts'
 import { Select } from '../ui/controls.tsx'
@@ -232,7 +233,7 @@ export function UserWorkspaces({ user: u, workspaces, notify, reload }: UserProp
   const who = u.name || u.email
   const candidates = workspaces
     .filter(w => !u.workspaces.some(m => m.id === w.id))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => compareNames(a.name, b.name))
   const openAdd = () => {
     setPick(candidates[0]?.id ?? '')
     setAdding(true)
@@ -342,7 +343,7 @@ export function UserWorkspaces({ user: u, workspaces, notify, reload }: UserProp
 /** Users that match the search by name or email, at most `limit`. */
 export function matchUsers(users: AdminUser[], query: string, limit = 6): AdminUser[] {
   const q = query.trim().toLowerCase()
-  const sorted = [...users].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
+  const sorted = [...users].sort((a, b) => compareNames(a.name || a.email, b.name || b.email))
   return (q ? sorted.filter(u => `${u.name} ${u.email}`.toLowerCase().includes(q)) : sorted).slice(0, limit)
 }
 
