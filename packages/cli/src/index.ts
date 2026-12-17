@@ -6,6 +6,7 @@ import { type Config, normalizeUrl, readConfig, removeConfig, writeConfig } from
 
 type JsonSchema = {
   type?: string | string[]
+  anyOf?: JsonSchema[]
   properties?: Record<string, JsonSchema>
   required?: string[]
   description?: string
@@ -98,15 +99,18 @@ function describeFields(schema: JsonSchema, prefix = ''): string[] {
   })
 }
 
-/** Fields the schema types as text only, so `--phone 5035550100` stays a string. */
-function stringFields(schema: JsonSchema, prefix = ''): string[] {
-  return Object.entries(schema.properties ?? {}).flatMap(([name, field]) =>
-    field.type === 'string'
-      ? [`${prefix}${name}`]
-      : field.type === 'object'
-        ? stringFields(field, `${prefix}${name}.`)
-        : [],
-  )
+/** The types a field takes, also when the schema lists them as alternatives (`anyOf`, as Zod writes a nullable field). */
+const fieldTypes = (field: JsonSchema): string[] =>
+  field.anyOf ? field.anyOf.flatMap(fieldTypes) : [field.type ?? 'any'].flat()
+
+/** Fields that take text, so `--phone 5035550100` stays a string; `nullable` ones take null as well. */
+function textFields(schema: JsonSchema, prefix = ''): { name: string; nullable: boolean }[] {
+  return Object.entries(schema.properties ?? {}).flatMap(([name, field]) => {
+    if (field.type === 'object') return textFields(field, `${prefix}${name}.`)
+    const types = fieldTypes(field)
+    if (!types.includes('string') || types.some(type => type !== 'string' && type !== 'null')) return []
+    return [{ name: `${prefix}${name}`, nullable: types.includes('null') }]
+  })
 }
 
 async function confirm(question: string): Promise<boolean> {
@@ -161,7 +165,9 @@ async function login(parsed: Parsed, io: Io) {
 
 async function runAction(config: Config, name: string, parsed: Parsed, io: Io) {
   const action = await findAction(config, name)
-  const input = actionInput(parsed.options, new Set(stringFields(action.input)))
+  const text = textFields(action.input)
+  const names = (nullable: boolean) => new Set(text.filter(f => f.nullable === nullable).map(f => f.name))
+  const input = actionInput(parsed.options, names(false), names(true))
   if (action.destructive && parsed.options.get('yes') !== true && !(await confirm(`${name} cannot be undone. Run it?`)))
     throw new Failure(`not run: ${name} is destructive; add --yes to run it without asking`)
   const res = await request(config, 'POST', `/v1/actions/${name}`, input)

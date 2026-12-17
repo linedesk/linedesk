@@ -52,13 +52,21 @@ export function readValue(text: string | true): unknown {
   }
 }
 
+/** A field that takes text or null: `null` clears it and a quoted JSON string is unquoted; all else stays as typed. */
+function readNullableText(text: string): string | null {
+  const value = readValue(text)
+  return value === null || typeof value === 'string' ? value : text
+}
+
 /**
  * An action's input: `--json '{…}'` as the base, then each other option as a field (`--contactId c_1`), with dots for
- * nested fields (`--patch.name Mike`). A field the schema says is a string stays text (`--phone 5035550100`).
+ * nested fields (`--patch.name Mike`). A field the schema says is a string stays text (`--phone 5035550100`);
+ * one that may also be null stays text too, except for `null` itself (`--note 12345`, `--note null`).
  */
 export function actionInput(
   options: Parsed['options'],
   stringFields: ReadonlySet<string> = new Set(),
+  nullableStringFields: ReadonlySet<string> = new Set(),
 ): Record<string, unknown> {
   const base = options.get('json')
   const input: Record<string, unknown> = {}
@@ -77,7 +85,9 @@ export function actionInput(
       if (!target[part] || typeof target[part] !== 'object') target[part] = {}
       target = target[part] as Record<string, unknown>
     }
-    target[path.at(-1)!] = stringFields.has(name) && raw !== true ? raw : readValue(raw)
+    if (raw !== true && stringFields.has(name)) target[path.at(-1)!] = raw
+    else if (raw !== true && nullableStringFields.has(name)) target[path.at(-1)!] = readNullableText(raw)
+    else target[path.at(-1)!] = readValue(raw)
   }
   return input
 }
