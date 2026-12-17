@@ -8,7 +8,7 @@ How Linedesk connects to a business's CRM. HubSpot first, then Jobber, Shopify a
 2. **The assistant knows the caller**: "existing customer, last job in March, Gate code 1234" when a known number calls.
 3. Not wanted at first: editing CRM records from Linedesk, or CRM records changing Linedesk contacts behind the member's back.
 
-For businesses that use another CRM (or a field-service tool like Jobber or Housecall Pro), the assistant's webhooks (`docs/webhooks.md`) plus Zapier, Make or n8n already cover both points today without anything CRM-specific: the after-call webhook sends the whole call (point 1), the call-start webhook asks the business's system about the caller (point 2).
+For businesses that use another CRM (or a field-service tool like Jobber or Housecall Pro), the assistant's webhooks (`docs/webhooks.md`) plus Zapier, Make or n8n already cover both points today without anything CRM-specific: the after-call webhook sends the whole call (point 1), the call-start webhook asks the business's system about the caller (point 2). A step-by-step setup for n8n and Make: [n8n-and-make.md](n8n-and-make.md).
 
 ## Push or pull
 
