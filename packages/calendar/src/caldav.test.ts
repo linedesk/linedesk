@@ -481,6 +481,29 @@ describe('iCalendar', () => {
     ])
   })
 
+  test('weekly with INTERVAL: weeks start on WKST, Monday when it is missing (RFC 5545 3.8.5.3)', () => {
+    const series = (rule: string) =>
+      [
+        'BEGIN:VEVENT',
+        'UID:w',
+        'DTSTART:19970805T090000Z',
+        'DTEND:19970805T100000Z',
+        `RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU${rule}`,
+        'END:VEVENT',
+      ].join('\r\n')
+    const window = { start: '1997-08-01T00:00:00.000Z', end: '1997-09-10T00:00:00.000Z' }
+    const starts = (rule: string) => busyOf(series(rule), window).map(b => b.start.slice(5, 10))
+    expect(starts(';WKST=MO')).toEqual(['08-05', '08-10', '08-19', '08-24'])
+    expect(starts(';WKST=SU')).toEqual(['08-05', '08-17', '08-19', '08-31'])
+    expect(starts('')).toEqual(['08-05', '08-10', '08-19', '08-24'])
+    // A window weeks later: the weeks and occurrences before it are skipped by arithmetic, COUNT included.
+    const later = { start: '1997-09-20T00:00:00.000Z', end: '1997-10-31T00:00:00.000Z' }
+    const laterStarts = (rule: string) =>
+      busyOf(series(rule).replace('COUNT=4', 'COUNT=10'), later).map(b => b.start.slice(5, 10))
+    expect(laterStarts('')).toEqual(['09-21', '09-30', '10-05'])
+    expect(laterStarts(';WKST=SU')).toEqual(['09-28', '09-30', '10-12'])
+  })
+
   test('monthly positional BYDAY: 1..4 and -1 across months, year boundaries, leap years, and five-weekday months', () => {
     const monthly = (start: string, rule: string, winStart: string, winEnd: string) =>
       busyOf(
