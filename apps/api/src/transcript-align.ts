@@ -204,11 +204,10 @@ export function alignCallerLines(
       if (!matchedRef.has(r)) weights.set(ref[r]!.line, (weights.get(ref[r]!.line) ?? 0) + 1)
     if (weights.size && cutOff) {
       const callerLines = [...weights.entries()].filter(([line]) => lines[line]!.speaker === 'caller')
-      if (rolesKnown && callerLines.length) {
-        placeByWeights(
-          run.filter(h => hyp[h]!.role === 'caller'),
-          callerLines,
-        )
+      const callerTokens = run.filter(h => hyp[h]!.role === 'caller')
+      // Only words with a caller label replace the caller line there; without any, the stored line is kept.
+      if (rolesKnown && callerLines.length && callerTokens.length) {
+        placeByWeights(callerTokens, callerLines)
         for (const h of run) if (hyp[h]!.role !== 'caller') cutOffTokens.add(h)
       } else {
         for (const line of weights.keys()) keptAsStored.add(line)

@@ -178,4 +178,14 @@ describe('alignCallerLines', () => {
     ]
     expect(alignCallerLines(lines, { text: turns.map(t => t.text).join(' '), turns })).toEqual([])
   })
+
+  it('with speaker labels, a cut-off stretch with no caller-labeled words keeps the stored caller line', () => {
+    const lines = [line('a1', 'agent', 'Sure, I can help with'), line('c1', 'caller', 'can you come tomorrow')]
+    const turns = [
+      { speaker: 'A', start: 0, text: 'Sure, I can help with your problem' },
+      { speaker: 'C', start: 1000, text: 'please' },
+      { speaker: 'B', start: 2000, text: 'you come tomorrow' },
+    ]
+    expect(alignCallerLines(lines, { text: turns.map(t => t.text).join(' '), turns })).toEqual([])
+  })
 })
