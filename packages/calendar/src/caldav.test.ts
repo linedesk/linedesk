@@ -504,6 +504,66 @@ describe('iCalendar', () => {
     expect(laterStarts(';WKST=SU')).toEqual(['09-28', '09-30', '10-12'])
   })
 
+  test('UNTIL with a time is the instant it names, in UTC and across the event time zone (RFC 5545 3.8.5.3)', () => {
+    const series = (dtstart: string, rule: string) =>
+      ['BEGIN:VEVENT', 'UID:u', `DTSTART${dtstart}`, 'DURATION:PT1H', `RRULE:${rule}`, 'END:VEVENT'].join('\r\n')
+    const starts = (text: string, start: string, end: string, timeZone = 'UTC') =>
+      busyOf(text, { start, end }, timeZone).map(b => b.start)
+
+    // RFC 5545 3.8.5.3: 09:00 in New York is 14:00Z. UNTIL is 1997-12-24 00:00Z, so Dec 24 is past it.
+    expect(
+      starts(
+        series(';TZID=America/New_York:19970902T090000', 'FREQ=DAILY;UNTIL=19971224T000000Z'),
+        '1997-12-20T00:00:00.000Z',
+        '1997-12-27T00:00:00.000Z',
+      ),
+    ).toEqual([
+      '1997-12-20T14:00:00.000Z',
+      '1997-12-21T14:00:00.000Z',
+      '1997-12-22T14:00:00.000Z',
+      '1997-12-23T14:00:00.000Z',
+    ])
+
+    // The time of day counts in UTC too: 09:00Z ends a 10:00Z series after Jan 2; 10:00Z includes Jan 3 (inclusive).
+    expect(
+      starts(
+        series(':20300101T100000Z', 'FREQ=DAILY;UNTIL=20300103T090000Z'),
+        '2030-01-01T00:00:00.000Z',
+        '2030-01-05T00:00:00.000Z',
+      ),
+    ).toEqual(['2030-01-01T10:00:00.000Z', '2030-01-02T10:00:00.000Z'])
+    expect(
+      starts(
+        series(':20300101T100000Z', 'FREQ=DAILY;UNTIL=20300103T100000Z'),
+        '2030-01-01T00:00:00.000Z',
+        '2030-01-05T00:00:00.000Z',
+      ),
+    ).toEqual(['2030-01-01T10:00:00.000Z', '2030-01-02T10:00:00.000Z', '2030-01-03T10:00:00.000Z'])
+
+    // A UTC instant falls on another local date: 21:00 in Los Angeles (05:00Z next day), 00:30 in Berlin (23:30Z before).
+    expect(
+      starts(
+        series(';TZID=America/Los_Angeles:20260301T210000', 'FREQ=DAILY;UNTIL=20260304T050000Z'),
+        '2026-02-28T00:00:00.000Z',
+        '2026-03-10T00:00:00.000Z',
+        'America/Los_Angeles',
+      ),
+    ).toEqual(['2026-03-02T05:00:00.000Z', '2026-03-03T05:00:00.000Z', '2026-03-04T05:00:00.000Z'])
+    expect(
+      starts(
+        series(';TZID=Europe/Berlin:20260301T003000', 'FREQ=DAILY;UNTIL=20260303T233000Z'),
+        '2026-02-28T00:00:00.000Z',
+        '2026-03-10T00:00:00.000Z',
+        'Europe/Berlin',
+      ),
+    ).toEqual([
+      '2026-02-28T23:30:00.000Z',
+      '2026-03-01T23:30:00.000Z',
+      '2026-03-02T23:30:00.000Z',
+      '2026-03-03T23:30:00.000Z',
+    ])
+  })
+
   test('monthly positional BYDAY: 1..4 and -1 across months, year boundaries, leap years, and five-weekday months', () => {
     const monthly = (start: string, rule: string, winStart: string, winEnd: string) =>
       busyOf(

@@ -2,7 +2,7 @@
 // as instants and their recurrences within a window, and write one event. Not a general parser: properties of
 // VEVENT only (alarms and time zone definitions skipped), times in UTC or an IANA TZID; all-day and floating times
 // (and a TZID that is no IANA zone) are read in the business's time zone.
-import { addDays, weekdayOf, zonedTimeToInstant } from './zoned-time.ts'
+import { addDays, localDate, weekdayOf, zonedTimeToInstant } from './zoned-time.ts'
 import type { Interval } from './slots.ts'
 
 type Prop = { name: string; params: Record<string, string>; value: string }
@@ -245,11 +245,32 @@ function monthlyPositionalDate(first: string, monthsOffset: number, pos: number,
 }
 
 /**
+ * An RRULE UNTIL (RFC 5545 3.3.10): a date (`20300102`), or a date and time, UTC when it ends with Z. `untilDate` is
+ * the last wall-clock date the rule may produce in the event's own zone; a time cuts at the instant it names.
+ */
+type RuleUntil =
+  | { kind: 'date'; date: string }
+  | { kind: 'wall'; date: string; time: string }
+  | { kind: 'instant'; date: string; time: string }
+
+function ruleUntilOf(value: string | undefined): RuleUntil | null {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i.exec((value ?? '').trim())
+  if (!m) return null
+  const date = `${m[1]}-${m[2]}-${m[3]}`
+  if (Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return null
+  if (!m[4]) return { kind: 'date', date }
+  const time = `${m[4]}:${m[5]}:${m[6]}`
+  // Without a valid time (as before) only the date counts.
+  if (Number.isNaN(Date.parse(`${date}T${time}Z`))) return { kind: 'date', date }
+  return m[7] ? { kind: 'instant', date, time } : { kind: 'wall', date, time }
+}
+
+/**
  * The start dates (wall clock) of a recurring event from `fromDate` (or DTSTART, when later) until `lastDate`, in
  * order. FREQ DAILY, WEEKLY (BYDAY), MONTHLY (DTSTART's day or one positional BYDAY in `1..4` / `-1`) and YEARLY by
  * DTSTART's day, with INTERVAL, COUNT, UNTIL and WKST. Occurrences before `fromDate` are skipped by arithmetic, COUNT
  * included, so a series that started years ago costs no more. Any other rule counts as every day of the series (with
- * COUNT: of the longest the series could last).
+ * COUNT: of the longest the series could last). `untilDate` (from `ruleUntilOf`) is the last wall-clock date allowed.
  */
 function recurrenceDates(
   rule: Record<string, string>,
@@ -257,15 +278,13 @@ function recurrenceDates(
   fromDate: string,
   lastDate: string,
   budget: OccurrenceBudget,
+  untilDate: string | null = null,
 ): string[] {
   const freq = rule.FREQ ?? ''
   const interval = wholeNumber(rule.INTERVAL, 1, MAX_INTERVAL) ?? 1
   const count = wholeNumber(rule.COUNT, 0, MAX_COUNT) ?? Number.POSITIVE_INFINITY
-  const ruleUntil = /^\d{8}/.test(rule.UNTIL ?? '')
-    ? `${rule.UNTIL!.slice(0, 4)}-${rule.UNTIL!.slice(4, 6)}-${rule.UNTIL!.slice(6, 8)}`
-    : null
   const farthest = addDays(first, MAX_SPAN_DAYS)
-  let until = [lastDate, farthest, ...(ruleUntil && !Number.isNaN(Date.parse(ruleUntil)) ? [ruleUntil] : [])].sort()[0]!
+  let until = [lastDate, farthest, ...(untilDate ? [untilDate] : [])].sort()[0]!
   const start = fromDate > first ? fromDate : first
   const dates: string[] = []
   if (start > until || count === 0) return dates
@@ -404,6 +423,27 @@ export function busyOf(
     const fromMs = lo - Math.min(span.lengthMs, MAX_SPAN_DAYS * 86_400_000) - 2 * 86_400_000
     const fromDate = new Date(Math.max(fromMs, Date.parse('0001-01-01T00:00:00Z'))).toISOString().slice(0, 10)
     const lastDate = new Date(hi + 86_400_000).toISOString().slice(0, 10)
+    // UNTIL: a date cuts by wall-clock date; a date and time cuts at the instant it names, in UTC (Z) or the event's
+    // own zone. Occurrence dates are wall clock in that zone, so a UTC instant is turned into its local date there.
+    const zone =
+      span.start.zone === 'utc'
+        ? 'UTC'
+        : span.start.zone !== 'floating' && isKnownZone(span.start.zone)
+          ? span.start.zone
+          : isKnownZone(timeZone)
+            ? timeZone
+            : 'UTC'
+    const until = ruleUntilOf(rule.UNTIL)
+    let untilDate: string | null = null
+    let untilMs: number | null = null
+    if (until?.kind === 'date') untilDate = until.date
+    else if (until?.kind === 'wall') {
+      untilDate = until.date
+      untilMs = instantOf({ date: until.date, time: until.time, zone }, timeZone)
+    } else if (until?.kind === 'instant') {
+      untilMs = Date.parse(`${until.date}T${until.time}Z`)
+      untilDate = localDate(untilMs, zone)
+    }
     // Excluded dates: at most MAX_EXDATES_PER_EVENT, each paid from the budget, only those near the window converted.
     const excluded = new Set<number>()
     let exdates = 0
@@ -415,8 +455,9 @@ export function busyOf(
         if (w && near(w.date, fromDate, lastDate)) excluded.add(instantOf(w, timeZone))
       }
     }
-    for (const date of recurrenceDates(rule, span.start.date, fromDate, lastDate, budget)) {
+    for (const date of recurrenceDates(rule, span.start.date, fromDate, lastDate, budget, untilDate)) {
       const startMs = instantOf({ ...span.start, date }, timeZone)
+      if (untilMs !== null && startMs > untilMs) continue
       if (excluded.has(startMs) || moved.has(startMs)) continue
       add(startMs, span.lengthMs)
     }
