@@ -21,7 +21,7 @@ x-service: &service
 services:
   postgres:
     <<: *service
-    image: postgres:17@sha256:846a7ddaa67a4b354ae1d21087b683901aa6113a4ed626d3787cfbf6c85e3e07
+    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     # docker-compose.ports.yml and docker-compose.wal.yml repeat these arguments; change them there too.
     command: ["postgres", "-c", "wal_level=logical", "-c", "shared_buffers=64MB"]
     environment:
@@ -135,7 +135,7 @@ services:
   # on LIVEKIT_BIND_IP (default 127.0.0.1; 0.0.0.0 on a server).
   redis:
     <<: *service
-    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     # Only LiveKit reaches it (SIP and egress run in LiveKit's network): egress requests on it carry the
     # recording store's keys, and Redis has no password.
     # LiveKit keeps the SIP trunks and dispatch rules here (setup-sip): without a volume, a deploy that recreates
@@ -154,7 +154,7 @@ services:
 
   livekit:
     <<: *service
-    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    image: livekit/livekit-server:v1.14.0@sha256:b0d5e14b41154c43a4b0128f58f82be2aa2ed1eaddbc4bb9aec2913b4fc23df2
     # Starts only once Valkey answers. After a reboot Valkey is still loading its data; LiveKit used to exit on that,
     # and Docker then restarted it just as it brought back livekit-sip and livekit-egress, which share this network.
     # Joining a network that is restarting fails, Docker gives up, and no call came in until SIP was started by hand.
@@ -218,7 +218,7 @@ services:
 
   livekit-sip:
     <<: *service
-    image: livekit/sip:v1.23.0@sha256:26b5e320482c48d999073dfaf830666b1a312ad0f97d35ae67bd499659b9834e
+    image: livekit/sip:v1.28.0@sha256:facaa93b14a344eaf5196a6fa09e2f78133c1081f83c2d368682d4fab3875ce8
     network_mode: "service:livekit" # so it reaches LiveKit media on the advertised node IP
     user: "1000:1000"
     security_opt: [no-new-privileges:true]
