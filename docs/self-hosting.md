@@ -54,6 +54,84 @@ front.example.com {
 }
 ```
 
+### Nginx
+
+Run Nginx on the same host as the Compose stack. In `.env`, set:
+
+```sh
+LINEDESK_HTTP_BIND=127.0.0.1:8480
+PUBLIC_URL=https://front.example.com
+LINEDESK_TRUSTED_PROXY_RANGES=127.0.0.1/32
+```
+
+The trusted range is the loopback address Nginx uses to reach Linedesk's Caddy. This lets Caddy use the forwarded client address and HTTPS scheme; leave the range empty if no proxy is in front. In the Nginx `http` context (for example, `/etc/nginx/conf.d/linedesk.conf` on Debian and Ubuntu), add:
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name front.example.com;
+
+    ssl_certificate /etc/letsencrypt/live/front.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/front.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8480;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # /v1/shape/* responses stay live instead of being buffered before delivery.
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+    }
+}
+```
+
+This also passes the `/rtc` WebSocket upgrade through to LiveKit. Nginx's `proxy_read_timeout` is the maximum idle time between reads from the upstream, not a limit on the total stream duration; see the [Nginx proxy module documentation](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout). If Nginx runs in a container, use the host address and Docker subnet that container actually connects from, and restrict the host port with your firewall.
+
+### Traefik file provider
+
+This example assumes Traefik runs on the same host and its `websecure` entry point already has TLS configured. In `.env`, set `LINEDESK_HTTP_BIND=127.0.0.1:8480`, `PUBLIC_URL=https://front.example.com`, and `LINEDESK_TRUSTED_PROXY_RANGES=127.0.0.1/32`. The trusted range is the loopback address Traefik uses to reach Linedesk's Caddy, so Caddy can use the forwarded client address and HTTPS scheme. Enable the file provider in Traefik's static configuration if it is not already enabled:
+
+```yaml
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+```
+
+Put this in `/etc/traefik/dynamic/linedesk.yml`.
+
+```yaml
+http:
+  routers:
+    linedesk:
+      rule: Host(`front.example.com`)
+      entryPoints:
+        - websecure
+      service: linedesk
+      tls: {}
+  services:
+    linedesk:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8480
+```
+
+Traefik handles the `/rtc` WebSocket upgrade automatically; do not add a buffering middleware, so `/v1/shape/*` stays streamed. Traefik 3.6 leaves response writes unlimited by default. If your static configuration sets a finite write timeout, use an entry point with `transport.respondingTimeouts.writeTimeout: 0s` for Linedesk. Changes to this setting affect every router on that entry point.
+
+See Traefik's [WebSocket guidance](https://doc.traefik.io/traefik/user-guides/websocket/) and [entry point timeout options](https://doc.traefik.io/traefik/v3.6/reference/install-configuration/entrypoints/#configuration-options). If Traefik runs in Docker, `127.0.0.1` is the Traefik container itself: use a host-reachable Caddy address, bind it only to a private interface, restrict that port to Traefik, and set `LINEDESK_TRUSTED_PROXY_RANGES` to Traefik's actual Docker subnet.
+
 `PUBLIC_URL` must be exactly the address people open: sign-in only works on it.
 
 ## Deploy methods
