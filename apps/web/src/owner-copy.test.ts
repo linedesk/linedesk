@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, test } from 'vitest'
 
-const root = new URL('.', import.meta.url).pathname
+const root = import.meta.dirname
 /** Names an operator sets in .env; an owner cannot act on any of them. */
 const SERVER_SETTING =
   /\b(LIVEKIT_[A-Z_]+|SMTP_URL|EMAIL_TO_LOG|EMAIL_FROM|SECRETS_KEY|DATABASE_URL|AGENT_API_TOKEN|TELEPHONY_PROVIDER|RECORDING_STORE|RECORDINGS_DIR|JOBS_ENABLED|S3_[A-Z_]+|[A-Z]+_API_KEY|[A-Z]+_PROVIDER|AUTH_[A-Z_]+)\b/
