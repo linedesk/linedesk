@@ -1,0 +1,4 @@
+# SQL migrations keep LF line endings on every checkout, Windows included: the API checks the md5 of the
+# trigger functions they create (apps/api/src/ledger-guards.ts), and a CRLF checkout stores \r in the
+# function bodies, so the check fails and billing stays off.
+*.sql text eol=lf
