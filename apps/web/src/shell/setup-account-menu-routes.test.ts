@@ -4,10 +4,10 @@
 // (SetupTopBar.tsx: the onboarding's frame, the install walkthrough, the agent setup pages, a partner's setup and area), the menu itself, or the
 // sign-in card page with it in its corner once signed in (SignedInAuthPage.tsx). A new screen in the list below, or one built on the bare AuthPage, fails here.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { expect, test } from 'vitest'
 
-const SRC = new URL('..', import.meta.url).pathname
+const SRC = join(import.meta.dirname, '..')
 const source = (file: string) => readFileSync(join(SRC, file), 'utf8')
 
 /** The setup and joining screens, by the file that renders each; what renders the menu for it. */
@@ -59,7 +59,7 @@ function files(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) return files(path)
-    return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [relative(SRC, path)] : []
+    return /\.tsx$/.test(name) && !/\.test\.tsx$/.test(name) ? [relative(SRC, path).split(sep).join('/')] : []
   })
 }
 
