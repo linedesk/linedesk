@@ -12,7 +12,7 @@ import {
   phonePlaceholder,
 } from '@linedesk/actions'
 import { z } from 'zod'
-import { capitalizeName, readDigits, readLetters, spokenDigits, spokenEmail } from './spoken.ts'
+import { capitalizeName, EMAIL, readDigits, readLetters, spokenDigits, spokenEmail } from './spoken.ts'
 
 /** Not ok: `problem` says what to do; `ask` marks a question back to the caller (which of two days), not a wrong value. */
 export type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string; ask?: boolean }
@@ -239,8 +239,6 @@ export const nameCollectorFor = (language: string | null | undefined): Collector
   >
 
 // ---------- email ----------
-
-const EMAIL = /^[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/
 
 export const emailCollector: Collector<{ email: string }, string> = {
   kind: 'email',

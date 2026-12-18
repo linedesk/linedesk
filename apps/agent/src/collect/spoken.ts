@@ -242,12 +242,18 @@ export const capitalizeName = (name: string) =>
 /** Words around an email address that are not part of it ("my email is …", "all lowercase"). */
 const SKIP_IN_EMAIL = new Set(['my', 'email', 'address', 'is', 'its', "it's", 'all', 'lowercase', 'um', 'uh'])
 
+export const EMAIL = /^[a-z0-9][a-z0-9._%+-]*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/
+
 /**
  * An email address as said: "dana dot ruiz at gmail dot com", "d a n a underscore r at yahoo dot com",
  * "sam two two at outlook dot com". Letters spelled with "as in" count as letters; other words stay
  * words (so "mike" stays "mike"); number words become digits.
  */
 export function spokenEmail(text: string): string {
+  // A complete address can contain words like "one" and "at" literally.
+  const literal = text.trim().toLowerCase()
+  if (EMAIL.test(literal)) return literal
+
   const tokens = words(text.replace(/@/g, ' at ').replace(/(\w)\.(\w)/g, '$1 dot $2'))
   let out = ''
   for (let i = 0; i < tokens.length; i++) {
@@ -257,7 +263,10 @@ export function spokenEmail(text: string): string {
       i += 3
       continue
     }
-    if (word === 'at') out += '@'
+    // In "sample dot at", the last word names the domain extension.
+    const afterDotInDomain = out.includes('@') && out.endsWith('.')
+    if (afterDotInDomain) out += word
+    else if (word === 'at') out += '@'
     else if (SYMBOL_WORDS[word]) out += SYMBOL_WORDS[word]
     else if (DIGIT_WORDS[word] !== undefined && word !== 'o') out += DIGIT_WORDS[word]
     else if (!SKIP_IN_EMAIL.has(word)) out += word
