@@ -4,7 +4,7 @@ description: Connect Claude, ChatGPT, Cursor or another AI agent to your Linedes
 topic: after-call
 order: 8
 app: integrations/mcp
-updated: 2026-12-05
+updated: 2026-12-19
 ---
 
 Ask your agent things like "Which calls from today still need a callback?" or "Book Sam Taylor for Thursday at 10." It works through the Linedesk MCP server. You sign in once in the browser; there is no key to copy.
@@ -21,7 +21,7 @@ The MCP server address is `https://app.linedesk.ai/mcp`. On a self-hosted server
 Steps per agent:
 
 - **Claude:** click **Open in Claude**. Claude opens with the connector filled in. Confirm, then click **Connect** and **Allow**. On Claude Team or Enterprise, your Claude owner adds the connector once in the organization settings (**Open organization settings**), then everyone connects it.
-- **ChatGPT:** click **Open ChatGPT plugins**, click **+** and then **Add custom MCP server**. Fill in **Name** and **Server URL** as the page shows, pick **OAuth** for **Authentication**, tick **I understand and want to continue** and click **Create as a plugin**. Then click **Install** on the new plugin and **Allow** on the sign-in page. Type @ in a chat to use it.
+- **ChatGPT:** on Linedesk Cloud, open [Linedesk in ChatGPT's plugins](https://chatgpt.com/plugins/plugin_asdk_app_6aff9e7ecc148191af391d960fe8e435?search=linedesk) and connect it, then click **Allow** on the sign-in page. On a self-hosted server, click **Open ChatGPT plugins**, click **+** and then **Add custom MCP server**. Fill in **Name** and **Server URL** as the page shows, pick **OAuth** for **Authentication**, tick **I understand and want to continue** and click **Create as a plugin**, then click **Install** on the new plugin. Click **Allow** on the sign-in page and type @ in a chat to use it.
 - **Cursor:** click **Add to Cursor**, then **Install** and **Connect**.
 - **GitHub Copilot:** click **Add to VS Code**, then **Install**. Use it in Agent mode.
 - **Claude Code, Codex, Gemini:** run the command the page shows in a terminal, for example:

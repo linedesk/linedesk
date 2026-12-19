@@ -17,7 +17,7 @@ What we plan to work on next. No dates: the order can change with what users ask
 - **Inbox:** an optional daily digest instead of one email per call; open the calls behind a number in Insights; book an appointment and filter calls right from the inbox.
 - **Business tools:** CRM sync in both directions (today Linedesk only writes calls to the CRM; see [docs/crm-sync.md](docs/crm-sync.md)).
 - **Agencies:** a partner's own brand on the sign-in page and in emails, own domains, own sender domains and own provider keys ([docs/white-label.md](docs/white-label.md)).
-- **AI tools:** Linedesk in the Claude and ChatGPT connector directories.
+- **AI tools:** Linedesk in the Claude connector directory.
 
 ## Later
 

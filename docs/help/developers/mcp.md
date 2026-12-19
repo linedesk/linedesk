@@ -4,7 +4,7 @@ description: Connect Claude, ChatGPT, Cursor, Codex and other AI agents to Lined
 topic: dev-api
 order: 2
 app: integrations/mcp
-updated: 2026-12-05
+updated: 2026-12-19
 ---
 
 Linedesk has an MCP server, so an AI agent can work with your calls, contacts and bookings. The agent signs in with OAuth: it opens a sign-in page in Linedesk, you click **Allow**, and there is no key to copy.
@@ -29,7 +29,7 @@ The server uses Streamable HTTP and is stateless: there are no sessions, each re
      ```
 
    - **Claude**: **Open in Claude** opens Add custom connector with everything filled in. Confirm, then click **Connect**. On Claude Team or Enterprise, an owner adds the connector once in the organization's settings.
-   - **ChatGPT**: open ChatGPT's plugins, click **+**, then **Add custom MCP server**. Enter the **Server URL**, pick **OAuth**, and click **Create as a plugin**. Then click **Install**.
+   - **ChatGPT**: on Linedesk Cloud, open [Linedesk in ChatGPT's plugins](https://chatgpt.com/plugins/plugin_asdk_app_6aff9e7ecc148191af391d960fe8e435?search=linedesk) and connect it. On a self-hosted server, open ChatGPT's plugins, click **+**, then **Add custom MCP server**. Enter the **Server URL**, pick **OAuth**, and click **Create as a plugin**. Then click **Install**.
    - **Cursor** and **VS Code**: **Add to Cursor** or **Add to VS Code** opens the editor with the server filled in. Click **Install**.
    - **Other agents**: add the address as an MCP server (Streamable HTTP, sign-in with OAuth).
 4. On first use, the agent opens the Linedesk sign-in page in your browser. Check the agent's name and click **Allow**.

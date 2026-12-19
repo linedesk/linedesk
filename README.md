@@ -26,6 +26,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1C1917?style=flat-square" alt="License: MIT"></a>
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=ai.linedesk"><img src="https://img.shields.io/badge/MCP-ai.linedesk%2Flinedesk-1C1917?style=flat-square" alt="MCP registry: ai.linedesk/linedesk"></a>
+  <a href="https://chatgpt.com/plugins/plugin_asdk_app_6aff9e7ecc148191af391d960fe8e435?search=linedesk"><img src="https://img.shields.io/badge/ChatGPT-plugin-1C1917?style=flat-square" alt="Linedesk on ChatGPT"></a>
   <a href="https://glama.ai/mcp/connectors/ai.linedesk/linedesk"><img src="https://glama.ai/mcp/connectors/ai.linedesk/linedesk/badges/score.svg" alt="Linedesk on Glama"></a>
   <a href="https://github.com/linedesk/linedesk/releases"><img src="https://img.shields.io/github/v/release/linedesk/linedesk?style=flat-square&color=1C1917&label=release" alt="Latest release"></a>
 </p>
@@ -149,12 +150,12 @@ make outbound calls towards a goal and steer them while they run (owners and adm
   [Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Linedesk&connectorUrl=https%3A%2F%2Fapp.linedesk.ai%2Fmcp)
   (confirm, then Connect; Claude Team or Enterprise: the owner adds it under
   [organization connectors](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=Linedesk&connectorUrl=https%3A%2F%2Fapp.linedesk.ai%2Fmcp)).
-  ChatGPT cannot add one by itself: in [ChatGPT's plugins](https://chatgpt.com/plugins) click Add › Add custom MCP
-  server, paste the address and choose OAuth. Cursor and VS Code install it in one click from Workspace settings ›
+  ChatGPT: open [Linedesk in ChatGPT's plugins](https://chatgpt.com/plugins/plugin_asdk_app_6aff9e7ecc148191af391d960fe8e435?search=linedesk)
+  and connect it. Cursor and VS Code install it in one click from Workspace settings ›
   Integrations › MCP; Claude Code, Codex and Gemini CLI with one command from there.
 - **Tools:** every action of the app (the same registry the web app uses), plus `calls_list`, `calls_get`,
   `contacts_search`, `workspaces_list` and `api_get`. Each tool says whether it only reads or also changes data.
-- **Listed in:** the [official MCP registry](https://registry.modelcontextprotocol.io/v0/servers?search=ai.linedesk) as `ai.linedesk/linedesk`.
+- **Listed in:** the [official MCP registry](https://registry.modelcontextprotocol.io/v0/servers?search=ai.linedesk) as `ai.linedesk/linedesk` and the [ChatGPT plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6aff9e7ecc148191af391d960fe8e435?search=linedesk).
 
 ## Languages
 

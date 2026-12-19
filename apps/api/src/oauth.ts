@@ -822,7 +822,7 @@ export function registerOAuthRoutes<E extends Env>(app: Hono<E>) {
   ])
     app.get(path, () => json(authorizationServerMetadata()))
 
-  // OpenAI's domain check for the apps directory: the value from OPENAI_APPS_CHALLENGE, 404 when not set.
+  // OpenAI's domain check for the ChatGPT plugin directory: the value from OPENAI_APPS_CHALLENGE, 404 when not set.
   app.get('/.well-known/openai-apps-challenge', c => {
     const challenge = process.env.OPENAI_APPS_CHALLENGE?.trim()
     if (!challenge) return c.text('not found', 404)
