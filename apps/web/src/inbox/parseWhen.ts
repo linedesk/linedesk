@@ -82,7 +82,11 @@ function calendarDay(s: State) {
       : [MONTHS.indexOf(m[2]!.slice(0, 3)), Number(m[1])]
     : [Number(slash![1]) - 1, Number(slash![2])]
   let day = new Date(s.now.getFullYear(), monthIndex, date)
-  if (day.getMonth() !== monthIndex) return // Feb 30 and the like
+  if (day.getMonth() !== monthIndex) {
+    // No such day (Feb 30, Apr 31, month 13): leave something unread, so the whole text fails (as a bad time does).
+    s.text = `${s.text} ?`
+    return
+  }
   if (day < startOfDay(s.now)) day = new Date(s.now.getFullYear() + 1, monthIndex, date)
   s.day = day
 }
