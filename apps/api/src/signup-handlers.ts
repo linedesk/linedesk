@@ -4,6 +4,7 @@
 import type { AccountSignUpData, CountryHint, SignupAttribution } from '@linedesk/actions'
 import {
   billing_accounts,
+  billing_alerts,
   billing_balances,
   CARD_FINGERPRINT_RETENTION_MONTHS,
   card_fingerprints,
@@ -394,7 +395,8 @@ async function sweepBill(tx: Tx, billId: string, before: string, now: string) {
   // A workspace older than its bill moved there (it left its partner, partners.ts detachClient): not a sign-up that
   // never finished, but a business with its calls and contacts. It waits for its owner's card and is never swept.
   if (workspaces.some(w => w.createdAt.getTime() < Date.parse(bill.created_at))) return null
-  if (bill.stripe_customer_id && !(await stripeSideGone(tx, billId, bill.stripe_customer_id))) return null
+  const stripeSide = bill.stripe_customer_id ? await stripeSideOf(tx, billId, bill.stripe_customer_id) : 'gone'
+  if (stripeSide === 'keep') return null
   // The owner is spared by deleteWorkspace and decided on below, so a member elsewhere keeps their account.
   for (const w of workspaces) await deleteWorkspace(tx, { workspaceId: w.id, name: w.name }, now, bill.owner_user_id)
   // A partner sign-up that never finished: the partner goes with its bill (its team and invitations with it).
@@ -402,31 +404,36 @@ async function sweepBill(tx: Tx, billId: string, before: string, now: string) {
   await tx.delete(billing_balances).where(eq(billing_balances.billing_account_id, billId))
   // Never a customer: the acceptance goes with the bill (A9).
   await tx.delete(terms_acceptances).where(eq(terms_acceptances.billing_account_id, billId))
+  // Its alerts (the activation nudge, a kept-sign-up alert) are about this bill only and would block its deletion.
+  await tx.delete(billing_alerts).where(eq(billing_alerts.billing_account_id, billId))
   await tx.delete(billing_accounts).where(eq(billing_accounts.id, billId))
   const accounts = (await deleteIdleAccount(tx, bill.owner_user_id)) ? 1 : 0
+  // The customer last, once everything above went through: a failure here rolls the bill back and the next run tries
+  // again, and a customer already deleted by such a run counts as gone (never a bill left whose customer is gone).
+  if (stripeSide === 'delete' && bill.stripe_customer_id)
+    await (await billingProvider(tx)).deleteCustomer(bill.stripe_customer_id)
   return { workspaces: workspaces.length, accounts }
 }
 
 /**
- * The Stripe side of a stale sign-up goes before its bill (security review of #961, G2): open Checkout sessions are
- * expired, so none can be completed for a bill that is gone, and the customer is deleted (with its saved card). In
- * between, Stripe itself is asked what the customer bought (security verification of #961, V-1): a Checkout completed
- * there whose webhook was not applied yet (delayed, or the webhook down) left nothing in our database, and deleting the
- * customer would cancel a subscription the card may already have paid. Such a bill is kept and the instance admins
- * are told, like a linked one (N2). When Stripe cannot be asked, the bill is kept for the next run and the admins are
- * told too. True when the customer is gone and the bill may be deleted.
+ * What to do with the Stripe side of a stale sign-up (security review of #961, G2): open Checkout sessions are expired
+ * before the bill goes, so none can be completed for a bill that is gone. In between, Stripe itself is asked what the
+ * customer bought (security verification of #961, V-1): a Checkout completed there whose webhook was not applied yet
+ * (delayed, or the webhook down) left nothing in our database, and deleting the customer would cancel a subscription
+ * the card may already have paid. Such a bill is kept and the instance admins are told, like a linked one (N2). When
+ * Stripe cannot be asked, the bill is kept for the next run and the admins are told too.
+ * `gone`: Stripe says the customer was already deleted (an earlier run); `delete`: nothing bought, delete the customer
+ * after the bill; `keep`: keep the bill.
  */
-async function stripeSideGone(tx: Tx, billId: string, customer: string): Promise<boolean> {
+async function stripeSideOf(tx: Tx, billId: string, customer: string): Promise<'gone' | 'delete' | 'keep'> {
   let bought: CustomerPurchases
   try {
     const provider = await billingProvider(tx)
+    if (await provider.customerDeleted?.(customer)) return 'gone'
     // Expired first, so no session is completed between the look below and the deletion.
     await provider.expireOpenCheckouts(customer)
     bought = await provider.customerPurchases(customer)
-    if (!bought.subscriptionId && !bought.checkoutSessionId) {
-      await provider.deleteCustomer(customer)
-      return true
-    }
+    if (!bought.subscriptionId && !bought.checkoutSessionId) return 'delete'
   } catch (e) {
     console.error(`sign-up sweep: bill ${billId} kept, Stripe could not be asked about its customer:`, e)
     await queueBillingAlert(tx, {
@@ -436,7 +443,7 @@ async function stripeSideGone(tx: Tx, billId: string, customer: string): Promise
       reason: 'stripe_error',
       customer,
     })
-    return false
+    return 'keep'
   }
   console.error(`sign-up sweep: bill ${billId} waits for Checkout but its customer bought in Stripe; kept`)
   await queueBillingAlert(tx, {
@@ -447,7 +454,7 @@ async function stripeSideGone(tx: Tx, billId: string, customer: string): Promise
     customer,
     session: bought.checkoutSessionId,
   })
-  return false
+  return 'keep'
 }
 
 /** The account goes when it is in no workspace and no partner team, owns no other bill and is not an instance admin. */

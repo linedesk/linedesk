@@ -341,6 +341,14 @@ export function createStripeBillingProvider(keys: StripeKeys, doFetch: typeof fe
       const { name, email } = customer as Stripe.Customer
       return { name: name || null, email: email || null }
     },
+    async customerDeleted(customerId) {
+      try {
+        const customer = await stripe.customers.retrieve(customerId)
+        return 'deleted' in customer && customer.deleted === true
+      } catch (error) {
+        throw setupError(error) ?? error
+      }
+    },
     async customerBusiness(customerId) {
       let customer: Stripe.Customer | Stripe.DeletedCustomer
       try {
