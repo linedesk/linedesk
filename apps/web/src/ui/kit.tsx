@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useBrand, useBrandKnown, useInstallBrand } from '../brand.ts'
 import { filledIcons, icons, type IconName } from './icons.ts'
 import { T } from '@linedesk/i18n/react'
+import { displayKey } from './shortcutKeys.ts'
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
 
@@ -91,7 +92,7 @@ export function Kbd({
     <span className={cx('k-kbds', className)} aria-hidden={ariaHidden || undefined}>
       {keys.map(k => (
         <kbd key={k} className="k-kbd">
-          {k}
+          {displayKey(k)}
         </kbd>
       ))}
     </span>

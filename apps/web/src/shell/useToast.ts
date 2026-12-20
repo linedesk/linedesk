@@ -1,6 +1,7 @@
 // Quiet toasts, plus the "Next time, press E" tip after an action was triggered with the mouse.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { i18n } from '../i18n/index.tsx'
+import { displayKey, displayKeys } from '../ui/shortcutKeys.ts'
 import { HINT_EVENT, type ShortcutHint } from '../ui/tooltips.ts'
 
 export type ToastState = { text: string; undo: boolean }
@@ -57,7 +58,7 @@ export function useToast() {
   // `key` '': a change without a shortcut (Block on the contact page) gets no tip.
   const withTip = useCallback(
     (label: string, key: string) =>
-      key && source.current === 'mouse' && !touchOnly() ? shortcutTip(label, key) : label,
+      key && source.current === 'mouse' && !touchOnly() ? shortcutTip(label, displayKey(key)) : label,
     [],
   )
 
@@ -67,7 +68,8 @@ export function useToast() {
       if (touchOnly()) return
       const { label, keys } = (e as CustomEvent<ShortcutHint>).detail
       setTimeout(() => {
-        if (Date.now() - lastShownAt.current > 80) show(shortcutTip(label, keys.join(' ')), false, undefined, false)
+        if (Date.now() - lastShownAt.current > 80)
+          show(shortcutTip(label, displayKeys(keys).join(' ')), false, undefined, false)
       }, 30)
     }
     window.addEventListener(HINT_EVENT, onHint)

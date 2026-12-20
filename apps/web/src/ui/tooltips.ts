@@ -1,5 +1,7 @@
 // Shortcut tooltips: any element with a title like "Mark done (E)" shows the label and its keys
 // on hover. Clicking such an element emits a hint so the app can say "Next time, press E".
+import { displayKey } from './shortcutKeys.ts'
+
 export type ShortcutHint = { label: string; keys: string[] }
 export const HINT_EVENT = 'linedesk-hint'
 
@@ -17,7 +19,7 @@ export function parseShortcutTitle(title: string | null): ShortcutHint {
 function fill(tip: HTMLElement, info: ShortcutHint, description: string | null) {
   tip.textContent = ''
   tip.append(Object.assign(document.createElement('span'), { textContent: info.label }))
-  for (const k of info.keys) tip.append(Object.assign(document.createElement('kbd'), { textContent: k }))
+  for (const k of info.keys) tip.append(Object.assign(document.createElement('kbd'), { textContent: displayKey(k) }))
   if (description)
     tip.append(Object.assign(document.createElement('div'), { className: 'kt-desc', textContent: description }))
 }
