@@ -90,6 +90,8 @@ What calls at once cost the agent (on a dev machine or test server), or how anot
 
 `pnpm --filter @linedesk/agent load-test [--calls 1,5,10] [--to <number>[,<number>…]] [--scenario <name>] [--spread 2] [--pipeline realtime|three_stage] [--memory 4g] [--cpuset 1] [--caller-memory <GB>] [--caller-cpuset 6-13] [--phone] [--remote] [--project linedesk] [--no-abort]`
 
+Use `--help` to print the options without starting containers or calls. An unknown flag such as `--call` stops the run and lists the valid flags.
+
 Starts a second agent container that plays the test callers (`linedesk-load-caller`, `AGENT_NAME=linedesk-load-caller`, so the install's own business worker is never a caller), then per level starts N test calls (`apps/agent/src/load-test/calls.ts` in that container) and waits 45 s between levels.
 
 - Default (no phone): both agents in one room. Raises the local agent's limits for the test (`--memory`, `--cpuset`) and puts them back, samples its container; prints memory before, peak, per call and after, CPU, processes, greeting and reply times. Use `--pipeline three_stage`; `realtime` only when you need it (costly, see Call test).

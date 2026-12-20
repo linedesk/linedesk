@@ -1,8 +1,27 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { callsArgs, defaultCallerMemory, parseLoadTestArgs } from './args.ts'
 import { numberFor, parseCallsArgs, roomPrefix, startDelayMs } from './calls.ts'
 
 describe('load test command line', () => {
+  it('names the typo and lists valid flags before a run can start', () => {
+    expect(() => parseLoadTestArgs(['--call', '5'])).toThrow(/"--call".*--calls.*--help/)
+    expect(() => parseLoadTestArgs(['-x'])).toThrow(/-x/)
+    expect(() => parseLoadTestArgs(['--phone', '--remtoe'])).toThrow(/--remtoe/)
+  })
+
+  it('prints usage before validating remote options or starting Docker', () => {
+    const main = fileURLToPath(new URL('./main.ts', import.meta.url))
+    const output = execFileSync(process.execPath, ['--import', 'tsx', main, '--remote', '--help'], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: '' },
+    })
+    expect(output).toContain('Usage: pnpm --filter @linedesk/agent load-test')
+    expect(output).toContain('--calls 1,5,10')
+    expect(output).toContain('--remote')
+  })
+
   it('keeps the defaults of a run without a phone', () => {
     expect(parseLoadTestArgs([])).toMatchObject({
       levels: [1, 5, 10],

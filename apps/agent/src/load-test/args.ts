@@ -36,7 +36,35 @@ const LOCAL_ONLY = ['--container', '--memory', '--cpuset'] as const
  */
 export const defaultCallerMemory = (biggestLevel: number) => `${Math.max(3, Math.ceil(0.5 * biggestLevel + 1))}g`
 
+const flags = {
+  '--calls': '1,5,10',
+  '--scenario': '<name>',
+  '--spread': '<seconds>',
+  '--pipeline': VOICE_PIPELINES.join('|'),
+  '--to': '<number>[,<number>…]',
+  '--container': '<name>',
+  '--memory': '<limit>',
+  '--cpuset': '<cores>',
+  '--caller-memory': '<limit>',
+  '--caller-cpuset': '<cores>',
+  '--project': '<name>',
+  '--phone': '',
+  '--remote': '',
+  '--no-abort': '',
+  '--help': '',
+}
+
+export const usage = [
+  'Usage: pnpm --filter @linedesk/agent load-test [options]',
+  ...Object.entries(flags).map(([name, value]) => (value ? `  ${name} ${value}` : `  ${name}`)),
+].join('\n')
+
 export function parseLoadTestArgs(args: readonly string[]): LoadTestOptions {
+  for (const arg of args) {
+    const isFlag = arg.startsWith('--') || /^-[a-z]/i.test(arg)
+    if (isFlag && !Object.hasOwn(flags, arg))
+      throw new Error(`Unknown flag "${arg}". Valid flags: ${Object.keys(flags).join(', ')}`)
+  }
   const value = (name: string) => {
     const at = args.indexOf(name)
     if (at < 0) return undefined
