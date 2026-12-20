@@ -25,6 +25,7 @@ import {
   useOpenReport,
 } from './report.ts'
 import './feedback.css'
+import { keysText } from '../ui/keyLabels.ts'
 
 const SEND_KEYS = ['⌘', '↵']
 const SENT_CLOSE_MS = 1600
@@ -264,7 +265,7 @@ function SendButton({ r, label, onClick }: { r: Report; label?: string; onClick?
       icon="send"
       busy={r.phase === 'sending'}
       shortcut={SEND_KEYS}
-      title={r.t('shell.feedback.sendTip', { key: '⌘↵' })}
+      title={r.t('shell.feedback.sendTip', { key: keysText('⌘↵') })}
       onClick={onClick ?? (() => void r.send())}
     >
       {label ?? r.t('shell.feedback.send')}

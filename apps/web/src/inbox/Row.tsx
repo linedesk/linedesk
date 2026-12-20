@@ -17,6 +17,7 @@ import { useT } from '@linedesk/i18n/react'
 import { i18n } from '../i18n/index.tsx'
 import { MissingInfoFlags, missingInfoOf, missingInfoText } from '../call/MissingInfo.tsx'
 import { useSwipe } from './useSwipe.ts'
+import { keysText } from '../ui/keyLabels.ts'
 
 /** The inbox passes them all; a call list elsewhere (a contact's calls) only those it offers. */
 export type RowHandlers = {
@@ -433,7 +434,7 @@ export const Row = memo(function Row({
             )}
         {on.onCommands && (
           <RowAction
-            title={t('common.withKey', { label: t('inbox.action.allCommands'), key: '⌘ K' })}
+            title={t('common.withKey', { label: t('inbox.action.allCommands'), key: keysText('⌘ K') })}
             icon="more"
             tabbable={isCursor}
             onClick={() => on.onCommands!(call)}

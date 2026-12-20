@@ -17,6 +17,11 @@ describe('parseShortcutTitle', () => {
     expect(parseShortcutTitle('Mark done (E)')).toEqual({ label: 'Mark done', keys: ['E'] })
     expect(parseShortcutTitle('Assistant (G A)')).toEqual({ label: 'Assistant', keys: ['G', 'A'] })
   })
+  it('reads ⌘S and, off Apple devices, Ctrl+S as two keys (#356)', () => {
+    expect(parseShortcutTitle('Save (⌘S)')).toEqual({ label: 'Save', keys: ['⌘', 'S'] })
+    expect(parseShortcutTitle('Save (Ctrl+S)')).toEqual({ label: 'Save', keys: ['Ctrl', 'S'] })
+    expect(parseShortcutTitle('All commands (Ctrl+K)')).toEqual({ label: 'All commands', keys: ['Ctrl', 'K'] })
+  })
   it('keeps a plain title as the label', () => {
     expect(parseShortcutTitle('Only owners and admins can start a test call')).toEqual({
       label: 'Only owners and admins can start a test call',

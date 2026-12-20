@@ -43,6 +43,7 @@ import {
   refreshWorkspaceSettings,
   useWorkspaceSettings,
 } from './settings-api.ts'
+import { keysText } from '../ui/keyLabels.ts'
 
 type Props = { canEdit: boolean; toast: (text: string) => void }
 
@@ -544,7 +545,7 @@ function CalendarDialog({ calendar, today, onClose, onSave }: CalendarDialogProp
             variant="primary"
             type="submit"
             disabled={loading || !data}
-            title={t('common.action.saveWithKey', { key: '⌘S' })}
+            title={t('common.action.saveWithKey', { key: keysText('⌘S') })}
           >
             {calendar?.on ? t('common.action.save') : t('settings.holidays.calendar.closeOn', { count: closedCount })}
           </Button>

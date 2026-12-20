@@ -19,6 +19,7 @@ import { Row, type RowHandlers, rowLabel } from './Row.tsx'
 import { focusInboxSearch } from './useInboxView.ts'
 import { type MessageKey, msg } from '@linedesk/i18n'
 import { useT } from '@linedesk/i18n/react'
+import { keysText } from '../ui/keyLabels.ts'
 
 type Props = InboxHeadProps &
   RowHandlers & {
@@ -85,7 +86,7 @@ function ListHead({
         title={
           all
             ? t('common.withKey', { label: t('inbox.select.unselectAll'), key: 'Esc' })
-            : t('common.withKey', { label: t('inbox.select.selectAll'), key: '⌘ A' })
+            : t('common.withKey', { label: t('inbox.select.selectAll'), key: keysText('⌘ A') })
         }
         onClick={e => {
           e.stopPropagation()

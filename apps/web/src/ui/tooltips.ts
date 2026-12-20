@@ -1,23 +1,30 @@
 // Shortcut tooltips: any element with a title like "Mark done (E)" shows the label and its keys
 // on hover. Clicking such an element emits a hint so the app can say "Next time, press E".
+import { CTRL, keyLabel } from './keyLabels.ts'
+
 export type ShortcutHint = { label: string; keys: string[] }
 export const HINT_EVENT = 'linedesk-hint'
 
 const SHOW_AFTER_MS = 550 // quick clicks never flash a tooltip
 const WARM_MS = 400 // once one is visible, neighbours appear at once
 
+/** A title's keys: "G A" is G and A, "⌘S" is ⌘ and S, "Ctrl+S" (keysText off Apple devices) is Ctrl and S. */
+function titleKeys(k: string): string[] {
+  if (k.startsWith(`${CTRL}+`) && k.length > CTRL.length + 1) return [CTRL, k.slice(CTRL.length + 1)]
+  if (/\s/.test(k)) return k.split(/\s+/)
+  return /^[⌘⇧⌥]/.test(k) && k.length > 1 ? [k[0]!, k.slice(1)] : [k]
+}
+
 export function parseShortcutTitle(title: string | null): ShortcutHint {
   const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(title ?? '')
   if (!m) return { label: title ?? '', keys: [] }
-  const k = m[2]!.trim()
-  const keys = /\s/.test(k) ? k.split(/\s+/) : /^[⌘⇧⌥]/.test(k) && k.length > 1 ? [k[0]!, k.slice(1)] : [k]
-  return { label: m[1]!, keys }
+  return { label: m[1]!, keys: titleKeys(m[2]!.trim()) }
 }
 
 function fill(tip: HTMLElement, info: ShortcutHint, description: string | null) {
   tip.textContent = ''
   tip.append(Object.assign(document.createElement('span'), { textContent: info.label }))
-  for (const k of info.keys) tip.append(Object.assign(document.createElement('kbd'), { textContent: k }))
+  for (const k of info.keys) tip.append(Object.assign(document.createElement('kbd'), { textContent: keyLabel(k) }))
   if (description)
     tip.append(Object.assign(document.createElement('div'), { className: 'kt-desc', textContent: description }))
 }

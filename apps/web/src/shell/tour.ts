@@ -5,6 +5,7 @@
 // not a record.
 import { i18n } from '../i18n/index.tsx'
 import { readStored, writeStored } from '../safeStorage.ts'
+import { keysText } from '../ui/keyLabels.ts'
 
 export type TourPlacement = 'top' | 'bottom' | 'bottom-start' | 'bottom-end'
 
@@ -61,7 +62,7 @@ export function tourSteps(assistant: string, canAssign = true, samples = false):
     {
       title: t('shell.tour.rest.title'),
       text: t(samples ? 'shell.tour.rest.jobSamples' : 'shell.tour.rest.job'),
-      keys: t('shell.tour.rest.keys', { commands: '⌘K', shortcuts: '?' }),
+      keys: t('shell.tour.rest.keys', { commands: keysText('⌘K'), shortcuts: '?' }),
       targets: ['.menu-btn'], // the menu: the assistant, contacts, settings
       placement: 'bottom-start',
     },
