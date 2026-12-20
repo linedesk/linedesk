@@ -20,3 +20,12 @@ describe('Kbd and shortcut keys', () => {
     expect(html).toBe('<span class="k-kbds"><kbd class="k-kbd">J</kbd><kbd class="k-kbd">K</kbd></span>')
   })
 })
+
+// #356: on Windows and Linux the shortcut hints show Ctrl, because the shortcuts work with Ctrl there.
+test('Kbd shows Ctrl instead of ⌘ on Windows and Linux', () => {
+  const apple = /mac|iphone|ipad|ipod/i.test(navigator.platform) || /Macintosh|iPhone|iPad/.test(navigator.userAgent)
+  const mod = apple ? '⌘' : 'Ctrl'
+  expect(renderToStaticMarkup(<Kbd keys={['⌘', 'K']} />)).toBe(
+    `<span class="k-kbds"><kbd class="k-kbd">${mod}</kbd><kbd class="k-kbd">K</kbd></span>`,
+  )
+})
