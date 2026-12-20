@@ -1,22 +1,21 @@
 ---
 title: Activate White-label Cloud
-description: Create your partner account, set up your brand and first clients for free, then activate White-label Cloud to turn on numbers and calls.
+description: Set up your partner account, brand and first clients for free, then activate White-label Cloud to turn on numbers and calls.
 topic: partner-start
 order: 2
 app: partner/clients
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 Set up is free for up to 5 client workspaces. Numbers, calls and invitations start when you activate.
 
 ## Create your partner account
 
-1. On [linedesk.ai/partners](https://linedesk.ai/partners), click **Become a partner**.
-2. On **Set up White-label Cloud**, enter your email address, then the code we email you.
-3. Under **About you and your company**, enter your name and your **Company name**. Your clients and your team see the company name.
-4. Click **Create partner account**.
+> **Note:** White-label Cloud on Linedesk Cloud, our hosted version, is not taking new partners at the moment. Existing partners keep working as described here. On your own server, the same partner features work. See [Install](../developers/install.md).
 
-You land on the AI agent setup. See [Set up with an AI agent](setup-with-ai-agent.md). To do it yourself, click **Set it up yourself** under the card.
+1. A server admin creates the partner account in **Server admin › Partners** and invites its owner by email.
+2. The owner opens the link in the email (**Join the partner team**) and clicks **Join the team**.
+3. Set up with an AI agent: click **Set up with AI** in **Partner settings**. See [Set up with an AI agent](setup-with-ai-agent.md). To do it yourself, use the steps below.
 
 One account can own one partner account.
 
@@ -59,11 +58,11 @@ It cannot get a phone number, check forwarding, invite people, or use webhooks a
 
 ## Good to know
 
-- White-label Cloud has no free trial. Checkout charges the base fee and one seat per client workspace at once. See [Billing](partner-bill.md).
+- On a server that bills, there is no free trial. Checkout charges the base fee and one seat per client workspace at once. See [Billing](partner-bill.md).
 - Before you activate, you can add up to 5 clients. After you activate, there is no limit.
 - If you never activate, the partner account and its drafts are deleted after a while.
 - A server admin also approves new partner accounts. Approval is separate from payment: until then, everything works except your brand in client emails, your own domain and your own email sender (these also need your first invoice paid).
-- **On a self-hosted server**, a server admin creates the partner account in **Server admin › Partners** and invites its owner by email. The owner opens the link in the email (**Join the partner team**) and clicks **Join the team**. On a server without billing, client workspaces open once the partner account is approved.
+- On a server without billing, client workspaces open once the partner account is approved.
 
 ## Related
 

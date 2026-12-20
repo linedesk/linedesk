@@ -11,7 +11,7 @@
 
 <p align="center">
   For any small or medium-sized business, and the easiest way for developers, IT agencies, MSPs and automation agencies<br>
-  to give their clients the best and most affordable AI receptionist, self-hosted or in the cloud.
+  to give their clients the best and most affordable AI receptionist, on their own servers.
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://linedesk.ai"><b>Try it: talk to Maya now</b></a> · <a href="#self-hosting"><b>Self-host</b></a> (free, MIT) · <a href="https://linedesk.ai/pricing">Linedesk Cloud</a> (from $9/mo)
+  <a href="https://linedesk.ai"><b>Try it: talk to Maya now</b></a> · <a href="#self-hosting"><b>Self-host</b></a> (free, MIT)
 </p>
 
 <p align="center">
@@ -59,11 +59,11 @@ Please set up Linedesk for me: linedesk.ai/self-host.md
 
 Then open the address, enter the setup code and connect your providers in the app (phone carrier, speech, model, voice; [which ones](#bring-your-own-providers)). Real phone calls need a server with a public IP. More: [where to get a server and which size](docs/hosting.md), [settings, updates and backups](docs/self-hosting.md), and [by hand with Docker Compose](#by-hand-with-docker-compose).
 
-**Rather not run a server?** [Linedesk Cloud](https://linedesk.ai/pricing) is the same code, hosted by us, with a phone number included.
+Linedesk Cloud, our hosted version, is not taking new customers at the moment.
 
-Linedesk picks up the phone for any small or medium-sized business (plumbers, salons, clinics, law firms and many more): a natural-sounding assistant that knows the business, books appointments into its calendar, takes messages and puts urgent callers through to the right person. Afterwards every call is in one inbox with a summary, next steps, the transcript and the recording. Run it on your own server with your own provider accounts, or use Linedesk Cloud.
+Linedesk picks up the phone for any small or medium-sized business (plumbers, salons, clinics, law firms and many more): a natural-sounding assistant that knows the business, books appointments into its calendar, takes messages and puts urgent callers through to the right person. Afterwards every call is in one inbox with a summary, next steps, the transcript and the recording. Run it on your own server with your own provider accounts.
 
-Developers, IT agencies, MSPs and automation agencies set it up for their clients: on their own servers, on Linedesk Cloud, or under their own brand with [White-label Cloud](https://linedesk.ai/partners).
+Developers, IT agencies, MSPs and automation agencies set it up for their clients on their own servers: one server, a workspace per client, also under the agency's own name, logo and color ([partners](docs/help/partners/how-it-works.md)).
 
 ## What we focus on
 
@@ -116,7 +116,7 @@ Your inbox on the phone, with a push notification for every call, urgent ones fi
 - **iPhone:** [Linedesk: AI Receptionist on the App Store](https://apps.apple.com/app/linedesk-ai-receptionist/id6840383626).
 - **Public beta of the new native apps** (SwiftUI on iPhone, Jetpack Compose on Android): [join on iPhone with TestFlight](https://testflight.apple.com/join/8pxzfUsa) · [join on Android with Google Play](https://play.google.com/apps/testing/ai.linedesk.app). Feedback: [support@linedesk.ai](mailto:support@linedesk.ai) or an [issue](https://github.com/linedesk/linedesk/issues).
 
-The apps open Linedesk Cloud. For your own server, build them yourself: [docs/apps.md](docs/apps.md).
+The native apps in public beta sign in to your own server: enter its address on the sign-in screen. The App Store app opens Linedesk Cloud; to use it with your own server, build it yourself: [docs/apps.md](docs/apps.md).
 
 ## Bring your own providers
 
@@ -142,13 +142,11 @@ Linedesk has a remote MCP server, so Claude, ChatGPT, Cursor and other MCP clien
 calls and their summaries, find contacts, see and change bookings, change your assistant's settings, and have the assistant
 make outbound calls towards a goal and steer them while they run (owners and admins).
 
-- **Address:** `https://app.linedesk.ai/mcp` (Streamable HTTP). On your own install: `https://<your-address>/mcp`.
+- **Address:** `https://<your-address>/mcp` (Streamable HTTP). On Linedesk Cloud: `https://app.linedesk.ai/mcp`.
 - **Sign-in:** OAuth 2.1. Add the address as a custom connector in your AI tool, sign in with your Linedesk account
   and pick the workspace. No API key to copy. The connector acts with your role in that workspace.
-- **Adding it:** Claude in one link,
-  [Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Linedesk&connectorUrl=https%3A%2F%2Fapp.linedesk.ai%2Fmcp)
-  (confirm, then Connect; Claude Team or Enterprise: the owner adds it under
-  [organization connectors](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=Linedesk&connectorUrl=https%3A%2F%2Fapp.linedesk.ai%2Fmcp)).
+- **Adding it:** Claude in one link from Workspace settings › Integrations › MCP (Open in Claude; Claude Team or
+  Enterprise: the owner adds it once under organization connectors).
   ChatGPT cannot add one by itself: in [ChatGPT's plugins](https://chatgpt.com/plugins) click Add › Add custom MCP
   server, paste the address and choose OAuth. Cursor and VS Code install it in one click from Workspace settings ›
   Integrations › MCP; Claude Code, Codex and Gemini CLI with one command from there.

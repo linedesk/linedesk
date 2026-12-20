@@ -4,12 +4,12 @@ description: Connect Claude, ChatGPT, Cursor or another AI agent to your Linedes
 topic: after-call
 order: 8
 app: integrations/mcp
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 Ask your agent things like "Which calls from today still need a callback?" or "Book Sam Taylor for Thursday at 10." It works through the Linedesk MCP server. You sign in once in the browser; there is no key to copy.
 
-The MCP server address is `https://app.linedesk.ai/mcp`. On a self-hosted server, it is your server's address followed by `/mcp`.
+The MCP server address is your Linedesk server's address followed by `/mcp`. On Linedesk Cloud, it is `https://app.linedesk.ai/mcp`.
 
 ## Connect your agent
 
@@ -27,7 +27,7 @@ Steps per agent:
 - **Claude Code, Codex, Gemini:** run the command the page shows in a terminal, for example:
 
   ```sh
-  claude mcp add --transport http linedesk https://app.linedesk.ai/mcp
+  claude mcp add --transport http linedesk https://<your server>/mcp
   ```
 
   The first use opens the sign-in page in your browser.

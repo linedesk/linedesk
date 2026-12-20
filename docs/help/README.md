@@ -8,7 +8,7 @@ Anyone can fix an article: edit the file and open a pull request.
 
 | Section | Folder | Address | For |
 | --- | --- | --- | --- |
-| Use Linedesk | `docs/help/` | `linedesk.ai/help/<slug>` | Everyone who uses the app: Linedesk Cloud, partner clients, self-hosted teams. No jargon. |
+| Use Linedesk | `docs/help/` | `linedesk.ai/help/<slug>` | Everyone who uses the app: self-hosted teams, partner clients, Linedesk Cloud workspaces. No jargon. |
 | Partners | `docs/help/partners/` | `linedesk.ai/help/partners/<slug>` | White-label partners who run Linedesk under their own brand for their clients. |
 | Developers and self-host | `docs/help/developers/` | `linedesk.ai/help/developers/<slug>` | People who install and run Linedesk, and developers who use the API, MCP or webhooks or change the code. |
 

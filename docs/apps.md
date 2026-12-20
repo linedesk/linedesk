@@ -45,6 +45,7 @@ Windows runner and tests it with screenshots, and keeps the installers as artifa
 
 ## Your own server
 
-The apps open Linedesk Cloud. For your own server, build them with `LINEDESK_APP_URL=https://your.server`, and your own
+The native phone apps (public beta) sign in to any Linedesk server: the sign-in screen takes its https address. The
+Capacitor and desktop apps open Linedesk Cloud. For your own server, build them with `LINEDESK_APP_URL=https://your.server`, and your own
 bundle IDs, signing and keys (each app's README says which). The server needs nothing extra for the desktop app; for the
 mobile app it names the app in `.env` (`MOBILE_IOS_APP_IDS`, `MOBILE_ANDROID_APP`) so that links open it.

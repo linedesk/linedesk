@@ -4,10 +4,12 @@ description: One partner bill for White-label Cloud: a base fee, a seat per clie
 topic: partner-billing
 order: 2
 app: partner/billing
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 Your clients do not pay the service. You decide what you charge them.
+
+> **Note:** White-label Cloud on Linedesk Cloud, our hosted version, is not taking new partners at the moment. This page describes the bill of existing partners. On your own server, the server admin sets the prices or runs without billing. See [Bill your workspaces](../developers/bill-your-workspaces.md).
 
 Only the partner's owner sees **Billing** in Partner settings.
 

@@ -3,10 +3,12 @@ title: How White-label Cloud works
 description: Run Linedesk for your client businesses under your own name, logo and color, with one partner team and one partner bill.
 topic: partner-start
 order: 1
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 White-label Cloud is for agencies, IT providers and resellers who run phone assistants for client businesses. Each client gets its own workspace. Your clients see your brand, and you pay one partner bill.
+
+> **Note:** White-label Cloud on Linedesk Cloud, our hosted version, is not taking new partners at the moment. Existing partners keep working as described here. On your own server, the same partner features work: a server admin creates the partner account in **Server admin › Partners**. See [Install](../developers/install.md).
 
 ## The model
 

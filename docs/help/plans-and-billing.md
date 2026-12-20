@@ -4,10 +4,14 @@ description: See your plan and balance, buy minutes, set auto-recharge and its m
 topic: workspace
 order: 2
 app: workspace/billing
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
-[Workspace settings › Billing](app:workspace/billing) shows what you pay and what you used. Your plan includes call minutes each month. Calls beyond them and extra phone numbers are paid from your balance. Prices are on [linedesk.ai/pricing](https://linedesk.ai/pricing).
+[Workspace settings › Billing](app:workspace/billing) shows what you pay and what you used. Your plan includes call minutes each month. Calls beyond them and extra phone numbers are paid from your balance.
+
+The Billing page is there on Linedesk Cloud and on self-hosted servers that bill their workspaces. On a self-hosted server, the server admin sets the prices. See [Bill your workspaces](developers/bill-your-workspaces.md).
+
+> **Note:** Linedesk Cloud, our hosted version, is not taking new customers at the moment. Existing Cloud workspaces keep their plan, balance and invoices as described here. To start with Linedesk, install it on your own server: see [Install](developers/install.md).
 
 ## Plan
 

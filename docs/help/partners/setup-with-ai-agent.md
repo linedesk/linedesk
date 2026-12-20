@@ -3,7 +3,7 @@ title: Set up with an AI agent
 description: Let an AI agent set up your partner account, brand and client workspaces with you, with a setup link that works for 4 hours.
 topic: partner-start
 order: 3
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 An AI agent, such as Claude Code, Claude, ChatGPT, Codex, Cursor, GitHub Copilot or Gemini, can set up your partner account with you: your company, your brand, your team, then each client's business, assistant and notifications. You give it a setup link. You add clients and numbers yourself, and you activate White-label Cloud yourself.
@@ -12,7 +12,7 @@ Only the partner's owner can use the AI agent setup.
 
 ## Start the agent
 
-1. Open the [AI agent setup](app:partner/agent). After sign-up you land there. Later, click **Set up with AI** in **Partner settings**.
+1. Open the [AI agent setup](app:partner/agent): click **Set up with AI** in **Partner settings**.
 2. Click **Create a setup link**. If you signed in more than 10 minutes ago, sign in again first.
 3. Pick your agent and follow the steps shown. Most agents open with the prompt filled in. You can also click **Copy prompt** and paste it into your agent.
 4. Answer the agent's questions in its chat.
