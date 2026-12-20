@@ -326,8 +326,7 @@ async function raiseLimits(o: LoadTestOptions): Promise<Limits> {
   return before
 }
 
-async function main() {
-  const argv = process.argv.slice(2)
+export async function main(argv: readonly string[]) {
   if (argv.includes('--help')) {
     console.log(usage)
     return
@@ -401,4 +400,4 @@ async function main() {
   if (levels.length) console.log(`\n${formatSummaries(levels)}`)
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) runScript(main)
+if (process.argv[1] === fileURLToPath(import.meta.url)) runScript(() => main(process.argv.slice(2)))

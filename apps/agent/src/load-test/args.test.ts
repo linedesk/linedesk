@@ -1,8 +1,7 @@
-import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { callsArgs, defaultCallerMemory, parseLoadTestArgs } from './args.ts'
 import { numberFor, parseCallsArgs, roomPrefix, startDelayMs } from './calls.ts'
+import { main } from './main.ts'
 
 describe('load test command line', () => {
   it('names the typo and lists valid flags before a run can start', () => {
@@ -11,15 +10,16 @@ describe('load test command line', () => {
     expect(() => parseLoadTestArgs(['--phone', '--remtoe'])).toThrow(/--remtoe/)
   })
 
-  it('prints usage before validating remote options or starting Docker', () => {
-    const main = fileURLToPath(new URL('./main.ts', import.meta.url))
-    const output = execFileSync(process.execPath, ['--import', 'tsx', main, '--remote', '--help'], {
-      encoding: 'utf8',
-      env: { ...process.env, PATH: '' },
-    })
-    expect(output).toContain('Usage: pnpm --filter @linedesk/agent load-test')
-    expect(output).toContain('--calls 1,5,10')
-    expect(output).toContain('--remote')
+  it('prints usage before validating remote options or starting Docker', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await main(['--remote', '--help'])
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('Usage: pnpm --filter @linedesk/agent load-test'))
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('--calls 1,5,10'))
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('--remote'))
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('keeps the defaults of a run without a phone', () => {
