@@ -56438,8 +56438,8 @@
       "src": "c384ea15bfab24b1323440e995494da3adce865ddfc68b56f062742e5868fde9"
     },
     "auth.code.sentIfAccount": {
-      "by": "ai",
-      "out": "ab0c1a88380721af58b7b871697e8fa57af2ae50d9e7058bc0ae38f1c7bdb8f6",
+      "by": "human",
+      "out": "978aa6fd6248ff9b88449838e11e8e669c54dc67ce897a76edeca239f788e26d",
       "src": "824533e6862fe1cc38c19e305dc28ff5b6bcc8971791319d1f9ff5319723e97b"
     },
     "auth.code.sentInvited": {
@@ -57073,8 +57073,8 @@
       "src": "66a5b4090d14cb4117ddd4fbfd989aef36df60112701665b06c65629e6606cfa"
     },
     "auth.reset.sent": {
-      "by": "ai",
-      "out": "9414403570f0e0cb29f6a359861d542af313008efad1db9800476dd222bd9fd8",
+      "by": "human",
+      "out": "c446482dc607e19e82742461d235410fda4260b663fb622fffe405c1f84268d1",
       "src": "174e199b5b16e5fe6e4ae2fcb0a0a4681fbec66cbe0691e3eb326c0073776e87"
     },
     "auth.reset.set": {
@@ -57218,8 +57218,8 @@
       "src": "25bb9c8357115b855603732d4c874d1559cc4296800b0214d1d62eb85e1b4b0f"
     },
     "auth.signup.closedTitle": {
-      "by": "ai",
-      "out": "463e42c7c16b3895aa60d60df1d1737677263e7b3905db4fab62316934d70aa1",
+      "by": "human",
+      "out": "a1c268d2d0115f1c6a5b3b6499d97a1ea797f09a347613e2130c82a24affb628",
       "src": "3c2e6859060a8c7c6dd15fbe3bcf405b617239b5b34fe13b3a118cd605bcd4ea"
     },
     "auth.signup.continue": {
@@ -57243,8 +57243,8 @@
       "src": "4b892277843cba34d0da423a97b578774f9f2f2d1b5e3893d2ce2736254ad607"
     },
     "auth.signup.failed": {
-      "by": "ai",
-      "out": "47640e1f9fcc798aab38c667977a5c31edf8a22e30955dcb26b771e76d534376",
+      "by": "human",
+      "out": "e42a49d2571f7962e115d95b5f9b230a45f497cd89334367709aa394f75dea38",
       "src": "3439df588f076b3f3c2d4057e98008f1226590039bd9eb84753972ccadd6456b"
     },
     "auth.signup.haveAccountSignIn": {
@@ -57278,8 +57278,8 @@
       "src": "df0caf1b27bd40d19bb36970d408911f7547c633590eab2fa70a6daad4338a96"
     },
     "auth.signup.notYetText": {
-      "by": "ai",
-      "out": "6f1daf07843eec748ab3f7a0000f67b900dab6f03c866d5b3963f19fe703c50b",
+      "by": "human",
+      "out": "3c2c930ddfc7c06731d08991467f91b6935c625cb9cf94f12fa7ece8417f6e11",
       "src": "0b66618ca2c065d6a03f4bd386bb27e9a6a46054b58ae59d6f6fe458e4383ac2"
     },
     "auth.signup.notYetTitle": {
@@ -57303,8 +57303,8 @@
       "src": "2e1a76ce3c24ffdaa0d7923e3e59307dbef550ae4a4d73e0911066542ab23127"
     },
     "auth.signup.partnerLead": {
-      "by": "ai",
-      "out": "c213d92a0fc87f15465d37175f9ea41492e8346a7e216a793211f783ce8b8779",
+      "by": "human",
+      "out": "b705ad70da8f5852296310cb0f38e185e261c8b990db52a8c598bcdefb1eddd0",
       "src": "9a8499004576c5e93bfa40e55e68764c290a3f668010c12112f110a39333e2db"
     },
     "auth.signup.partnerName": {
@@ -57313,8 +57313,8 @@
       "src": "6dfada13d2f4b97e46847aaec3e20204e45a7718158c4e8c28a2e05f68d6ef23"
     },
     "auth.signup.partnerNameMissing": {
-      "by": "ai",
-      "out": "b3fa31e7fac09d8c0220124e5e10c37dfbfc75de55008b4cd2a88a89484242e1",
+      "by": "human",
+      "out": "c83ad7eaf233f12abdffd694ee5873a4cc35305708f41152139e3450eb5311aa",
       "src": "4a5f71fb2f8c877acdfae8535f8d32cd5e5b2fa3ab6ee90d1a91dccde2dd8c47"
     },
     "auth.signup.partnerOwned": {
@@ -57323,8 +57323,8 @@
       "src": "45b0c69c23a1bb041b2dafee8f7e0048e2d282b6dfd28005123cc4364fc14e69"
     },
     "auth.signup.partnerPayLater": {
-      "by": "ai",
-      "out": "821dfb92c8ca3c2a5f45c70c94d4fbf1212e2cfdff630900a547a7bf955c612d",
+      "by": "human",
+      "out": "a270fa7189b1278699ebd2eabdcf7228de92cd06d0c17d5d8f91e8916f5d3c91",
       "src": "5b5fbb883a00f38ae6c33add5a49888ed2cb0a4c006742e95c93e4087e3a3c64"
     },
     "auth.signup.partnerTitle": {
@@ -57333,8 +57333,8 @@
       "src": "c4c19eade5154add1cd23178982eb1cb13465e78da0a4d9258c8a43445250c5e"
     },
     "auth.signup.payLater": {
-      "by": "ai",
-      "out": "df9513a5a125a8da46e32ce57f932f676c297febbd50ab95806d7e020115cb49",
+      "by": "human",
+      "out": "82fd68f6bbd93f09b3f324932082f6b7fd914cd8470db26b95f557acc4edc42e",
       "src": "13ccbad40c32900d700270e23031a436b527159c2548342369e5a7830db30d87"
     },
     "auth.signup.providerRefused": {
@@ -57353,13 +57353,13 @@
       "src": "5c2293beeed56fe6d5d1765609a341bec31d298a2ce2eb7f226bc097474c8995"
     },
     "auth.signup.refused.busy": {
-      "by": "ai",
-      "out": "b68fbe612b6457201e29f07ebd18de1fcc093276f34b72b55b1c304f91269fdf",
+      "by": "human",
+      "out": "f00b553d8fa8e8144b208401e65ce08b828c5e705142be7e825af5b8fd08bd55",
       "src": "0c6a0daf7e13bc5fd74ad43252f52d9253e93e9c6e5594783caf52f7e99a2bc8"
     },
     "auth.signup.refused.busyFor": {
-      "by": "ai",
-      "out": "e0896a9eea97df977da443a00c89228cf1ad20d0d0831c7714231f470353c71a",
+      "by": "human",
+      "out": "f53b1f3db41dd3d06b59a0fe21e8d02cf06386bc62b585c2ad439b950b9806d4",
       "src": "9ac57374b25db32b23a97609cf2d3a8be135804c91cc03c67cfeccafe9331b81"
     },
     "auth.signup.refused.tooMany": {
@@ -57383,13 +57383,13 @@
       "src": "6eb34f561b160ca146702c320f52d6df24002219202f93fcc69bb4eb58225840"
     },
     "auth.signup.termsCreatePartnerAccount": {
-      "by": "ai",
-      "out": "0fbaafdf91d0a5976a34c4bc26462c8042adfe5c55c900979d8c75aae0a80bfc",
+      "by": "human",
+      "out": "a772110432ecd96ab0b11a68ca80d08a21e3a8f712e78d0b4cad82f28ca11e08",
       "src": "4575e26c31560c78ffaba4c45518af398ef94e3913e17826ea4d6b04a3bd1c9f"
     },
     "auth.signup.termsCreateWorkspace": {
-      "by": "ai",
-      "out": "1c04ad281d8814080e1e635590b56549e0e8fe253135e1b234ad99a4edefc5dc",
+      "by": "human",
+      "out": "39ff02cb5e5912cacab45229750e0b4abf3177dec0bef350881df884f02338c6",
       "src": "d2faa8ff364c2f02bd9c9ee12db9b2b9d014bcf2d6ae5236f04c15ec0c92d4ee"
     },
     "auth.signup.title": {
