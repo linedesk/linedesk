@@ -49,4 +49,8 @@ describe('typed reminder times', () => {
       expect(at(text)).toBeNull()
     }
   })
+  it('gives nothing for a date that does not exist, also when a time follows it', () => {
+    // 2026 is no leap year; April has 30 days; 13 is no month.
+    for (const text of ['feb 29 9am', 'feb 30 9am', '2/30 9am', 'apr 31 9am', '13/1 9am']) expect(at(text)).toBeNull()
+  })
 })
