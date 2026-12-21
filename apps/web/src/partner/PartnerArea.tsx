@@ -2,9 +2,15 @@
 // new ones and (the owner) manages the team and the partner bill. It needs no workspace: a new partner has no clients
 // yet. Every member of the team is an admin of every client workspace; opening one switches to it like the workspace
 // menu does. Where billing is on, client workspaces are seats on the partner bill, which must run first (S2).
-import { type MyPartner, type PartnerClient, type PartnerData, UNPAID_PARTNER_CLIENTS } from '@linedesk/actions'
+import {
+  type MyPartner,
+  type PartnerClient,
+  type PartnerData,
+  draftClientLimit,
+  UNPAID_PARTNER_CLIENTS,
+} from '@linedesk/actions'
 import { type MessageKey, msg } from '@linedesk/i18n'
-import { useT } from '@linedesk/i18n/react'
+import { useFormat, useT } from '@linedesk/i18n/react'
 import { isNativeApp } from '../native/mobile/platform.ts'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { day } from '../admin/parts.tsx'
@@ -99,9 +105,23 @@ export function clientsFrozen(data: Pick<PartnerData, 'bill'> & { partner: { sta
  */
 export const unpaidPartner = (data: Pick<PartnerData, 'bill'>) => data.bill?.status === 'pending_payment'
 
-/** Whether another client workspace can be made now: before the Checkout, only up to UNPAID_PARTNER_CLIENTS. */
+/**
+ * The free trial's client workspaces are all made (the install's `trialWorkspacesPartner`, LIN-932): every one added in
+ * the trial counts, also one released or deleted since.
+ */
+export const trialFull = (data: Pick<PartnerData, 'bill' | 'clients'>) =>
+  data.bill?.status === 'trialing' && data.bill.trialClientsAdded >= data.bill.trialClientLimit
+
+/**
+ * Whether another client workspace can be made now: before the Checkout, only up to UNPAID_PARTNER_CLIENTS; in the free
+ * trial up to its limit.
+ */
 export const roomForClient = (data: Pick<PartnerData, 'bill' | 'clients'>) =>
-  !unpaidPartner(data) || data.clients.length < UNPAID_PARTNER_CLIENTS
+  (!unpaidPartner(data) || data.clients.length < draftLimit(data)) && !trialFull(data)
+
+/** The drafts before the Checkout: UNPAID_PARTNER_CLIENTS, never more than the trial allows. */
+const draftLimit = (data: Pick<PartnerData, 'bill'>) =>
+  data.bill ? draftClientLimit(data.bill.trialClientLimit) : UNPAID_PARTNER_CLIENTS
 
 type Props = {
   partner: MyPartner
@@ -206,6 +226,7 @@ export function PartnerSettings({
   agent?: boolean
 }) {
   const t = useT()
+  const format = useFormat()
   // An instance admin signed in as this person sees the page as they do; changes wait for Allow edits.
   const supportAccess = useSupportAccess()
   const query = useQuery(PARTNER_QUERY(partner.id), () => loadPartner(partner.id))
@@ -265,6 +286,16 @@ export function PartnerSettings({
             {isNativeApp() ? t('team.partner.bill.inactiveApp') : t('team.partner.bill.inactive')}
           </Note>
         )}
+        {/* The free trial (LIN-932): until when, and how many client workspaces it takes. */}
+        {data?.bill?.status === 'trialing' && data.bill.trialEndsAt && status !== 'suspended' && (
+          <Note tone="info">
+            {/* Its client limit only while there is room: once full, Add client's own line says it. */}
+            {t(trialFull(data) ? 'team.partner.bill.trialEndsFull' : 'team.partner.bill.trialEnds', {
+              date: format.date(new Date(data.bill.trialEndsAt), { month: 'long', day: 'numeric' }),
+              limit: data.bill.trialClientLimit,
+            })}
+          </Note>
+        )}
         <Loading
           what={t('team.partner.page')}
           loading={!data}
@@ -310,7 +341,10 @@ function ActivateCard({ data, primary }: { data: PartnerData; primary: boolean }
   const bill = data.bill!
   if (!bill.mine) return <Note tone="info">{t('team.partner.bill.waitsForOwner')}</Note>
   const clients = data.clients.length
+  const perMonth = t('common.plan.pricePerMonth', { price: money(partnerMonthCents(bill.price, clients)) })
   const line = [
+    // With the free trial (LIN-932) "14 days free" is the headline and the price follows here, as on the plan card.
+    bill.trialDays ? t('team.partner.bill.thenPrice', { price: perMonth }) : null,
     breakdown(bill.price, data.clients),
     bill.price.interval === 'year'
       ? t('team.partner.bill.billedYearly', { total: money(partnerChargeCents(bill.price, clients)) })
@@ -325,7 +359,7 @@ function ActivateCard({ data, primary }: { data: PartnerData; primary: boolean }
       <div className="pa-activate">
         <div className="pa-activate-text">
           <PriceLine note={line}>
-            {t('common.plan.pricePerMonth', { price: money(partnerMonthCents(bill.price, clients)) })}
+            {bill.trialDays ? t('common.plan.trialFree', { days: bill.trialDays }) : perMonth}
           </PriceLine>
         </div>
         <div className="pa-activate-actions">
@@ -348,7 +382,13 @@ function ActivateCard({ data, primary }: { data: PartnerData; primary: boolean }
 export function addClientBlock(data: PartnerData, frozen: boolean): { key: MessageKey; limit?: number } | null {
   if (frozen) return !data.bill && data.partner.status === 'pending' ? { key: msg('team.partner.pending') } : null
   if (data.newClientRefused) return { key: CLIENT_REFUSED[data.newClientRefused] }
-  if (!roomForClient(data)) return { key: msg('team.partner.clients.setupLimit'), limit: UNPAID_PARTNER_CLIENTS }
+  if (trialFull(data))
+    return {
+      // The bill's owner ends the trial right from Add client (EndTrialDialog); the team hears whom to ask.
+      key: data.bill!.mine ? msg('team.partner.clients.trialLimitOwner') : msg('team.partner.clients.trialLimit'),
+      limit: data.bill!.trialClientLimit,
+    }
+  if (!roomForClient(data)) return { key: msg('team.partner.clients.setupLimit'), limit: draftLimit(data) }
   return null
 }
 
@@ -383,6 +423,7 @@ export function Clients({
   // `#partner/clients?client=<workspace id>`; Back and Esc return to the list.
   const [creatingOn, showCreating, hideCreating] = useDialogFlag('new')
   const [settingsId, showSettings, hideSettings] = useDialogValue('client')
+  const [endingTrial, setEndingTrial] = useState(false)
   const [opening, setOpening] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [inviting, setInviting] = useState<PartnerClient | null>(null)
@@ -423,14 +464,16 @@ export function Clients({
   const blocked = block && t(block.key, { limit: block.limit ?? 0 })
   // A link to New client while none can be made shows the list, as the disabled button does.
   const creating = creatingOn && !frozen && !block
+  // The trial's clients all made: the bill's owner still gets Add client, which first offers to end the trial now.
+  const endsTrial = !frozen && trialFull(data) && !!data.bill?.mine
   const newClient = (
     <Button
       size="sm"
       variant={activating && !empty ? 'secondary' : 'primary'}
       icon="plus"
-      disabled={frozen || !!block}
+      disabled={frozen || (!!block && !endsTrial)}
       title={blocked || t('team.partner.clients.newTip')}
-      onClick={showCreating}
+      onClick={() => (endsTrial ? setEndingTrial(true) : showCreating())}
     >
       {t('team.partner.clients.new')}
     </Button>
@@ -474,6 +517,19 @@ export function Clients({
           />
         )}
       </Card>
+      {endingTrial && data.bill && (
+        <EndTrialDialog
+          partnerId={data.partner.id}
+          bill={data.bill}
+          clients={data.clients.length}
+          onClose={() => setEndingTrial(false)}
+          onStarted={() => {
+            setEndingTrial(false)
+            toast(t('team.partner.endTrial.done'))
+            showCreating()
+          }}
+        />
+      )}
       {creating && (
         <NewClientDialog
           data={data}
@@ -785,6 +841,52 @@ export function InviteOwnerDialog({
  * Hands a client workspace over to its owner (`partner.releaseClient`): the team leaves it, and where billing is on
  * it moves to a bill of the client's own that waits for their card. The workspace's name is typed to confirm.
  */
+/**
+ * Ends the free trial now (`billing.endTrial`, the bill's owner) to add more clients than it allows: the plan starts
+ * today and the card is charged at once, the amount said on the button. Declined: the dialog says why, the trial goes
+ * on. Started: the partner is read again (no trial limit any more) and the new client form opens.
+ */
+function EndTrialDialog({
+  partnerId,
+  bill,
+  clients,
+  onClose,
+  onStarted,
+}: {
+  partnerId: string
+  bill: NonNullable<PartnerData['bill']>
+  clients: number
+  onClose: () => void
+  onStarted: () => void
+}) {
+  const t = useT()
+  const { money } = usePrice()
+  const amount = money(partnerChargeCents(bill.price, clients))
+  return (
+    <DangerConfirmDialog
+      confirm={{
+        text: t(bill.price.interval === 'year' ? 'team.partner.endTrial.textYear' : 'team.partner.endTrial.textMonth', {
+          amount,
+          limit: bill.trialClientLimit,
+        }),
+        action: t('team.partner.endTrial.confirm', { amount }),
+        busyAction: t('team.partner.endTrial.busy'),
+        variant: 'primary',
+      }}
+      run={async () => {
+        try {
+          await callAction('billing.endTrial', { partnerId })
+        } catch (err) {
+          throw new Error(partnerErrorText(err))
+        }
+        await reloadPartner(partnerId)
+        onStarted()
+      }}
+      onClose={onClose}
+    />
+  )
+}
+
 function ReleaseDialog({
   partnerId,
   client,

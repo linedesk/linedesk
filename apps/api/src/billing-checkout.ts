@@ -196,9 +196,10 @@ type TrialRefusal = (typeof TRIAL_REFUSALS)[number]
 // ---- One trial per account -----------------------------------------------------------------------------------
 
 /**
- * Whether the account had its free trial already: it owns another
- * Cloud bill that started a trial or a plan (a confirmed Checkout, a trial end, or a running status). Such an account's
- * next Cloud sign-up gets no trial (`account_used`); the card rule (`card_used`, `prepaid`) applies on top.
+ * Whether the account had its free trial already: it owns another bill, a business's (Cloud) or a partner's, that
+ * started a trial or a plan (a confirmed Checkout, a trial end, or a running status). One trial per account across both
+ * plans (Janik, 2026-12-04): such an account's next sign-up gets no trial (`account_used`); the card rule (`card_used`,
+ * `prepaid`) applies on top.
  */
 export async function accountTrialUsed(tx: Tx, userId: string, exceptBillId?: string): Promise<boolean> {
   const [used] = await tx
@@ -207,7 +208,6 @@ export async function accountTrialUsed(tx: Tx, userId: string, exceptBillId?: st
     .where(
       and(
         eq(billing_accounts.owner_user_id, userId),
-        eq(billing_accounts.kind, 'cloud'),
         exceptBillId ? ne(billing_accounts.id, exceptBillId) : undefined,
         sql`(${billing_accounts.checkout_confirmed_at} is not null or ${billing_accounts.trial_ends_at} is not null or ${billing_accounts.status} in ('trialing', 'active', 'past_due'))`,
       ),
@@ -217,21 +217,21 @@ export async function accountTrialUsed(tx: Tx, userId: string, exceptBillId?: st
 }
 
 /**
- * Why a bill waiting for Checkout gets no trial: the stored refusal, else `account_used` for a Cloud bill whose owner
- * had a trial on another bill (also a bill made before the rule, or one a workspace moved to); null: the trial.
+ * Why a bill waiting for Checkout gets no trial: the stored refusal, else `account_used` for a bill whose owner had a
+ * trial on another bill (also a bill made before the rule, or one a workspace moved to); null: the trial.
  */
 export async function trialRefusalOf(tx: Tx, bill: Bill): Promise<Bill['trial_refused']> {
   if (bill.trial_refused) return bill.trial_refused
-  if (bill.kind !== 'cloud' || bill.status !== 'pending_payment') return null
+  if (bill.status !== 'pending_payment') return null
   return (await accountTrialUsed(tx, bill.owner_user_id, bill.id)) ? 'account_used' : null
 }
 
 /**
- * Whether a bill waiting for Checkout starts with the free trial: a business's (Cloud) bill unless it was refused one.
- * A partner bill never does: White-label Cloud has no free trial and is paid from its Checkout.
+ * Whether a bill waiting for Checkout starts with the free trial: unless it was refused one. A partner's bill too
+ * (White-label Cloud has the 14-day trial again since 2026-12-04, Janik; LIN-932).
  */
 export async function trialOffered(tx: Tx, bill: Bill): Promise<boolean> {
-  return bill.kind !== 'partner' && !(await trialRefusalOf(tx, bill))
+  return !(await trialRefusalOf(tx, bill))
 }
 
 // ---- Whose bill ----------------------------------------------------------------------------------------------
@@ -915,10 +915,6 @@ export async function confirmSession(
   const fingerprint = session.card?.fingerprint
   if (!fingerprint) return refuse(msg('server.api.checkout.noCard'))
 
-  // White-label Cloud has no free trial: a partner bill never takes a trial subscription, also one
-  // from a Checkout an older release opened, or one made by hand. It ends at once, nothing charged; the owner's next
-  // Checkout is the paid plan (trialOffered).
-  if (sub.status === 'trialing' && bill.kind === 'partner') return refuse(msg('server.api.checkout.partnerNoTrial'))
   if (sub.status === 'trialing') {
     // The checks run on every confirmation while the bill is pending_payment, whoever linked the subscription (M1).
     // The account had its trial on another bill (a Checkout opened before that, or the rule missed): no trial either.
@@ -947,6 +943,8 @@ export async function confirmSession(
         stripe_subscription_id: sub.id,
         trial_ends_at: sub.trialEnd,
         checkout_confirmed_at: now,
+        // The drafts go into the trial: they count towards its client cap (partner-billing.ts billForNewClient).
+        trial_clients_added: sql`(select count(*) from ${organization} where ${organization.billingAccountId} = ${bill.id})::int`,
         // Stripe's own start (the subscription was made at Checkout, seconds before this confirmation): the nightly
         // reconciliation compares the period with Stripe's and reported every new trial otherwise.
         current_period_start: sub.currentPeriodStart ?? now,
@@ -1550,12 +1548,77 @@ const applyCancel: Handler = async ({ tx, actor, now, prepared }, input: { partn
   return { rows: {}, data: { cancelAtPeriodEnd: done.cancelAtPeriodEnd, endsAt: done.endsAt } }
 }
 
+/**
+ * `billing.endTrial`: the bill's owner ends the free trial now (White-label Cloud: to add more clients than the trial
+ * allows). Stripe ends it and charges the first plan invoice to the saved card at once; a payment that fails changes
+ * nothing (the trial goes on, the owner hears why). The paid invoice is applied right here as invoice.paid would
+ * (planPaid, trialConverted: the trial period cut, the first month open), so the bill is `active` before the answer;
+ * the webhook that follows finds it done. Only the owner, never an admin who manages a Cloud bill: it charges their
+ * card at once.
+ */
+const prepareEndTrial: Preparer = async ({ actor, commandId }, input: { partnerId?: string }) => {
+  const bill = await db.transaction(tx => ownBill(tx, actor, { partnerId: input.partnerId }))
+  if (bill.owner_user_id !== actor.actorId) throw new Forbidden({ key: msg('server.api.checkout.endTrialOwnerOnly') })
+  // One at a time per bill (two tabs, a double click; security review of the end-trial change, L-1): a second call
+  // waits for the first and then finds the trial over, so Stripe is never asked twice to end it.
+  return oneAtATime(`end_trial:${bill.id}`, () => endTrialNow(actor, bill, commandId, input.partnerId))
+}
+
+/** Calls with the same key run one after the other in this process. */
+const running = new Map<string, Promise<unknown>>()
+async function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const before = running.get(key) ?? Promise.resolve()
+  const mine = before.catch(() => undefined).then(work)
+  running.set(key, mine)
+  try {
+    return await mine
+  } finally {
+    if (running.get(key) === mine) running.delete(key)
+  }
+}
+
+async function endTrialNow(actor: Actor, first: Bill, commandId: string, partnerId: string | undefined) {
+  // Read again inside the turn: the call before may have ended the trial.
+  const bill = await db.transaction(tx => ownBill(tx, actor, { partnerId }))
+  if (bill.id !== first.id) throw new Reject('the bill changed; try again')
+  if (bill.status !== 'trialing' || !bill.stripe_subscription_id) throw Reject.t('server.api.checkout.notInTrial')
+  // Canceled for the trial's end: the owner resumes first, so ending the trial never charges a plan they canceled.
+  if (bill.cancel_at_period_end) throw Reject.t('server.api.checkout.endTrialCanceled')
+  await stillManages(actor, bill.id, partnerId)
+  const provider = await billingProvider(db)
+  const ended = await provider.endTrial(bill.stripe_subscription_id, {
+    idempotencyKey: `${bill.id}:end_trial:${commandId}`.slice(0, 255),
+  })
+  // Stripe no longer has the plan, or its trial ended there already (the webhook is on its way): never "started".
+  if (ended.outcome === 'not_trialing')
+    throw Reject.t(ended.subscription ? 'server.api.checkout.endTrialPending' : 'server.api.checkout.planGone')
+  if (ended.outcome === 'declined') throw Reject.t('server.api.checkout.endTrialDeclined')
+  if (ended.outcome === 'authentication_required') throw Reject.t('server.api.checkout.endTrialAuthentication')
+  if (ended.outcome === 'paid') {
+    const { runAsBillingSystem } = await import('./stripe-events.ts')
+    // Applied now; when this fails (Stripe slow to answer) the webhook applies it moments later.
+    await runAsBillingSystem('billing.settleInvoice', {
+      invoiceId: ended.invoiceId,
+      customerId: bill.stripe_customer_id,
+    }).catch(error => console.error(`billing: end trial of bill ${bill.id}: invoice not applied yet`, error))
+  }
+  return { billId: bill.id }
+}
+
+const applyEndTrial: Handler = async ({ tx, actor, prepared }, input: { partnerId?: string }) => {
+  const done = prepared as { billId: string }
+  const bill = await ownBill(tx, actor, { partnerId: input.partnerId })
+  if (bill.id !== done.billId) throw new Reject('the bill changed; try again')
+  return { rows: {}, data: { status: bill.status } }
+}
+
 export const checkoutPreparers: Record<string, Preparer> = {
   'billing.startCheckout': prepareStartCheckout,
   'billing.confirmCheckout': prepareConfirm,
   'billing.startTopUp': prepareTopUp,
   'billing.cancel': prepareCancel(false),
   'billing.resume': prepareCancel(true),
+  'billing.endTrial': prepareEndTrial,
   'billing.startAgain': prepareStartAgain,
 }
 
@@ -1632,6 +1695,7 @@ export const checkoutHandlers: Record<string, Handler> = {
   },
   'billing.cancel': applyCancel,
   'billing.resume': applyCancel,
+  'billing.endTrial': applyEndTrial,
   'billing.startAgain': async ({ tx, actor, now, prepared }) => {
     const started = prepared as Started
     const bill = await ownBill(tx, actor, { lock: true })
