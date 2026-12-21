@@ -441,6 +441,56 @@ describe('iCalendar', () => {
     ])
   })
 
+  test('a day ends at the same local time across a clock change, while 24 hours stay exact', () => {
+    const window = { start: '2026-03-07T00:00:00Z', end: '2026-03-10T00:00:00Z' }
+    const end = (duration: string) => {
+      const ics = [
+        'BEGIN:VEVENT',
+        'UID:spring',
+        'DTSTART;TZID=America/Los_Angeles:20260307T090000',
+        `DURATION:${duration}`,
+        'END:VEVENT',
+      ].join('\r\n')
+      return busyOf(ics, window)[0]?.end
+    }
+    expect(end('P1D')).toBe('2026-03-08T16:00:00.000Z')
+    expect(end('PT24H')).toBe('2026-03-08T17:00:00.000Z')
+    expect(end('P1DT30M')).toBe('2026-03-08T16:30:00.000Z')
+    expect(end('P999999999999D')).toBeUndefined()
+  })
+
+  test('each occurrence uses its own calendar days, including one that overlaps only the last hour', () => {
+    const window = { start: '2026-11-01T16:00:00Z', end: '2026-11-01T17:00:00Z' }
+    const busy = (span: string) =>
+      busyOf(
+        [
+          'BEGIN:VEVENT',
+          'UID:fall',
+          'DTSTART;TZID=America/Los_Angeles:20261024T090000',
+          span,
+          'RRULE:FREQ=WEEKLY;COUNT=2',
+          'END:VEVENT',
+        ].join('\r\n'),
+        window,
+      )
+    // On the second weekend the clocks go back. Only a calendar day reaches 09:00 local.
+    expect(busy('DURATION:P1D')).toEqual([{ start: '2026-10-31T16:00:00.000Z', end: '2026-11-01T17:00:00.000Z' }])
+    expect(busy('DURATION:PT24H')).toEqual([])
+    expect(busy('DTEND;TZID=America/Los_Angeles:20261025T090000')).toEqual([])
+  })
+
+  test('an implicit all-day event and a week both end at local midnight in the business zone', () => {
+    const window = { start: '2026-11-01T07:00:00Z', end: '2026-11-02T08:00:00.000Z' }
+    const end = (date: string, ...extra: string[]) =>
+      busyOf(
+        ['BEGIN:VEVENT', 'UID:closed', `DTSTART;VALUE=DATE:${date}`, ...extra, 'END:VEVENT'].join('\r\n'),
+        window,
+        'America/Los_Angeles',
+      )[0]?.end
+    expect(end('20261101')).toBe(window.end)
+    expect(end('20261026', 'DURATION:P1W')).toBe(window.end)
+  })
+
   test('recurrences: COUNT, UNTIL, INTERVAL, a moved instance, and a rule read as every day when not understood', () => {
     const daily = (rule: string, extra: string[] = []) =>
       [
