@@ -232,7 +232,7 @@ function PasskeyGate({ state, onExit, hasAuthenticator }: GateProps) {
             />
             {error && <AuthError message={error} />}
             {needsSignIn ? (
-              <Button variant="primary" size="lg" onClick={() => void signInAgain()}>
+              <Button variant="primary" size="lg" onClick={() => void signInAgain(setError)}>
                 {t('admin.secondFactor.signInAgain')}
               </Button>
             ) : (
