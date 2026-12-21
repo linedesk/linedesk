@@ -103,7 +103,6 @@ services:
     user: "1000:1000"
     read_only: true
     tmpfs: [/tmp]
-    security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     cpuset: !reset null
     mem_limit: !override ${LINEDESK_VOICE_LINK_MEM:-48m}
