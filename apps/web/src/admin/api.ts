@@ -203,8 +203,6 @@ export type LivekitStatus = {
 export type AdminData = {
   workspaces: AdminWorkspace[]
   users: AdminUser[]
-  usage: UsageRow[]
-  usageMonths: number
   providers: ProviderStatus[]
   activeProviders: ActiveProviders
   canStoreKeys: boolean
@@ -267,6 +265,7 @@ const get = async <T>(path: string) => body<T>(await fetch(path, { ...HIGH, cred
 
 /** Cache keys (cachedQuery.ts), kept in memory only: admin rows cross workspaces and are not stored in the browser. */
 export const ADMIN_LISTS = 'admin.lists'
+export const ADMIN_USAGE = 'admin.usage'
 export const ADMIN_PROVIDERS = 'admin.providers'
 export const ADMIN_HEALTH = 'admin.health'
 
@@ -277,18 +276,24 @@ export const ADMIN_HEALTH = 'admin.health'
  */
 const isKnownProvider = (p: ProviderStatus) => p.provider in providerRegistry && p.category in providerCategoryKeys
 
-/** What the lists need (Workspaces, Users, Usage, Audit log): fast, so these pages never wait for the providers. */
-export type AdminLists = Pick<AdminData, 'workspaces' | 'users' | 'usage' | 'usageMonths'>
+/** What the lists need (Workspaces, Users, Audit log): fast, so these pages never wait for the providers. */
+export type AdminLists = Pick<AdminData, 'workspaces' | 'users'>
 /** What Providers and the status need: slower (the API checks every provider), so it loads on its own. */
 export type AdminProviders = Omit<AdminData, keyof AdminLists>
+/** What only Workspaces › Usage by month needs: loads on its own, so a failed usage request leaves the lists showing. */
+export type AdminUsage = { usage: UsageRow[]; usageMonths: number }
 
 export async function loadAdminLists(): Promise<AdminLists> {
-  const [w, u, usage] = await Promise.all([
+  const [w, u] = await Promise.all([
     get<{ workspaces: AdminWorkspace[] }>('/v1/admin/workspaces'),
     get<{ users: AdminUser[] }>('/v1/admin/users'),
-    get<{ months: number; usage: UsageRow[] }>('/v1/admin/usage'),
   ])
-  return { workspaces: w.workspaces, users: u.users, usage: usage.usage, usageMonths: usage.months }
+  return { workspaces: w.workspaces, users: u.users }
+}
+
+export async function loadAdminUsage(): Promise<AdminUsage> {
+  const { usage, months } = await get<{ months: number; usage: UsageRow[] }>('/v1/admin/usage')
+  return { usage, usageMonths: months }
 }
 
 export async function loadAdminProviders(): Promise<AdminProviders> {
@@ -310,10 +315,11 @@ export async function loadAdminProviders(): Promise<AdminProviders> {
   }
 }
 
-/** Loads both again (after a change on Providers or in the install walkthrough), each a new request. */
+/** Loads every part again (after a change on Providers or in the install walkthrough), each a new request. */
 export async function reloadAdminData(): Promise<void> {
   await Promise.all([
     fetchQuery(ADMIN_LISTS, loadAdminLists, {}, true),
+    fetchQuery(ADMIN_USAGE, loadAdminUsage, {}, true),
     fetchQuery(ADMIN_PROVIDERS, loadAdminProviders, {}, true),
   ])
 }
