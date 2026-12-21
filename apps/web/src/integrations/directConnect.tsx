@@ -120,9 +120,11 @@ export function useDirectConnect(canEdit: boolean, toast: (text: string) => void
       }}
     />
   )
-  // Shopify opens its page: it asks for the store's address first, and may need the store's own app set up.
+  // Shopify and Teams open their own page: Shopify asks for the store's address, Teams asks for the webhook URL.
   const can = (id: IntegrationId) =>
     canEdit &&
-    ((isApp(id) && id !== 'shopify') || isMail(id) || (isCalendar(id) && (ways?.providers.includes(id) ?? false)))
+    ((isApp(id) && id !== 'shopify' && id !== 'teams') ||
+      isMail(id) ||
+      (isCalendar(id) && (ways?.providers.includes(id) ?? false)))
   return { can, start, opening, dialog, blocked }
 }

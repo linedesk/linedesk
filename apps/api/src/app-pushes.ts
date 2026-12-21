@@ -135,6 +135,7 @@ async function finishedCall(
       nextSteps: text.nextSteps,
       openCall: text.openCall,
       caller: text.caller,
+      duration: text.duration,
       number: text.number,
       urgent: text.urgent,
       when: text.when,
