@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { IconName } from './icons.ts'
 import { Avatar, Icon, Kbd } from './kit.tsx'
 import { useT } from '@linedesk/i18n/react'
+import { fold } from './fold.ts'
 
 /** `hint` is a quiet detail after the label, for example the time behind "Tomorrow morning". */
 /** `keywords` are other words that find the item ("unread" finds "Mark read"). */
@@ -27,8 +28,8 @@ const touchOnly = () => window.matchMedia('(hover: none) and (pointer: coarse)')
 
 /** 4 prefix, 3 every token starts a word, 2 word initials, 1 substring, 0 no match. */
 export function commandScore(label: string, query: string): number {
-  const l = label.toLowerCase(),
-    q = query.toLowerCase().trim()
+  const l = fold(label),
+    q = fold(query.trim())
   if (!q) return 1
   if (l.startsWith(q)) return 4
   const words = l.split(/[^a-z0-9]+/).filter(Boolean)
