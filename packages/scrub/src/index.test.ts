@@ -23,6 +23,11 @@ test('national numbers with a trunk 0 and international ones with 00 are masked 
   expect(maskPhoneNumbers('call 06221/5550147 now')).toBe('call [phone …47] now')
   expect(maskPhoneNumbers('call 030-1234567 now')).toBe('call [phone …67] now')
   expect(maskPhoneNumbers('call 0049 6221 5550147 now')).toBe('call [phone …47] now')
+  // Read in groups, as people write and say them ("030 12 34 56 78", "06221 55 50 147").
+  expect(maskPhoneNumbers('call 030 12 34 56 78 now')).toBe('call [phone …78] now')
+  expect(maskPhoneNumbers('call 06221 55 50 147 now')).toBe('call [phone …47] now')
+  expect(maskPhoneNumbers('call 0176 12 34 56 78 now')).toBe('call [phone …78] now')
+  expect(maskPhoneNumbers('call 0800 555 3535 now')).toBe('call [phone …35] now')
   expect(maskPhoneNumbers('version 0.1.40, port 05190, at 2026-11-20')).toBe(
     'version 0.1.40, port 05190, at 2026-11-20',
   )

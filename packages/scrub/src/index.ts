@@ -25,10 +25,11 @@ function replaceToken(run: string): string {
 
 /**
  * Phone numbers: international (+… and 00…), US (503) 555-0142, 503-555-0142, local 555-0142, national with a trunk 0
- * (German 06221 5550147, 06221/5550147, 030-1234567), and 10–15 bare digits.
+ * (German 06221 5550147, 06221/5550147, 030-1234567, also read in groups: 030 12 34 56 78, 0176 12 34 56 78), and 10–15
+ * bare digits. A grouped trunk number needs at least 8 digits in all, so a port (05190) or a short id is not taken.
  */
 const PHONE =
-  /\+\d[\d\s().-]{6,}\d|\b00[1-9][\d\s()/.-]{6,}\d|\b0\d{2,5}[\s/-]?\d{4,}\b|\(\d{3}\)\s?\d{3}[\s.-]?\d{4}|\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b|\b\d{3}[.-]\d{4}\b|\b\d{10,15}\b/g
+  /\+\d[\d\s().-]{6,}\d|\b00[1-9][\d\s()/.-]{6,}\d|\b0(?=(?:[\s/-]?\d){7,}\b)\d{2,5}(?:[\s/-]?\d{2,4}){2,}\b|\b0\d{2,5}[\s/-]?\d{4,}\b|\(\d{3}\)\s?\d{3}[\s.-]?\d{4}|\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b|\b\d{3}[.-]\d{4}\b|\b\d{10,15}\b/g
 
 /** Phone numbers in a text, masked to their last two digits. */
 export const maskPhoneNumbers = (text: string) =>
