@@ -38,7 +38,7 @@ Read these first; pull requests that go against them are sent back:
 
 - [docs/architecture.md](docs/architecture.md): how the system works.
 - [docs/design-principles.md](docs/design-principles.md): UI rules.
-- [CLAUDE.md](CLAUDE.md) (also `AGENTS.md`): conventions and the main commands (written for every contributor, human or not); all commands in [docs/commands.md](docs/commands.md).
+- [AGENTS.md](AGENTS.md): conventions and the main commands (written for every contributor, human or not); all commands in [docs/commands.md](docs/commands.md).
 
 The rules that matter most:
 
