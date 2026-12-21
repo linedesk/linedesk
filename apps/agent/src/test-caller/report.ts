@@ -1,8 +1,9 @@
 // The report of a call test, from what the business's side recorded: transcript, summary,
 // pass/fail per check, and how quickly the assistant answered.
+import { writeFile } from 'node:fs/promises'
 import type { CallTestFinding } from '@linedesk/actions'
 import { type AgentSetup, GREETING_TARGET_MS, type LatencySample } from './latency.ts'
-import type { Expectation, Scenario } from './scenarios.ts'
+import type { CallTestMode, Expectation, Scenario } from './scenarios.ts'
 import { promisesUrgent } from '../urgent-promise.ts'
 import { greetingAfterPickup, inOrder } from '../setup-timing.ts'
 
@@ -267,6 +268,27 @@ export function greetingCheck(setup: AgentSetup | null): Check {
     ok: at !== undefined && at <= GREETING_TARGET_MS,
     label: 'greeting from pickup',
     detail: at === undefined ? 'not measured' : `${seconds(at)} (target ${seconds(GREETING_TARGET_MS)})`,
+  }
+}
+
+/** Machine-readable result; the caller and setup timing samples are in milliseconds. */
+export function buildJsonReport(
+  scenario: string,
+  mode: CallTestMode,
+  checks: Check[],
+  callerLatency: LatencySample | null,
+  agentSetup: AgentSetup | null,
+) {
+  return { scenario, mode, checks, callerLatency, agentSetup }
+}
+
+export async function writeJsonReport(path: string, report: ReturnType<typeof buildJsonReport>) {
+  try {
+    await writeFile(path, `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      throw new Error(`JSON report already exists at ${path}; choose a new path`, { cause: error })
+    throw error
   }
 }
 
