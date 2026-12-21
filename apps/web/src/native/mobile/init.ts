@@ -23,11 +23,17 @@ export const pageToOpen = (url: string, origin = window.location.origin) => {
 }
 
 /**
+ * What Android's back button closes first. Not the small cards on the inbox (.star-card: the star prompt, the passkey
+ * card): they are dialogs too, but no layer over the page, and only an answer closes them, not Escape.
+ */
+const OPEN_ON_TOP = '[role="dialog"]:not(.star-card), [role="menu"], [role="listbox"], .app.nav-open'
+
+/**
  * Android's back button: first closes what is open on top (a dialog, a menu, the navigation drawer: they all close on
  * Escape), then goes back in the app's history, and at the start puts the app in the background like other apps.
  */
 function onBack(canGoBack: boolean) {
-  const open = document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], .app.nav-open')
+  const open = document.querySelector(OPEN_ON_TOP)
   if (open) {
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     return
