@@ -66,10 +66,12 @@ export interface AgentConfig {
   recording: RecordingConfig
 }
 
-export type TtsConfig = { provider: 'elevenlabs' | 'cartesia'; apiKey: string; model?: string }
+export type TtsConfig = { provider: TtsProvider; apiKey: string; model?: string }
 /** OpenAI's speech model as the backup voice of the three stages (createTts): an OpenAI key set up for anything, and a voice. */
 export type OpenAiVoiceBackup = { apiKey: string; voice: string }
 export type SttProvider = keyof (typeof stages)['stt']['providers']
+/** The voice providers of `stages.tts`: one added there must get a branch in providerTts (pipeline.ts) to type-check. */
+export type TtsProvider = keyof (typeof stages)['tts']['providers']
 
 /** A speech-to-speech model: hears the caller and answers in its own voice. The summary goes to OpenAI's chat API with the same key. */
 export type RealtimeConfig = {
