@@ -25,6 +25,8 @@ const EMAIL = /(?<![\w.+-])[\w.+-]+@[\w-]+(\.[\w-]+)+/g
 const URL_RE = /\bhttps?:\/\/\S+|\bwww\.\S+/gi
 // Card and account numbers: 12 or more digits, spaces or dashes between groups allowed.
 const LONG_NUMBER = /\b\d(?:[ -]?\d){11,}\b/g
+// Phone numbers written without separators: + and 7 to 15 digits (+15035550142), or 10 to 11 digits (5035550142).
+const COMPACT_PHONE = /(?<![\w+])(?:\+[1-9]\d{6,14}|\d{10,11})(?!\w|[.-]\d)/g
 // North American and international phone numbers: +, groups of digits, brackets, dots, spaces or dashes; 7+ digits.
 const PHONE = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{2,4}(?:[\s.-]\d{2,4}){1,3}\b/g
 // "412 Oak St", "18 Main Street": a house number and a street word.
@@ -37,6 +39,8 @@ const CLOSING = String.raw`(?:[Tt]hanks|[Tt]hank you|[Mm]any thanks|[Rr]egards|[
 const NAME = String.raw`\p{Lu}[\p{L}'-]*(?:[ \t]+\p{Lu}[\p{L}'-]*)?`
 // "Thanks, Jane" on one line, or "Best regards," with the name on the next.
 const SIGN_OFF = new RegExp(String.raw`^([ \t]*${CLOSING}[,!.]?(?:[ \t]+|[ \t]*\n[ \t]*))${NAME}[ \t]*$`, 'gmu')
+
+const WORD_CHAR = String.raw`[\p{L}\p{M}\p{N}_]`
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -57,13 +61,15 @@ export function redactPersonal(text: string, names: readonly string[] = []): str
   let out = text
     .replace(EMAIL, '[email]')
     .replace(URL_RE, '[link]')
+    .replace(COMPACT_PHONE, '[phone]')
     .replace(LONG_NUMBER, '[number]')
     .replace(STREET, '[address]')
     .replace(PHONE, match => (match.replace(/\D/g, '').length >= 7 ? '[phone]' : match))
     .replace(GREETING, '$1 [name]$2')
     .replace(SIGN_OFF, '$1[name]')
   for (const name of new Set(names.filter(n => n.length >= 2))) {
-    out = out.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, 'giu'), '[name]')
+    // Not \b: it knows ASCII letters only, so it finds no word end after "José" and no word start before "Émile".
+    out = out.replace(new RegExp(`(?<!${WORD_CHAR})${escapeRegExp(name)}(?!${WORD_CHAR})`, 'giu'), '[name]')
   }
   return out
 }
