@@ -29,6 +29,12 @@ describe('areaCodeNear', () => {
   test('the street is never read as the state', () => {
     expect(areaCodeNear('OR Building, Salem, OR', 'US')).toBe(areaCodeNear('1 Main St, Salem, OR', 'US'))
   })
+  test('a city named like a state is not read as the state', () => {
+    // The White House: Washington is the city, DC the state (before: Washington state's first code, 206).
+    expect(areaCodeNear('1600 Pennsylvania Ave NW, Washington, DC 20500', 'US')).toBe('202')
+    // Washington, PA is not in Washington state (206); the list has no Washington, PA, so the first PA code.
+    expect(areaCodeNear('123 Main St, Washington, PA 15301', 'US')).toBe('215')
+  })
 })
 
 describe('requirementInput', () => {
