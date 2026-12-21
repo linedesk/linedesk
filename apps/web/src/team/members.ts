@@ -2,14 +2,17 @@
 // so assigning works at once and offline. Kept in step with the team by the server.
 import { avatarUrlOf } from '@linedesk/actions'
 import type { WorkspaceMember } from '@linedesk/db/types'
+import { useLocale } from '@linedesk/i18n/react'
 import { useMemo } from 'react'
 import { useRows } from '../store.tsx'
+import { compareNames } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
 
-/** Every member, by name; disabled accounts included (calls they had still show who). */
+/** Every member, by name in the active language; disabled accounts included (calls they had still show who). */
 export function useMembers(): WorkspaceMember[] {
   const rows = useRows('workspace_members')
-  return useMemo(() => [...rows].sort((a, b) => memberLabel(a).localeCompare(memberLabel(b))), [rows])
+  const locale = useLocale()
+  return useMemo(() => [...rows].sort((a, b) => compareNames(memberLabel(a), memberLabel(b), locale)), [rows, locale])
 }
 
 /** The members a call can be assigned to: not disabled. */

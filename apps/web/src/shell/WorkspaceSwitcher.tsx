@@ -10,6 +10,7 @@ import { useImpersonating } from '../supportAccess.ts'
 import { declineInvitation, joinWorkspace, roleLabel, switchToWorkspace } from './invitations.ts'
 import { WorkspaceMark } from './WorkspaceMark.tsx'
 import { useT } from '@linedesk/i18n/react'
+import { compareNames } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
 
 /**
@@ -24,7 +25,7 @@ export const WORKSPACE_FILTER_FROM = 6
 /** Workspaces that match the filter, by name, case-insensitive; the current one always first. */
 export function filterWorkspaces(all: Workspace[], currentId: string, query: string): Workspace[] {
   const q = query.trim().toLowerCase()
-  const byName = [...all].sort((a, b) => a.name.localeCompare(b.name))
+  const byName = [...all].sort((a, b) => compareNames(a.name, b.name))
   const current = byName.filter(w => w.id === currentId)
   const others = byName.filter(w => w.id !== currentId && (!q || w.name.toLowerCase().includes(q)))
   return q ? others : [...current, ...others]
