@@ -334,7 +334,7 @@ export function mergeToolResults(
   tools: {
     messages: string[]
     urgent: boolean
-    bookings?: string[]
+    bookings?: readonly unknown[]
     transferred?: boolean
     collecting?: string | null
     confirmedName?: string | undefined

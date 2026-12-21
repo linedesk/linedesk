@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { CallLog } from './call-log.ts'
 import { CALL_NOTES_HEADING, callNotesKeeper, callNotesOf } from './call-notes.ts'
 
 const emptyLog = () => ({
@@ -7,7 +8,7 @@ const emptyLog = () => ({
   confirmedNumbers: [] as string[],
   details: [] as { label: string; value: string; confirmed: boolean }[],
   messages: [] as string[],
-  bookings: [] as string[],
+  bookings: [] as CallLog['bookings'],
   urgent: false,
 })
 
@@ -32,7 +33,7 @@ test('the notes list the name, number, reason, details, bookings and messages, v
     { label: 'Unit', value: '4B', confirmed: false },
     { label: 'Gate', value: ' ', confirmed: false },
   )
-  log.bookings.push('Tue 9am estimate')
+  log.bookings.push({ bookingId: 'bk_1', start: '2026-11-17T17:00:00.000Z', description: 'Tue 9am estimate' })
   log.messages.push('Call back about the quote')
   log.urgent = true
   expect(callNotesOf(log)).toBe(

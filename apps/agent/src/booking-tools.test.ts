@@ -10,6 +10,7 @@ import {
   spreadSlots,
 } from './booking-tools.ts'
 import { CallLog } from './call-log.ts'
+import { callNotesOf } from './call-notes.ts'
 import type { CallSession } from './call-session.ts'
 import { buildInstructions, CHANGE_BOOKING_INSTRUCTIONS, calendarLine, typeLine } from './prompt.ts'
 import { mergeToolResults } from './summary.ts'
@@ -75,13 +76,20 @@ function session(): CallSession {
 
 function fakeApi(
   answer: (name: string, input: Record<string, unknown>) => unknown,
+  cancelledBookingId?: string,
 ): ApiClient & { sent: [string, Record<string, unknown>, string | undefined][] } {
   const sent: [string, Record<string, unknown>, string | undefined][] = []
   return {
     sent,
     async run(def, input, scope) {
-      sent.push([def.name, input as Record<string, unknown>, scope?.workspaceId])
-      return { ok: true, rows: {}, data: answer(def.name, input as Record<string, unknown>) as Record<string, unknown> }
+      const fields = input as Record<string, unknown>
+      sent.push([def.name, fields, scope?.workspaceId])
+      const data = answer(def.name, fields) as Record<string, unknown>
+      const rows =
+        def.name === 'appointment.cancel' && data?.changed === true && cancelledBookingId
+          ? { bookings: [{ id: cancelledBookingId, status: 'cancelled' }] }
+          : {}
+      return { ok: true, rows, data }
     },
     providerSettings: async () => ({}),
   }
@@ -206,7 +214,7 @@ test('book_appointment books for the call and the assistant, and the call ends a
   expect(text).toBe(
     'Booked: Repair visit, Tuesday, November 17 at 9:00 AM. Confirm the day and time to the caller exactly as written here: Tuesday, November 17 at 9:00 AM.',
   )
-  expect(log.bookings).toEqual(['Repair visit, Tuesday, November 17 at 9:00 AM'])
+  expect(log.bookings.map(b => b.description)).toEqual(['Repair visit, Tuesday, November 17 at 9:00 AM'])
   expect(mergeToolResults({ outcome: 'callback', title: 't', summary: 's' }, log).outcome).toBe('booked')
 })
 
@@ -431,6 +439,102 @@ test('the same time is not booked twice on one call', async () => {
     /^That time is already booked on this call/,
   )
   expect(api.sent.map(([name]) => name)).toEqual(['calendar.findSlots', 'appointment.book'])
+})
+
+/** What the API answers for a booking made or moved: a move keeps the id. */
+const confirmed = (bookingId: string, day: '17' | '19') => ({
+  changed: true,
+  bookingId,
+  start: slot(day, day === '17' ? '17:00' : '22:00').start,
+  end: '',
+  label: `Day ${day}`,
+  calendarName: 'Mike',
+})
+
+/** A call with Day 17 (s1) and Day 19 (s2) offered; `answers` in order, an Error is thrown. A cancel names bk_1 only in its row, as the API does. */
+async function callWith(...answers: unknown[]) {
+  const call = session()
+  const log = new CallLog(call)
+  log.confirmedName = 'Sam Patel'
+  const api = fakeApi(
+    name => {
+      if (name === 'calendar.findSlots') return { slots: [slot('17', '17:00'), slot('19', '22:00')] }
+      if (!answers.length) throw new Error(`Unexpected action: ${name}`)
+      const next = answers.shift()
+      if (next instanceof Error) throw next
+      return next
+    },
+    'bk_1',
+  )
+  const tools = bookingTools(api, call, log)
+  await tools.findSlots(search)
+  return {
+    log,
+    book: (start: string) => tools.book({ ...search, start, reason: 'r' }),
+    cancel: () => tools.cancel({ booking_date: '2026-11-17' }),
+    move: () => tools.reschedule({ booking_date: '2026-11-17' }, 's2', search),
+    bookRequests: () => api.sent.filter(([name]) => name === 'appointment.book').length,
+    outcome: () => mergeToolResults({ outcome: 'cancelled', title: 't', summary: 's' }, log).outcome,
+  }
+}
+
+test('a cancelled appointment leaves the notes and the outcome, and its time can be booked again', async () => {
+  const call = await callWith(confirmed('bk_1', '17'), { changed: true }, confirmed('bk_2', '17'))
+  await call.book('s1')
+  await call.cancel()
+  expect(call.log.bookings).toHaveLength(0)
+  expect(callNotesOf(call.log)).not.toContain('Booked:')
+  expect(call.outcome()).toBe('cancelled')
+  expect(await call.book('s1')).toMatch(/^Booked: Repair visit, Day 17/)
+  expect(call.bookRequests()).toBe(2)
+  expect(call.outcome()).toBe('booked')
+})
+
+test('a moved appointment is known at its new time only', async () => {
+  const call = await callWith(confirmed('bk_1', '17'), confirmed('bk_1', '19'), confirmed('bk_2', '17'))
+  await call.book('s1')
+  await call.move()
+  expect(call.log.bookings).toHaveLength(1)
+  expect(callNotesOf(call.log)).toContain('- Booked: "Repair visit, Day 19"')
+  expect(callNotesOf(call.log)).not.toContain('Day 17')
+  expect(await call.book('s2')).toMatch(/^That time is already booked on this call: Repair visit, Day 19/)
+  expect(call.bookRequests()).toBe(1)
+  expect(await call.book('s1')).toMatch(/^Booked: Repair visit, Day 17/)
+})
+
+test('an appointment from before the call is known at its new time after a move', async () => {
+  const call = await callWith(confirmed('bk_old', '19'))
+  await call.move()
+  expect(await call.book('s2')).toMatch(/^That time is already booked on this call: moved to Day 19/)
+  expect(call.bookRequests()).toBe(0)
+})
+
+test('cancelling one appointment keeps the other one booked', async () => {
+  const call = await callWith(confirmed('bk_1', '17'), confirmed('bk_2', '19'), { changed: true })
+  await call.book('s1')
+  await call.book('s2')
+  await call.cancel()
+  expect(call.log.bookings).toHaveLength(1)
+  expect(callNotesOf(call.log)).not.toContain('Day 17')
+  expect(callNotesOf(call.log)).toContain('Day 19')
+  expect(await call.book('s2')).toMatch(/^That time is already booked/)
+  expect(call.bookRequests()).toBe(2)
+  expect(call.outcome()).toBe('booked')
+})
+
+test.each([
+  ['refused', { changed: false, refused: 'no booking matches' }],
+  ['failed', new ActionError('appointment', 502, 'the calendar did not answer')],
+])('a %s cancel or move leaves the appointment booked', async (_, answer) => {
+  for (const change of ['cancel', 'move'] as const) {
+    const call = await callWith(confirmed('bk_1', '17'), answer)
+    await call.book('s1')
+    await call[change]()
+    expect(await call.book('s1')).toMatch(/^That time is already booked on this call: Repair visit, Day 17/)
+    expect(call.log.bookings).toHaveLength(1)
+    expect(call.bookRequests()).toBe(1)
+    expect(call.outcome()).toBe('booked')
+  }
 })
 
 test('conditions: a default calendar without one is used when no other fits; one type needs no picking rule', () => {
