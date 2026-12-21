@@ -24,6 +24,16 @@ allprojects {
     }
 }
 
+// Capacitor regenerates this module on sync. Align its test-only Kotlin jars to avoid
+// duplicate classes from the pre-1.8 JDK extensions in the instrumentation APK.
+project(':capacitor-cordova-android-plugins') {
+    plugins.withId('com.android.library') {
+        dependencies {
+            androidTestImplementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
