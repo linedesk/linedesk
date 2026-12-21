@@ -127,6 +127,42 @@ describe('collectors', () => {
     expect(emailCollector.readBack('d.r@gmail.com')).toBe('D, dot, R, at, gmail dot com')
   })
 
+  it.each([
+    'one@example.com',
+    'my.name@example.com',
+    'sales@one.example',
+    'dana@sample.at',
+    'dana@sample.is',
+    'sales@sample.email',
+    'Two.Person+repair@Example.com',
+  ])('normalizes a complete address without interpreting its words: %s', email => {
+    const input = ` ${email} `
+    expect(spokenEmail(input)).toBe(email.toLowerCase())
+    expect(emailCollector.parse({ email: input })).toEqual({ ok: true, value: email.toLowerCase() })
+  })
+
+  it.each([
+    ['dana at sample dot at', 'dana@sample.at'],
+    ['dana at sample dot is', 'dana@sample.is'],
+    ['sales at sample dot email', 'sales@sample.email'],
+    ['my email is Dana at sample dot one dot AT', 'dana@sample.one.at'],
+  ])('treats the word after a domain dot as a label: %s', (email, expected) => {
+    expect(spokenEmail(email)).toBe(expected)
+    expect(emailCollector.parse({ email })).toEqual({ ok: true, value: expected })
+  })
+
+  it('still interprets spoken numbers and symbols in a spoken address', () => {
+    expect(emailCollector.parse({ email: 'dana two two at example dot com' })).toEqual({
+      ok: true,
+      value: 'dana22@example.com',
+    })
+    expect(emailCollector.parse({ email: 'dana dot two @ example.com' })).toEqual({
+      ok: true,
+      value: 'dana.2@example.com',
+    })
+    expect(emailCollector.parse({ email: 'dana@@example.com' }).ok).toBe(false)
+  })
+
   it('addresses are US: street with a number, a state, a 5-digit ZIP', () => {
     const parsed = addressCollector.parse({
       street: '1450 SE Division Street',
