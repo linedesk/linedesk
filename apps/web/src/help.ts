@@ -85,7 +85,7 @@ export const HELP_ARTICLES = [
 ] as const
 export type HelpArticle = (typeof HELP_ARTICLES)[number]
 
-const CLOUD_ORIGIN = 'https://app.linedesk.ai'
+export const CLOUD_ORIGIN = 'https://app.linedesk.ai'
 /** This app's address; Linedesk Cloud's where there is no window (tests that render without a browser). */
 const appOrigin = (): string => (typeof window === 'undefined' ? CLOUD_ORIGIN : window.location.origin)
 
