@@ -1,0 +1,18 @@
+{
+  "from": "+15035550177",
+  "lines": [
+    { "speaker": "agent", "text": "{greeting}" },
+    {
+      "speaker": "caller",
+      "text": "Hi, this is Nora Ellis. My kitchen faucet keeps dripping even when it's turned off. Could someone call me after 3 p.m.?"
+    },
+    { "speaker": "agent", "text": "I'll ask the team to call you after 3 p.m. about the kitchen faucet." }
+  ],
+  "result": {
+    "outcome": "callback",
+    "callerName": "Nora Ellis",
+    "title": "Dripping kitchen faucet",
+    "summary": "Nora says her kitchen faucet drips when turned off. She asked for a callback after 3 p.m.",
+    "actionItems": [{ "text": "Call Nora after 3 p.m. about the kitchen faucet" }]
+  }
+}
