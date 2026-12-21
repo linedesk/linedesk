@@ -55,6 +55,22 @@ describe('business hours for the assistant', () => {
     expect(afternoon.summary).toMatch(/Open now, until 5:00 PM\.$/)
   })
 
+  it('hours past midnight and open 24 hours: back-to-back spans are one opening', () => {
+    const late = [
+      { weekday: 5, start_time: '18:00', end_time: '24:00' },
+      { weekday: 6, start_time: '00:00', end_time: '02:00' },
+    ]
+    const friday = businessHoursContext(late, TZ, at('2026-11-14T07:00:00Z'))! // Friday 11 PM
+    expect(friday.openNow).toBe(true)
+    expect(friday.nextChangeAt).toBe('2026-11-14T10:00:00.000Z') // Saturday 2 AM Pacific
+    expect(friday.summary).toMatch(/Open now, until tomorrow at 2:00 AM\.$/)
+    const allDay = [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, start_time: '00:00', end_time: '24:00' }))
+    const always = businessHoursContext(allDay, TZ, at('2026-11-10T17:00:00Z'))!
+    expect(always.openNow).toBe(true)
+    expect(always.nextChangeAt).toBeNull()
+    expect(always.summary).toMatch(/Open now\.$/)
+  })
+
   it('labels', () => {
     expect(timeLabel('00:00')).toBe('midnight')
     expect(timeLabel('12:30')).toBe('12:30 PM')
