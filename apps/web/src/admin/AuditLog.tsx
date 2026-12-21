@@ -58,6 +58,119 @@ export const kindOfHash = (hash: string): KindValue => {
 }
 export const auditHref = (kind: KindValue) => `#admin/audit${kind === 'all' ? '' : `?kind=${kind}`}`
 
+/** Keeps a page request tied to the filters that started it. */
+export class AuditPageGuard {
+  private key: string | null = null
+  private generation = 0
+  private initialRequest = 0
+  private pageKey: string | null = null
+
+  forQuery(key: string) {
+    if (this.key !== key) {
+      this.key = key
+      this.generation += 1
+      this.pageKey = null
+    }
+    return this.generation
+  }
+
+  isCurrent(generation: number) {
+    return generation === this.generation
+  }
+
+  startInitialPage(generation: number) {
+    if (!this.isCurrent(generation)) return null
+    this.initialRequest += 1
+    this.pageKey = null
+    return this.initialRequest
+  }
+
+  isCurrentInitialPage(generation: number, request: number) {
+    return this.isCurrent(generation) && request === this.initialRequest
+  }
+
+  /** The first page is the only source of a cursor for the active query. */
+  publishInitialPage(generation: number, request: number) {
+    if (!this.isCurrentInitialPage(generation, request)) return false
+    this.pageKey = this.key
+    return true
+  }
+
+  canLoadOlder(generation: number) {
+    return this.isCurrent(generation) && this.pageKey === this.key
+  }
+
+  startOlderPage(generation: number) {
+    return this.canLoadOlder(generation) ? this.initialRequest : null
+  }
+
+  isCurrentOlderPage(generation: number, request: number) {
+    return this.isCurrentInitialPage(generation, request) && this.pageKey === this.key
+  }
+}
+
+export type AuditPageState = {
+  entries: AuditEntry[] | null
+  next: string | null
+  error: string | null
+  loadingMore: boolean
+}
+
+/** The audit list's actual initial-page and older-page loading lifecycle. */
+export class AuditPagination {
+  private readonly guard = new AuditPageGuard()
+  private state: AuditPageState = { entries: null, next: null, error: null, loadingMore: false }
+  private readonly load: (filter: AuditFilter) => ReturnType<typeof loadAudit>
+  private readonly publish: (state: AuditPageState) => void
+
+  constructor(load: (filter: AuditFilter) => ReturnType<typeof loadAudit>, publish: (state: AuditPageState) => void) {
+    this.load = load
+    this.publish = publish
+  }
+
+  forQuery(key: string) {
+    return this.guard.forQuery(key)
+  }
+
+  canLoadOlder(generation: number) {
+    return this.guard.canLoadOlder(generation)
+  }
+
+  async initial(generation: number, filter: AuditFilter) {
+    const request = this.guard.startInitialPage(generation)
+    if (request === null) return
+    this.set({ entries: null, next: null, error: null, loadingMore: false })
+    try {
+      const page = await this.load(filter)
+      if (!this.guard.publishInitialPage(generation, request)) return
+      this.set({ entries: page.entries, next: page.next })
+    } catch (err) {
+      if (this.guard.isCurrentInitialPage(generation, request)) this.set({ error: errorText(err) })
+    }
+  }
+
+  async older(generation: number, filter: (before: string) => AuditFilter) {
+    const request = this.guard.startOlderPage(generation)
+    if (!this.state.next || request === null) return
+    const before = this.state.next
+    this.set({ loadingMore: true })
+    try {
+      const page = await this.load(filter(before))
+      if (!this.guard.isCurrentOlderPage(generation, request)) return
+      this.set({ entries: [...(this.state.entries ?? []), ...page.entries], next: page.next })
+    } catch (err) {
+      if (this.guard.isCurrentOlderPage(generation, request)) this.set({ error: errorText(err) })
+    } finally {
+      if (this.guard.isCurrentOlderPage(generation, request)) this.set({ loadingMore: false })
+    }
+  }
+
+  private set(change: Partial<AuditPageState>) {
+    this.state = { ...this.state, ...change }
+    this.publish(this.state)
+  }
+}
+
 /** The kinds as chips, the less used ones behind More (which shows the one picked from it). */
 function KindChips({ value, onPick }: { value: KindValue; onPick: (value: KindValue) => void }) {
   const t = useT()
@@ -908,10 +1021,7 @@ function AuditEntries({
     from: '',
     to: '',
   })
-  const [entries, setEntries] = useState<AuditEntry[] | null>(null)
-  const [next, setNext] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
+  const [page, setPage] = useState<AuditPageState>({ entries: null, next: null, error: null, loadingMore: false })
   const columns = useMemo(() => auditColumns(t), [t])
 
   const query = useCallback(
@@ -925,40 +1035,23 @@ function AuditEntries({
     }),
     [filter, kind],
   )
+  const queryKey = useMemo(() => new URLSearchParams(query()).toString(), [query])
+  const pagination = useRef<AuditPagination | null>(null)
+  if (!pagination.current) pagination.current = new AuditPagination(loadAudit, setPage)
+  const queryGeneration = pagination.current.forQuery(queryKey)
 
   useEffect(() => {
-    let live = true
-    setEntries(null)
-    setError(null)
     // Typing a name waits a moment before asking.
     const timer = setTimeout(() => {
-      loadAudit(query()).then(
-        page => {
-          if (!live) return
-          setEntries(page.entries)
-          setNext(page.next)
-        },
-        err => live && setError(errorText(err)),
-      )
+      void pagination.current?.initial(queryGeneration, query())
     }, 250)
     return () => {
-      live = false
       clearTimeout(timer)
     }
-  }, [query])
+  }, [query, queryGeneration])
 
   async function older() {
-    if (!next) return
-    setLoadingMore(true)
-    try {
-      const page = await loadAudit(query(next))
-      setEntries(e => [...(e ?? []), ...page.entries])
-      setNext(page.next)
-    } catch (err) {
-      setError(errorText(err))
-    } finally {
-      setLoadingMore(false)
-    }
+    await pagination.current?.older(queryGeneration, query)
   }
 
   const set =
@@ -1004,18 +1097,18 @@ function AuditEntries({
           aria-label={t('admin.audit.to')}
         />
       </div>
-      {(error || entries === null) && (
+      {(page.error || page.entries === null) && (
         <Loading
           what={t('admin.audit.loadingWhat')}
           loading
-          error={error}
+          error={page.error}
           onRetry={() => setFilter(f => ({ ...f }))}
           skeleton={<SkeletonRows rows={8} columns={4} className="adm-sk-rows" />}
         />
       )}
-      {!error && entries && (
+      {!page.error && page.entries && (
         <ListTable
-          rows={entries}
+          rows={page.entries}
           rowId={e => e.id}
           columns={columns}
           label={t('admin.sections.audit.label')}
@@ -1023,12 +1116,12 @@ function AuditEntries({
           empty={t('admin.audit.empty')}
         />
       )}
-      {next && (
+      {page.next && pagination.current.canLoadOlder(queryGeneration) && (
         <div className="adm-list-more">
           <Button
-            busy={loadingMore}
+            busy={page.loadingMore}
             size="sm"
-            disabled={loadingMore}
+            disabled={page.loadingMore}
             onClick={() => void older()}
             title={t('admin.audit.olderTip')}
           >
