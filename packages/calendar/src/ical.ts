@@ -7,8 +7,8 @@ import type { Interval } from './slots.ts'
 
 type Prop = { name: string; params: Record<string, string>; value: string }
 
-/** A VEVENT as read: its properties by name (the first of each, EXDATE all of them). */
-export type VEvent = { props: Map<string, Prop>; exdates: Prop[] }
+/** A VEVENT as read: its properties by name (the first of each, EXDATE and RDATE all of them). */
+export type VEvent = { props: Map<string, Prop>; exdates: Prop[]; rdates: Prop[] }
 
 /** Unfolds the lines (RFC 5545 3.1) and splits each into name, parameters and value. */
 function propsOf(text: string): Prop[] {
@@ -50,7 +50,7 @@ export function parseEvents(text: string): VEvent[] {
   for (const prop of propsOf(text)) {
     if (prop.name === 'BEGIN') {
       if (current) nested++
-      else if (prop.value.toUpperCase() === 'VEVENT') current = { props: new Map(), exdates: [] }
+      else if (prop.value.toUpperCase() === 'VEVENT') current = { props: new Map(), exdates: [], rdates: [] }
       continue
     }
     if (prop.name === 'END') {
@@ -63,6 +63,7 @@ export function parseEvents(text: string): VEvent[] {
     }
     if (!current || nested) continue
     if (prop.name === 'EXDATE') current.exdates.push(prop)
+    else if (prop.name === 'RDATE') current.rdates.push(prop)
     else if (!current.props.has(prop.name)) current.props.set(prop.name, prop)
   }
   return events
@@ -390,16 +391,10 @@ export function busyOf(
     const span = spanOf(event, timeZone)
     if (!span || !takesTime(event)) continue
     const rrule = event.props.get('RRULE')
-    if (!rrule || event.props.has('RECURRENCE-ID')) {
+    if ((!rrule && !event.rdates.length) || event.props.has('RECURRENCE-ID')) {
       add(span.startMs, span.lengthMs)
       continue
     }
-    const rule = Object.fromEntries(
-      rrule.value
-        .split(';')
-        .map(part => part.split('=') as [string, string])
-        .map(([k, v]) => [k.toUpperCase(), v ?? '']),
-    )
     // Dates around the window, with margin for zones and the event's own length; add drops what does not overlap.
     const fromMs = lo - Math.min(span.lengthMs, MAX_SPAN_DAYS * 86_400_000) - 2 * 86_400_000
     const fromDate = new Date(Math.max(fromMs, Date.parse('0001-01-01T00:00:00Z'))).toISOString().slice(0, 10)
@@ -415,8 +410,28 @@ export function busyOf(
         if (w && near(w.date, fromDate, lastDate)) excluded.add(instantOf(w, timeZone))
       }
     }
-    for (const date of recurrenceDates(rule, span.start.date, fromDate, lastDate, budget)) {
-      const startMs = instantOf({ ...span.start, date }, timeZone)
+    const starts = new Set<number>()
+    if (rrule) {
+      const rule = Object.fromEntries(
+        rrule.value
+          .split(';')
+          .map(part => part.split('=') as [string, string])
+          .map(([k, v]) => [k.toUpperCase(), v ?? '']),
+      )
+      for (const date of recurrenceDates(rule, span.start.date, fromDate, lastDate, budget)) {
+        starts.add(instantOf({ ...span.start, date }, timeZone))
+      }
+    } else {
+      starts.add(span.startMs)
+    }
+    for (const p of event.rdates) {
+      for (const value of p.value.split(',')) {
+        spend(budget)
+        const wall = wallOf(p, value)
+        if (wall && near(wall.date, fromDate, lastDate)) starts.add(instantOf(wall, timeZone))
+      }
+    }
+    for (const startMs of starts) {
       if (excluded.has(startMs) || moved.has(startMs)) continue
       add(startMs, span.lengthMs)
     }
