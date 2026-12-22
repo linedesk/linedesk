@@ -81,15 +81,37 @@ export function decodeCsvFile(bytes: Uint8Array): { text: string } | { problem: 
   return { text }
 }
 
-/** Comma, semicolon (spreadsheets in many countries) or tab, whichever the first lines use most. */
+/** Count separators outside quoted fields in the first five nonblank records. */
 function separatorOf(text: string): string {
-  const lines = text
-    .split(/\r\n|\r|\n/)
-    .filter(l => l.trim())
-    .slice(0, 5)
-    .join('\n')
-  const count = (sep: string) => lines.split(sep).length - 1
-  return ['\t', ';'].reduce((best, sep) => (count(sep) > count(best) ? sep : best), ',')
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 }
+  let quoted = false
+  let fieldStart = true
+  let recordStart = 0
+  let recordTabs = 0
+  let records = 0
+  for (let i = 0; i <= text.length && records < 5; i++) {
+    const ch = text[i] ?? '\n'
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') i++
+      else if (ch === '"') quoted = false
+    } else if (ch === '\r' || ch === '\n') {
+      if (text.slice(recordStart, i).trim()) {
+        counts['\t']! += recordTabs
+        records++
+      }
+      recordTabs = 0
+      recordStart = i + 1
+      fieldStart = true
+    } else if (ch in counts) {
+      if (ch === '\t') recordTabs++
+      else counts[ch]!++
+      fieldStart = true
+    } else {
+      quoted = fieldStart && ch === '"'
+      fieldStart = false
+    }
+  }
+  return ['\t', ';'].reduce((best, sep) => (counts[sep]! > counts[best]! ? sep : best), ',')
 }
 
 /**
