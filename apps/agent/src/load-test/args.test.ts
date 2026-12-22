@@ -4,6 +4,11 @@ import { numberFor, parseCallsArgs, roomPrefix, startDelayMs } from './calls.ts'
 import { main } from './main.ts'
 
 describe('load test command line', () => {
+  it('accepts a leading -- from pnpm and still validates the flags that follow', () => {
+    expect(parseLoadTestArgs(['--', '--calls', '5']).levels).toEqual([5])
+    expect(() => parseLoadTestArgs(['--', '--call', '5'])).toThrow(/Unknown flag "--call"/)
+  })
+
   it('names the typo and lists valid flags before a run can start', () => {
     expect(() => parseLoadTestArgs(['--call', '5'])).toThrow(/"--call".*--calls.*--help/)
     expect(() => parseLoadTestArgs(['-x'])).toThrow(/-x/)

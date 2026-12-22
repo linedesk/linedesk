@@ -59,7 +59,9 @@ export const usage = [
   ...Object.entries(flags).map(([name, value]) => (value ? `  ${name} ${value}` : `  ${name}`)),
 ].join('\n')
 
-export function parseLoadTestArgs(args: readonly string[]): LoadTestOptions {
+export function parseLoadTestArgs(argv: readonly string[]): LoadTestOptions {
+  // pnpm can pass its argument separator through to the script.
+  const args = argv[0] === '--' ? argv.slice(1) : argv
   for (const arg of args) {
     const isFlag = arg.startsWith('--') || /^-[a-z]/i.test(arg)
     if (isFlag && !Object.hasOwn(flags, arg))
