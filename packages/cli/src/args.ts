@@ -39,7 +39,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   return { words, options }
 }
 
-/** Options of the CLI itself, never part of an action's input. */
+/** CLI options. An action with its own URL field can also use --url. */
 export const GLOBAL_OPTIONS = new Set(['workspace', 'json', 'yes', 'help', 'url', 'raw'])
 
 /** A value from the command line: JSON when it reads as JSON (numbers, true, null, arrays, objects), else the text. */
@@ -68,7 +68,7 @@ export function actionInput(
     Object.assign(input, parsed)
   }
   for (const [name, raw] of options) {
-    if (GLOBAL_OPTIONS.has(name)) continue
+    if (GLOBAL_OPTIONS.has(name) && !(name === 'url' && stringFields.has(name))) continue
     const path = name.split('.')
     if (path.some(part => !part || part === '__proto__' || part === 'prototype' || part === 'constructor'))
       throw new Error(`not a field name: --${name}`)

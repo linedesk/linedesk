@@ -27,6 +27,11 @@ describe('actionInput', () => {
     ])
     expect(actionInput(options)).toEqual({ a: 1, patch: { name: 'Mike' }, done: true })
   })
+  it('forwards --url only for actions that declare a text URL field', () => {
+    const { options } = parseArgs(['--url', 'https://example.org'])
+    expect(actionInput(options, new Set(['url']))).toEqual({ url: 'https://example.org' })
+    expect(actionInput(options)).toEqual({})
+  })
   it('keeps a field the schema types as text as text', () => {
     const { options } = parseArgs(['--phone', '5035550100', '--count', '3'])
     expect(actionInput(options, new Set(['phone']))).toEqual({ phone: '5035550100', count: 3 })
