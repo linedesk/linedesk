@@ -135,7 +135,7 @@ services:
   # on LIVEKIT_BIND_IP (default 127.0.0.1; 0.0.0.0 on a server).
   redis:
     <<: *service
-    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9.2.1-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
     # Only LiveKit reaches it (SIP and egress run in LiveKit's network): egress requests on it carry the
     # recording store's keys, and Redis has no password.
     # LiveKit keeps the SIP trunks and dispatch rules here (setup-sip): without a volume, a deploy that recreates
@@ -154,7 +154,7 @@ services:
 
   livekit:
     <<: *service
-    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     # Starts only once Valkey answers. After a reboot Valkey is still loading its data; LiveKit used to exit on that,
     # and Docker then restarted it just as it brought back livekit-sip and livekit-egress, which share this network.
     # Joining a network that is restarting fails, Docker gives up, and no call came in until SIP was started by hand.
@@ -218,7 +218,7 @@ services:
 
   livekit-sip:
     <<: *service
-    image: livekit/sip:v1.23.0@sha256:26b5e320482c48d999073dfaf830666b1a312ad0f97d35ae67bd499659b9834e
+    image: livekit/sip:v1.29.0@sha256:526ac7e316fcb154144db42c94b0bbee61beda6a5b258beed99e6cfd709f3db0
     network_mode: "service:livekit" # so it reaches LiveKit media on the advertised node IP
     user: "1000:1000"
     security_opt: [no-new-privileges:true]
@@ -358,7 +358,7 @@ services:
   # Egress runs as uid 1001 and a new volume belongs to root: hand the directory over once. The API runs
   # as the same uid, so it can delete recordings egress wrote.
   recordings-init:
-    image: busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
     profiles: [recording]
     command: ["chown", "1001:0", "/recordings"]
     volumes: ["recordings:/recordings"]
