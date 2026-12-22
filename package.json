@@ -30,9 +30,9 @@
     "linedesk": "node --disable-warning=ExperimentalWarning packages/cli/bin/linedesk.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
-    "turbo": "^2.11.14",
-    "typescript": "^7.0.2"
+    "@biomejs/biome": "2.6.11",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2"
   },
   "pnpm": {
     "overrides": {
