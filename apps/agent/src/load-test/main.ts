@@ -24,7 +24,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { runScript } from '../env.ts'
-import { callsArgs, type LoadTestOptions, parseLoadTestArgs } from './args.ts'
+import { callsArgs, type LoadTestOptions, parseLoadTestArgs, usage } from './args.ts'
 import type { CallResult } from './calls.ts'
 import {
   abortReasons,
@@ -326,8 +326,12 @@ async function raiseLimits(o: LoadTestOptions): Promise<Limits> {
   return before
 }
 
-async function main() {
-  const o = parseLoadTestArgs(process.argv.slice(2))
+export async function main(argv: readonly string[]) {
+  if (argv.includes('--help')) {
+    console.log(usage)
+    return
+  }
+  const o = parseLoadTestArgs(argv)
   const run = crypto.randomUUID().replaceAll('-', '').slice(0, 8)
   console.log(
     o.remote
@@ -396,4 +400,4 @@ async function main() {
   if (levels.length) console.log(`\n${formatSummaries(levels)}`)
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) runScript(main)
+if (process.argv[1] === fileURLToPath(import.meta.url)) runScript(() => main(process.argv.slice(2)))

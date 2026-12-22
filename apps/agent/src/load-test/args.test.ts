@@ -1,8 +1,32 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { callsArgs, defaultCallerMemory, parseLoadTestArgs } from './args.ts'
 import { numberFor, parseCallsArgs, roomPrefix, startDelayMs } from './calls.ts'
+import { main } from './main.ts'
 
 describe('load test command line', () => {
+  it('accepts a leading -- from pnpm and still validates the flags that follow', () => {
+    expect(parseLoadTestArgs(['--', '--calls', '5']).levels).toEqual([5])
+    expect(() => parseLoadTestArgs(['--', '--call', '5'])).toThrow(/Unknown flag "--call"/)
+  })
+
+  it('names the typo and lists valid flags before a run can start', () => {
+    expect(() => parseLoadTestArgs(['--call', '5'])).toThrow(/"--call".*--calls.*--help/)
+    expect(() => parseLoadTestArgs(['-x'])).toThrow(/-x/)
+    expect(() => parseLoadTestArgs(['--phone', '--remtoe'])).toThrow(/--remtoe/)
+  })
+
+  it('prints usage before validating remote options or starting Docker', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await main(['--remote', '--help'])
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('Usage: pnpm --filter @linedesk/agent load-test'))
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('--calls 1,5,10'))
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('--remote'))
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('keeps the defaults of a run without a phone', () => {
     expect(parseLoadTestArgs([])).toMatchObject({
       levels: [1, 5, 10],
