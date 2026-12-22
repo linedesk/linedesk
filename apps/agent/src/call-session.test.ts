@@ -1,6 +1,7 @@
 import { initializeLogger } from '@livekit/agents'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { DEMO_LINE_LANGUAGES, demoLines, LANGUAGES, spokenLines, voiceSpeaks } from '@linedesk/actions'
+import { CallLog, finalizeCall, finishCall } from './call-log.ts'
 import { callLimitOf, callOrigin, startCall, TEST_CALL_LIMIT_MS } from './call-session.ts'
 import { configFromEnv } from './config.ts'
 import { callLanguagesOf, callVoicesOf, createPipeline, deepgramChoice } from './pipeline.ts'
@@ -519,4 +520,104 @@ test("the team's texts are in the language the call is answered in: the assistan
   expect(await team({ ...row, languages: { main: 'en', mode: 'english', allowed: [] } }, 'de')).toBe('en')
   // No assistant: the workspace language.
   expect(await team(null, 'fr')).toBe('fr')
+})
+
+test('call.finish forwards both held and named, and handles older API responses without named or data', async () => {
+  const finishWith = async (data: unknown) => {
+    const api = {
+      run: async (def: { name: string }) =>
+        def.name === 'call.finish'
+          ? { data }
+          : { data: { callId: 'c', workspaceId: 'ws_1', assistant: null, contact: null } },
+    } as never
+    const call = await startCall(api, { kind: 'phone', from: '+15035550191', to: '+15035550142' })
+    return call.finish({ summary: 's', outcome: 'message', urgency: 'normal' })
+  }
+  expect(await finishWith({ held: true, named: true })).toEqual({ held: true, named: true })
+  expect(await finishWith({ held: true, named: false })).toEqual({ held: true })
+  expect(await finishWith({ held: true })).toEqual({ held: true })
+  expect(await finishWith({ held: false, named: true })).toEqual({ held: false, named: true })
+  expect(await finishWith(undefined)).toEqual({ held: false })
+})
+
+test('after-call finalization sends previous.callerName only when call.finish reported naming the contact', async () => {
+  const runFlow = async (named: boolean) => {
+    const finalized: unknown[] = []
+    const api = {
+      run: async (def: { name: string }, input: unknown) => {
+        if (def.name === 'call.start')
+          return {
+            data: {
+              callId: 'call_1',
+              workspaceId: 'ws_1',
+              assistant: null,
+              contact: { id: 'ct_1', phone: '+15035550191', name: null },
+            },
+          }
+        if (def.name === 'call.finish') return { data: { held: true, named } }
+        if (def.name === 'call.correctTranscript')
+          return {
+            data: {
+              status: 'updated',
+              lines: [
+                { speaker: 'agent', text: 'How can I help?' },
+                { speaker: 'caller', text: 'This is Ho, my sink is leaking.' },
+              ],
+            },
+          }
+        if (def.name === 'call.finalize') finalized.push(input)
+        return { data: undefined }
+      },
+    } as never
+    const call = await startCall(api, { kind: 'phone', from: '+15035550191', to: '+15035550142' })
+    const log = new CallLog(call)
+    log.record('agent', 'How can I help?')
+    log.record('caller', 'This is Oh, my sink is leaking.')
+    const noWait = { wait: async () => {} }
+    const complete = vi
+      .fn()
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          title: 'Sink leak',
+          summary: 'Oh reported a sink leak.',
+          outcome: 'callback',
+          urgency: 'normal',
+          action_items: ['Call back'],
+          caller_name: 'Oh',
+        }),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          title: 'Sink leak',
+          summary: 'Ho reported a sink leak.',
+          outcome: 'callback',
+          urgency: 'normal',
+          action_items: ['Call back'],
+          caller_name: 'Ho',
+        }),
+      )
+    const finished = await finishCall(call, log, complete, noWait, true)
+    await finalizeCall(call, log, complete, finished, true, noWait)
+    return { finished, finalized }
+  }
+
+  const whenNamed = await runFlow(true)
+  expect(whenNamed.finished).toMatchObject({ held: true, named: true })
+  expect(whenNamed.finalized).toEqual([
+    expect.objectContaining({
+      callId: 'call_1',
+      callerName: 'Ho',
+      previous: expect.objectContaining({ callerName: 'Oh' }),
+    }),
+  ])
+
+  const whenNotNamed = await runFlow(false)
+  expect(whenNotNamed.finished).toMatchObject({ held: true, named: false })
+  expect(whenNotNamed.finalized).toEqual([
+    expect.objectContaining({
+      callId: 'call_1',
+      callerName: 'Ho',
+      previous: expect.not.objectContaining({ callerName: expect.anything() }),
+    }),
+  ])
 })
