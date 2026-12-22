@@ -186,3 +186,13 @@ describe('planSummary', () => {
     expect(planSummary(gb, 'GB')).toContain('row 2 ((503) 555-0142: not a valid number). Numbers outside the United Kingdom need + and the country code.')
   })
 })
+
+it('retains contacts whose notes resemble headers when the phone field needs manual mapping', () => {
+  const contactRows = [
+    ['Demo', '5035550142', 'Mobile after 5'],
+    ['Sample', '5035550199', 'Weekdays'],
+  ]
+  const header = ['Name', 'Direct line', 'Note']
+  const table = tableOf([header, ...contactRows])
+  expect(table).toEqual({ header, data: contactRows, firstRow: 2 })
+})
