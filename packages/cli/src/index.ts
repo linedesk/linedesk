@@ -1,6 +1,7 @@
 // `linedesk`: everything the web app does, from a terminal, with a personal API key (docs/api.md, LIN-339). Actions
 // run through POST /v1/actions/<name>, the app's one write path; reads through the GET routes a key may use.
 import { createInterface } from 'node:readline/promises'
+import { Writable } from 'node:stream'
 import { actionInput, parseArgs, type Parsed } from './args.ts'
 import { type Config, normalizeUrl, readConfig, removeConfig, writeConfig } from './config.ts'
 
@@ -172,7 +173,7 @@ async function get(config: Config, path: string, parsed: Parsed, io: Io) {
   if (!path.startsWith('/v1/')) throw new Failure('the path starts with /v1/, as in /v1/admin/overview')
   const res = await request(config, 'GET', path)
   if (parsed.options.get('raw') === true && res.ok) {
-    process.stdout.write(new Uint8Array(await res.arrayBuffer()))
+    await res.body?.pipeTo(Writable.toWeb(process.stdout), { preventClose: true, preventAbort: true })
     return
   }
   show(io, await json(res))
