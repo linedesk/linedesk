@@ -27,6 +27,7 @@ import { Button, cx, Icon } from './kit.tsx'
 import './form.css'
 import { useT } from '@linedesk/i18n/react'
 import { NO_PASSWORD_MANAGER } from './passwordManager.ts'
+import { keysText } from './keyLabels.ts'
 
 export { type HelpContent, HelpTip } from './HelpTip.tsx'
 
@@ -424,7 +425,7 @@ export function SaveBar({ dirty, saving, onCancel, disabled, label, note }: Save
         variant="primary"
         disabled={saving || disabled}
         shortcut={['⌘', 'S']}
-        title={t('common.action.saveWithKey', { key: '⌘S' })}
+        title={t('common.action.saveWithKey', { key: keysText('⌘S') })}
       >
         {saving ? t('common.action.saving') : (label ?? t('common.action.save'))}
       </Button>

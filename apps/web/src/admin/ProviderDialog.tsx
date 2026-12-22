@@ -53,6 +53,7 @@ import { testedAgo } from './providerStatus.ts'
 import { TryOut, tryKindOf } from './TryOut.tsx'
 import { i18n } from '../i18n/index.tsx'
 import { FoldOut } from '../ui/FoldOut.tsx'
+import { keysText } from '../ui/keyLabels.ts'
 
 /** A value that comes from the server's settings: a small server icon, the rest in its tooltip. */
 export function ServerSet() {
@@ -332,9 +333,9 @@ export function ProviderDialog(props: Props) {
                 disabled={busy || (dirty && !canStore)}
                 title={
                   dirty
-                    ? t('admin.providerDialog.saveTip', { key: '⌘S' })
+                    ? t('admin.providerDialog.saveTip', { key: keysText('⌘S') })
                     : configured
-                      ? t('admin.providerDialog.testAgainTip', { key: '⌘S' })
+                      ? t('admin.providerDialog.testAgainTip', { key: keysText('⌘S') })
                       : undefined
                 }
               >

@@ -1,6 +1,7 @@
 // Replaces the inbox header while calls are selected: what is selected and what can be done with it.
 import { Button } from '../ui/kit.tsx'
 import { useT } from '@linedesk/i18n/react'
+import { keysText } from '../ui/keyLabels.ts'
 
 export type BulkActions = {
   count: number
@@ -94,7 +95,7 @@ export function BulkBar(b: BulkActions) {
           variant="ghost"
           icon="more"
           aria-label={t('inbox.action.allCommands')}
-          title={t('common.withKey', { label: t('inbox.action.allCommands'), key: '⌘ K' })}
+          title={t('common.withKey', { label: t('inbox.action.allCommands'), key: keysText('⌘ K') })}
           onClick={b.onCommands}
         />
         <Button

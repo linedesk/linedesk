@@ -26,6 +26,7 @@ import { Button } from '../ui/kit.tsx'
 import { EditButton, List, ListEmpty, ListRow } from '../ui/list.tsx'
 import type { Undoable } from './CallEmails.tsx'
 import { Section } from './fields.tsx'
+import { keysText } from '../ui/keyLabels.ts'
 
 const PROBLEM_TEXT: Record<TextTemplateProblem, MessageKey> = {
   nameMissing: msg('settings.assistant.texts.problem.nameMissing'),
@@ -295,7 +296,12 @@ function TextEditor({
         >
           {t('common.action.cancel')}
         </Button>
-        <Button size="sm" variant="primary" onClick={submit} title={t('common.action.saveWithKey', { key: '⌘↵' })}>
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={submit}
+          title={t('common.action.saveWithKey', { key: keysText('⌘↵') })}
+        >
           {t('common.action.save')}
         </Button>
       </div>
