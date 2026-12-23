@@ -258,7 +258,7 @@ function recurrenceDates(
   lastDate: string,
   budget: OccurrenceBudget,
 ): string[] {
-  const freq = rule.FREQ ?? ''
+  const freq = rule.FREQ?.toUpperCase() ?? ''
   const interval = wholeNumber(rule.INTERVAL, 1, MAX_INTERVAL) ?? 1
   const count = wholeNumber(rule.COUNT, 0, MAX_COUNT) ?? Number.POSITIVE_INFINITY
   const ruleUntil = /^\d{8}/.test(rule.UNTIL ?? '')

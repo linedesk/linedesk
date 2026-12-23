@@ -481,6 +481,15 @@ describe('iCalendar', () => {
     ])
   })
 
+  test.each(['WEEKLY', 'weekly', 'Weekly'])('FREQ=%s blocks only the weekly occurrences', freq => {
+    const series = event('weekly', '20300101T100000Z', '20300101T110000Z', [`RRULE:FREQ=${freq};COUNT=2`])
+    const window = { start: '2030-01-01T00:00:00Z', end: '2030-01-15T00:00:00Z' }
+    expect(busyOf(series, window)).toEqual([
+      { start: '2030-01-01T10:00:00.000Z', end: '2030-01-01T11:00:00.000Z' },
+      { start: '2030-01-08T10:00:00.000Z', end: '2030-01-08T11:00:00.000Z' },
+    ])
+  })
+
   test('weekly with INTERVAL: weeks start on WKST, Monday when it is missing (RFC 5545 3.8.5.3)', () => {
     const series = (rule: string) =>
       [
