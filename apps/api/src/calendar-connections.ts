@@ -43,7 +43,7 @@ import {
 import { and, asc, eq, lt, ne } from 'drizzle-orm'
 import { ensureAppointmentType, timeZoneOf } from './bookings.ts'
 import type { Actor } from './context.ts'
-import { db } from './db.ts'
+import { ownCommitDb } from './db.ts'
 import {
   type Handler,
   type HandlerCtx,
@@ -215,9 +215,12 @@ function rejectCalendarError(e: unknown): never {
   throw e
 }
 
-/** Marks a connection whose grant the provider refused; outside the action's transaction, so it sticks when the action is rejected. */
+/**
+ * Marks a connection whose grant the provider refused, on ownCommitDb: it sticks when the action is rejected, and never
+ * waits for the main pool while the action's transaction holds a connection of it.
+ */
 async function markNeedsReconnect(connectionId: string, reason: string) {
-  await db
+  await ownCommitDb
     .update(calendar_connections)
     .set({ status: 'needs_reconnect', last_error: reason })
     .where(eq(calendar_connections.id, connectionId))
