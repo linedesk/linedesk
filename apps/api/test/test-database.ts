@@ -2,6 +2,7 @@
 // dropped afterwards, so parallel runs (several checkouts, one Postgres) cannot disturb each other.
 // Its name starts with a base name that must end in `_test`: the database of TEST_DATABASE_URL,
 // or the one of DATABASE_URL with `_test` appended. The dev database is never touched.
+import { join } from 'node:path'
 import { createDb } from '@linedesk/db'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 
@@ -77,7 +78,7 @@ export async function createTestDatabase(url: string) {
   await onServer(url, pool => pool.query(`create database "${name}"`))
   const { db, pool } = createDb(url)
   try {
-    await migrate(db, { migrationsFolder: new URL('../../../packages/db/migrations', import.meta.url).pathname })
+    await migrate(db, { migrationsFolder: join(import.meta.dirname, '../../../packages/db/migrations') })
   } finally {
     await pool.end()
   }

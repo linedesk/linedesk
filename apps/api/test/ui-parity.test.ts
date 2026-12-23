@@ -83,7 +83,7 @@ describe('every action a person runs in the app has a personal-key path', () => 
 
 /** The /v1 paths the web app's sources call, as route patterns (`${…}` → `:x`, no query). */
 function webRoutes(): string[] {
-  const root = new URL('../../web/src', import.meta.url).pathname
+  const root = join(import.meta.dirname, '../../web/src')
   const files: string[] = []
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
