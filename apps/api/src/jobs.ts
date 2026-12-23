@@ -1,6 +1,7 @@
 // Background jobs with pg-boss, in the API process: its tables live in the `pgboss` schema of the
 // same database, so self-hosting needs nothing extra. Several API replicas share the work.
 // JOBS_ENABLED=false: this process only queues jobs and runs none (another replica does them).
+// JOBS_LISTEN_NOTIFY=false: workers poll instead of LISTEN/NOTIFY (for PgBouncer transaction pooling).
 import { runCountryCoverageRefresh } from './country-coverage-refresh.ts'
 import { checkPartnerKeys } from './partner-keys.ts'
 import { checkSenderDomains } from './partner-sender.ts'
@@ -11,6 +12,7 @@ import { BillingSetupError } from '@linedesk/billing'
 import { calls, type Tx } from '@linedesk/db'
 import { lt, sql } from 'drizzle-orm'
 import { fromDrizzle, PgBoss } from 'pg-boss'
+import { enableQueueNotify, listensNotify, queueNotifyOptions } from './job-notify.ts'
 import { notifyAssigned } from './assign-notifications.ts'
 import { sendBookingConfirmation } from './booking-confirmation.ts'
 import { notifyCallFinished } from './call-notifications.ts'
@@ -580,10 +582,13 @@ export function startJobs(env: Env = process.env): Promise<PgBoss> {
 const worksHere = (env: Env) => env.JOBS_ENABLED !== 'false'
 
 function newQueue(env: Env): PgBoss {
+  const workHere = worksHere(env)
   const instance = new PgBoss({
     connectionString: env.DATABASE_URL!,
     schema: 'pgboss',
-    ...(worksHere(env) ? {} : { supervise: false, schedule: false }),
+    // Workers wake on insert instead of polling every queue every 2 s (see job-notify.ts).
+    ...queueNotifyOptions(env, workHere),
+    ...(workHere ? {} : { supervise: false, schedule: false }),
   })
   instance.on('error', error => console.error('jobs:', error))
   return instance
@@ -656,6 +661,8 @@ async function startQueue(instance: PgBoss, env: Env): Promise<PgBoss> {
   await instance.createQueue(WEBHOOK_DELIVER, { retryLimit: WEBHOOK_ATTEMPTS - 1, retryDelay: 60, retryBackoff: true })
   await instance.createQueue(APP_PUSH, { retryLimit: APP_PUSH_ATTEMPTS - 1, retryDelay: 60, retryBackoff: true })
   await instance.createQueue(APP_PUSH_SWEEP)
+  // Existing installs already have queue rows, and createQueue keeps their notify flag: update them all.
+  if (listensNotify(env)) await enableQueueNotify(instance)
   if (workHere) await runJobs(emailsKeyedByJob(instance), env)
   boss = instance
   return instance
