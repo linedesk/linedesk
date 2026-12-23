@@ -37,6 +37,13 @@ describe('parseCsv', () => {
 })
 
 describe('guessColumns', () => {
+  it.each(['E-mail 1 - Label', 'Email 1 - Type'])('skips %s so the address reaches the contact', label => {
+    const columns = guessColumns(['Phone', label, 'E-mail 1 - Value', 'E-mail 2 - Value'])
+    expect(columns).toEqual(['phone', 'skip', 'email', 'skip'])
+    const plan = planImport([['5035550142', 'Work', 'work@example.test', 'other@example.test']], columns, [])
+    expect(plan.rows).toEqual([{ phone: '+15035550142', email: 'work@example.test' }])
+  })
+
   it('maps common headers; phone may be several columns, other fields their first column; the rest skipped', () => {
     expect(
       guessColumns([
