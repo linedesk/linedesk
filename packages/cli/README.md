@@ -68,7 +68,7 @@ pnpm linedesk call.markDone --callId call_123
 pnpm linedesk contact.create --phone +15035550100 --name "Brightwater Plumbing & Heating"
 ```
 
-- Values that read as JSON (`123`, `true`, `false`, `null`, arrays, objects) are parsed automatically, except fields typed strictly as strings in the schema, which stay strings (so values like phone numbers keep their text form).
+- Values that read as JSON (`123`, `true`, `false`, `null`, arrays, objects) are parsed automatically, except for text fields, which stay strings. If a text field also accepts `null`, use `--company null` to clear it or `--json '{"company":"null"}'` to send the word `null`.
 - A standalone `--flag` with no value sets `true`. Use `--` before any word that starts with `--`.
 
 ### Dotted fields and `--json`
