@@ -74,7 +74,12 @@ export function createGraphMail({
           },
         ),
       ),
-    ).then(ids => new Set(ids.filter(Boolean))))
+    )
+      .then(ids => new Set(ids.filter(Boolean)))
+      .catch(error => {
+        skipped = undefined
+        throw error
+      }))
 
   return {
     name: 'microsoft',
