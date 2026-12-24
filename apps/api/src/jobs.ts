@@ -69,6 +69,14 @@ import { pruneSyncDeletes } from './poll-sync.ts'
 
 type Env = Record<string, string | undefined>
 
+/**
+ * Delayed jobs and failed-job retries are inserted with a future `start_after`, and pg-boss sends no notify for them:
+ * a notify-enabled worker only finds them on its next poll (30 s by default). Latency-sensitive queues poll every
+ * 5 s instead; the rest keep the 30 s backstop. `JOBS_LISTEN_NOTIFY=false` turns both off (2 s polling everywhere).
+ */
+const NOTIFY_POLL_SECONDS = 5
+const POLL_SOON = { notifyPollingIntervalSeconds: NOTIFY_POLL_SECONDS } as const
+
 export const RECORDING_CLEANUP = 'recordings.cleanup'
 /** Every day at 03:17 UTC: quiet hours for US businesses. */
 const RECORDING_CLEANUP_CRON = '17 3 * * *'
@@ -261,19 +269,19 @@ async function runJobs(instance: PgBoss, env: Env) {
   await instance.work<RecordingFile>(RECORDING_FILE_DELETE, async ([job]) => {
     await (await recordingStoreCache(db, env)(job!.data.store)).delete(job!.data.key)
   })
-  await instance.work<{ callId: string }>(CALL_NOTIFY, async ([job]) => {
+  await instance.work<{ callId: string }>(CALL_NOTIFY, POLL_SOON, async ([job]) => {
     const result = await notifyCallFinished(db, emailSender, job!.data.callId)
     // Nothing went out (mail server down?): fail, so pg-boss tries again later.
     if (result.failed && !result.sent) throw new Error(`no call email could be sent (${result.failed} failed)`)
     return result
   })
-  await instance.work<{ callId: string; kind: PushKind }>(CALL_PUSH, async ([job]) => {
+  await instance.work<{ callId: string; kind: PushKind }>(CALL_PUSH, POLL_SOON, async ([job]) => {
     const result = await notifyCallPush(db, pushSender(), job!.data.callId, job!.data.kind)
     // Nothing went out (push services unreachable?): fail, so pg-boss tries again shortly.
     if (result.failed && !result.sent) throw new Error(`no push could be sent (${result.failed} failed)`)
     return result
   })
-  await instance.work<{ eventId: string }>(CALL_ASSIGNED, async ([job]) => {
+  await instance.work<{ eventId: string }>(CALL_ASSIGNED, POLL_SOON, async ([job]) => {
     const result = await notifyAssigned(db, emailSender, pushSender(), job!.data.eventId)
     if (result.email === 'failed' && !result.push?.sent)
       throw new Error('the assignment notification could not be sent')
@@ -304,7 +312,7 @@ async function runJobs(instance: PgBoss, env: Env) {
       emailSender.send({ to, ...workspaceDeletedEmail(content, undefined, locale) }),
     )
   })
-  await instance.work<{ bookingId: string }>(BOOKING_CONFIRM, async ([job]) =>
+  await instance.work<{ bookingId: string }>(BOOKING_CONFIRM, POLL_SOON, async ([job]) =>
     sendBookingConfirmation(db, emailSender, job!.data.bookingId),
   )
   // No language model set up: nothing to do, and no retry. A failed request (provider down) is retried.
@@ -340,7 +348,7 @@ async function runJobs(instance: PgBoss, env: Env) {
       )
     return { released: !!released }
   }
-  await instance.work<{ callId: string }>(CALL_RELEASE, async ([job]) => releaseCall(job!.data.callId))
+  await instance.work<{ callId: string }>(CALL_RELEASE, POLL_SOON, async ([job]) => releaseCall(job!.data.callId))
   await instance.schedule(NUMBER_REQUEST_REFRESH, NUMBER_REQUEST_REFRESH_CRON)
   await instance.work(NUMBER_REQUEST_REFRESH, async () => (await import('./number-requests.ts')).refreshOpenRequests())
   await runNumberRequestNoticeJobs(instance, emailSender)
@@ -364,7 +372,7 @@ async function runJobs(instance: PgBoss, env: Env) {
   })
   // The next try of an outbound call that did not reach the person (outbound-retry.ts). Loaded when it runs, like the
   // sign-up sweep: outbound-call.ts pulls in the handler context. Never retried: a try may have rung already.
-  await instance.work<RetryJob>(OUTBOUND_RETRY, async ([job]) => {
+  await instance.work<RetryJob>(OUTBOUND_RETRY, POLL_SOON, async ([job]) => {
     const { runOutboundRetry } = await import('./outbound-retry.ts')
     const { startDial } = await import('./outbound-call.ts')
     return {
@@ -375,7 +383,7 @@ async function runJobs(instance: PgBoss, env: Env) {
   })
   await instance.work<{ checkId: string }>(
     FORWARDING_CHECK,
-    { localConcurrency: FORWARDING_CHECK_WORKERS },
+    { localConcurrency: FORWARDING_CHECK_WORKERS, ...POLL_SOON },
     async ([job]) => ({
       status: await runForwardingCheck(job!.data.checkId),
     }),
@@ -489,13 +497,16 @@ async function runJobs(instance: PgBoss, env: Env) {
   await instance.schedule(WEBHOOK_CLEANUP, WEBHOOK_CLEANUP_CRON)
   await instance.work(WEBHOOK_CLEANUP, async () => ({ cleared: await clearOldPayloads(db) }))
   // Several at once, so a few slow endpoints (each up to the 10 s timeout) do not hold up everyone's deliveries.
-  await instance.work<{ deliveryId: string }>(WEBHOOK_DELIVER, { localConcurrency: WEBHOOK_WORKERS }, async ([job]) => {
+  await instance.work<{ deliveryId: string }>(
+    WEBHOOK_DELIVER,
+    { localConcurrency: WEBHOOK_WORKERS, ...POLL_SOON },
+    async ([job]) => {
     const outcome = await attemptAnyDelivery(db, job!.data.deliveryId, env)
     if (outcome === 'retry') throw new Error(`webhook delivery ${job!.data.deliveryId} failed; retrying`)
     return { outcome }
   })
   // No transaction around it: the push claims itself and saves each step in short ones (app-pushes.ts).
-  await instance.work<{ pushId: string }>(APP_PUSH, { localConcurrency: APP_PUSH_WORKERS }, async ([job]) => {
+  await instance.work<{ pushId: string }>(APP_PUSH, { localConcurrency: APP_PUSH_WORKERS, ...POLL_SOON }, async ([job]) => {
     const { pushId } = job!.data
     let waitSec: number | undefined
     const outcome = await attemptAppPush(pushId, undefined, undefined, sec => (waitSec = sec))
