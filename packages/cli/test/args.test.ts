@@ -34,6 +34,10 @@ describe('actionInput', () => {
   it('refuses field names that would reach the prototype', () => {
     expect(() => actionInput(parseArgs(['--__proto__.x', '1']).options)).toThrow(/not a field name/)
   })
+  it('refuses --json without a value instead of ignoring it', () => {
+    const { options } = parseArgs(['--id', 'c_1', '--json'])
+    expect(() => actionInput(options)).toThrow(/--json requires a JSON object/)
+  })
   it('refuses --json that is not an object', () => {
     expect(() => actionInput(parseArgs(['--json', '[1]']).options)).toThrow(/JSON object/)
   })

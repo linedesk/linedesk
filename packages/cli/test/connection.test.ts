@@ -69,3 +69,29 @@ describe('--help', () => {
     }
   })
 })
+
+describe('--json input', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+  it('refuses a missing JSON value without sending an action', async () => {
+    vi.stubEnv('LINEDESK_URL', 'https://linedesk.example.com')
+    vi.stubEnv('LINEDESK_API_KEY', 'ldp_test')
+    const action = {
+      name: 'call.markDone',
+      description: 'Mark a call done',
+      input: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    }
+    const calls: string[] = []
+    vi.stubGlobal('fetch', async (_url: string, init?: { method?: string }) => {
+      calls.push(init?.method ?? 'GET')
+      return new Response(JSON.stringify({ actions: [action] }), { status: 200 })
+    })
+    const err: string[] = []
+    const code = await main(['call.markDone', '--id', 'c_1', '--json'], { out: () => {}, err: t => err.push(t) })
+    expect(code).toBe(1)
+    expect(err.join('\n')).toContain('--json requires a JSON object')
+    expect(calls).not.toContain('POST')
+  })
+})

@@ -61,6 +61,7 @@ export function actionInput(
   stringFields: ReadonlySet<string> = new Set(),
 ): Record<string, unknown> {
   const base = options.get('json')
+  if (base === true) throw new Error('--json requires a JSON object')
   const input: Record<string, unknown> = {}
   if (typeof base === 'string') {
     const parsed = JSON.parse(base) as unknown
