@@ -295,22 +295,33 @@ export function currencyOptions(viewer?: JobValueCurrency | null): SelectOption<
 }
 
 /**
- * What was typed → minor units of the currency: "380", "$1,250.50", "€90", "R$ 90" → cents; "¥5,000" → 5000 (JPY
+ * "1,250.50" and "1.250,50". No currency here has three decimals, so three digits after a separator are thousands.
+ * Not read by the UI language: a German business may use the English UI. Groups of two are Indian ("₹1,50,000").
+ */
+const AMOUNTS = [
+  /^(\d+|[1-9]\d{0,2}(?:,\d{2,3})*,\d{3})(?:\.(\d{1,2}))?$/,
+  /^(\d+|[1-9]\d{0,2}(?:\.\d{2,3})*\.\d{3})(?:,(\d{1,2}))?$/,
+]
+
+/**
+ * What was typed → minor units of the currency: "380", "$1,250.50", "12,50 €", "R$ 90" → cents; "¥5,000" → 5000 (JPY
  * has no decimals, so "5000.5" is not a value there); "" → null (clears it); anything else → undefined.
  */
 export function parseMoney(text: string, currency: JobValueCurrency = 'USD'): number | null | undefined {
   if (text.trim() === '') return null
-  // A symbol or code around the number ("$", "¥", "R$", "CHF", "kr") and thousands separators go.
-  const cleaned = text.replace(/[\p{Sc},\s]/gu, '').replace(/^[a-z]{1,3}|[a-z]{1,3}$/gi, '')
-  const digits = currencyDigits(currency)
-  const number = digits === 0 ? /^\d+$/ : /^\d+(\.\d{1,2})?$/
-  if (!number.test(cleaned)) return undefined
-  return toMinorUnits(Number(cleaned), currency)
+  // A symbol or code around the number ("$", "¥", "R$", "CHF", "kr") goes, and the comma of a half-typed "1,".
+  const cleaned = text
+    .replace(/[\p{Sc}\s]/gu, '')
+    .replace(/^[a-z]{1,3}|[a-z]{1,3}$/gi, '')
+    .replace(/[.,]$/, '')
+  const [, whole, decimals] = AMOUNTS.map(a => a.exec(cleaned)).find(m => m !== null) ?? []
+  if (whole === undefined || (decimals !== undefined && currencyDigits(currency) === 0)) return undefined
+  return toMinorUnits(Number(`${whole.replace(/[.,]/g, '')}.${decimals ?? 0}`), currency)
 }
 
 /** Minor units → the amount as it is typed in the field: 35050 USD → "350.5", 5000 JPY → "5000"; null → "". */
 export const moneyText = (cents: number | null, currency: JobValueCurrency) =>
-  cents === null ? '' : String(fromMinorUnits(cents, currency))
+  cents === null ? '' : fmt().number(fromMinorUnits(cents, currency), { useGrouping: false })
 
 // --- Export --------------------------------------------------------------------------------------
 
