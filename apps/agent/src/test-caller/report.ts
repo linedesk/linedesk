@@ -1,10 +1,11 @@
 // The report of a call test, from what the business's side recorded: transcript, summary,
 // pass/fail per check, and how quickly the assistant answered.
+import { lstat, writeFile } from 'node:fs/promises'
 import type { CallTestFinding } from '@linedesk/actions'
-import { type AgentSetup, GREETING_TARGET_MS, type LatencySample } from './latency.ts'
-import type { Expectation, Scenario } from './scenarios.ts'
-import { promisesUrgent } from '../urgent-promise.ts'
 import { greetingAfterPickup, inOrder } from '../setup-timing.ts'
+import { promisesUrgent } from '../urgent-promise.ts'
+import { type AgentSetup, GREETING_TARGET_MS, type LatencySample } from './latency.ts'
+import type { CallTestMode, Expectation, Scenario } from './scenarios.ts'
 
 export type Check = { ok: boolean; label: string; detail: string }
 type Line = CallTestFinding['lines'][number]
@@ -267,6 +268,41 @@ export function greetingCheck(setup: AgentSetup | null): Check {
     ok: at !== undefined && at <= GREETING_TARGET_MS,
     label: 'greeting from pickup',
     detail: at === undefined ? 'not measured' : `${seconds(at)} (target ${seconds(GREETING_TARGET_MS)})`,
+  }
+}
+
+/** The machine-readable call result, with timings in milliseconds. */
+export function buildJsonReport(
+  scenario: string,
+  mode: CallTestMode,
+  checks: Check[],
+  callerLatency: LatencySample | null,
+  agentSetup: AgentSetup | null,
+) {
+  return { scenario, mode, checks, callerLatency, agentSetup }
+}
+
+const reportExists = (path: string, cause?: unknown) =>
+  new Error(`JSON report already exists at ${path}; choose a new path`, { cause })
+
+/** Reject existing paths before starting a call, including directories and dangling symlinks. */
+export async function checkJsonReportPath(path: string): Promise<void> {
+  try {
+    await lstat(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw error
+  }
+  throw reportExists(path)
+}
+
+export async function writeJsonReport(path: string, report: ReturnType<typeof buildJsonReport>): Promise<void> {
+  try {
+    // Another process may have created the file while the call was running.
+    await writeFile(path, `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw reportExists(path, error)
+    throw error
   }
 }
 
