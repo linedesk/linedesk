@@ -12932,7 +12932,7 @@
     },
     "call.autoSummary.hungUp.title": {
       "by": "ai",
-      "out": "5481cfbebbd9377a1c1d216b2c3277c4405bfaf3b251d86a185212e44c972363",
+      "out": "f60fddc2154ca36ff63e1729b81ce812f775d55aff816774d3b0063c9837ac9c",
       "src": "0363ab3c7fc0064f0a910202ec73b281a6590661d162bb3438f4b6c80e4d80b5"
     },
     "call.autoSummary.missed.billing.billing_error": {
@@ -12947,7 +12947,7 @@
     },
     "call.autoSummary.missed.billing.level_not_allowed": {
       "by": "ai",
-      "out": "241d80ec8a0de256ab4cfd783ead1c0849787a7ceaad9f621944669e656bce64",
+      "out": "b4466d08b22d8ed73f6b0b3c4225e31d66d4898d9de012166db06d3600448c06",
       "src": "0429c8600f28f12439a65d6f99236023232f22d9d17aa55d3871cbccc43ece5b"
     },
     "call.autoSummary.missed.billing.no_balance": {
@@ -12957,12 +12957,12 @@
     },
     "call.autoSummary.missed.billing.number_unpaid": {
       "by": "ai",
-      "out": "b3c92a8d0aef84145f5ff24d9522597437da25b2dc97ed4ed13d6e6eaf67c4a3",
+      "out": "414d3e42cc5aec3641e62797576222bfdffc429080ded21134376177ae389842",
       "src": "77105452b8e3d342a9c64ca4a6d7a4a6f36543a820f4e7bb313a57bbf5dc29bb"
     },
     "call.autoSummary.missed.billing.too_many_calls": {
       "by": "ai",
-      "out": "f4e848fd5e33e5c4b19b7347b929c066fa7d3c4e3834ba52b5c76afbb9ec1dfb",
+      "out": "6c0f3ef1a9623f10b3068b9f4ac0d02b21099cab0a29c466baae28ffa7c4328c",
       "src": "a323c3cea99257b04519b5671c2525861855be20a731eed96c241e2baa5a4d05"
     },
     "call.autoSummary.missed.billing.usage_limit": {
@@ -12972,7 +12972,7 @@
     },
     "call.autoSummary.missed.busy": {
       "by": "ai",
-      "out": "7a8d4039dfe0f6167fee7120a82c45c287a9839528bf26f988d694267f6f7889",
+      "out": "947ad10914dae158028ef4a8dea3fd71517cc54e5be5882d2f78b61d8764e1f9",
       "src": "855d103bfba8530f1ec89f25ebbfc102f82c80ea306d95c2f129be3890680041"
     },
     "call.autoSummary.missed.callBack": {
@@ -13062,7 +13062,7 @@
     },
     "call.bar.notSpamTitle": {
       "by": "ai",
-      "out": "1b3d075fb04fa3636afe330612d41c50176765081c796e6b229c7614e05ce6ad",
+      "out": "e0ae7b7822592808a504d7c8ac9aeeb79e81aa8e91fbb9dfbe345ee8332fd837",
       "src": "6b1986f8b5e687c0f1abcf1891c3a5bbd0653c6d7d203ff43675bbb22ed1160e"
     },
     "call.bar.position": {
@@ -13102,7 +13102,7 @@
     },
     "call.booking.titleAndTime": {
       "by": "ai",
-      "out": "6cd8f2c935a7518c6f5859c8cbc7450f8bff321b454a0b3b55ce41b0a1afe456",
+      "out": "eb8ca06a7b25f15d4e8b27e8ae19d4b2d3e69abe62d4e4b7d5c1cea9b3e1cec6",
       "src": "6cd8f2c935a7518c6f5859c8cbc7450f8bff321b454a0b3b55ce41b0a1afe456"
     },
     "call.contact.addAddress": {
@@ -13167,7 +13167,7 @@
     },
     "call.contact.confirmTitle": {
       "by": "ai",
-      "out": "be029a566e9105acf059856763a475464bbfb9cc00a12ed5cebde5d98396a1c4",
+      "out": "7df56fee9c1cef0e8af8312d24473ce974a8d3ad394d61893cddab62baf1e188",
       "src": "4dbd2d2ed8d4f93a0b37535a28d7e7ed3f885813fbf563e293c8484bc783ce20"
     },
     "call.contact.copied": {
@@ -13237,7 +13237,7 @@
     },
     "call.contact.nameFromCaller": {
       "by": "ai",
-      "out": "cff349f46eb532c4446f7e86701a2f8d204f9260e75b0872158b23af1d5d571e",
+      "out": "1a18c81aa0dc6b136329905622fde31536f7320e8f2b0114c58772a9cce95557",
       "src": "2e7dae95fd78538b876537665d1c0a02621ee2eadc5426e7522bea3dfe93a187"
     },
     "call.contact.notLinked": {
@@ -13307,32 +13307,32 @@
     },
     "call.emailed.fallback.llm_failed": {
       "by": "ai",
-      "out": "8f03a0b69171c8b4f10c4d6b00d8bb88507d8323f18412a1e9fbfa572d499048",
+      "out": "3af36a0e43a5efaefe40551b9744285b17ebcf6a66470380228cf31e0005a0df",
       "src": "12454c0123092bc9d5739fded687db19fb24edbb1dbe9fedb0345c47f2ec728e"
     },
     "call.emailed.fallback.no_llm": {
       "by": "ai",
-      "out": "438fa190e22e8810fbc50a8b180598961757fbfe4d0365b5c59156efe4c5235b",
+      "out": "d4f529c6675e47263cbd0cd31e837a575edf86181e7dd957ddfb9faac2dd8773",
       "src": "c172f9428a223318d94cf741969a967309806aa48fddecc0ca7a6f8ade8ae748"
     },
     "call.emailed.fallback.nothing_fit": {
       "by": "ai",
-      "out": "f2adc0c699eb6392caa3ce9b6c24f9ca0d71c889968395069b3f65620f18d6e3",
+      "out": "0a9e114100aafaa8f5f2a7fc19fdb8214892c41e81a3502e24e58020b61d5dd7",
       "src": "76206308eabb64a11a325cab0816a0028733a13bd1ba68a92fff6e8545db65e4"
     },
     "call.emailed.fallback.other": {
       "by": "ai",
-      "out": "e9c8a84a4b679a47fd72b523c5d7643ff6d16de86ec4e85ea24cfc8bdbce521d",
+      "out": "b0387799ea084f871eee235cd6891abd1df9591276d0bcce82cad2ff4835ebb1",
       "src": "367eb81ff7913f46254676ae92b0caed25a4f912c191a279e83c65024b919a1d"
     },
     "call.emailed.nobody": {
       "by": "ai",
-      "out": "b6d574a22dcd3700f6de46bba83b5061e52d58236da24ac0b7e94b215f752ce7",
+      "out": "29d538e807617e12ba24117c6f3f416d9a6f0acbfa0b549c20e37cccb12629c9",
       "src": "21cf25d06a93dba74ca38963fa3e1ced32f4a67bc2f002fb056975d025d52516"
     },
     "call.emailed.title": {
       "by": "ai",
-      "out": "35805a11578becd20c1817f9760acc7aacfd2bccf532fa96702a8d184d6269da",
+      "out": "1bfca4615ff75836cceb326031855d86ea4aef09f8b1c53ee1834a03bf2b1f93",
       "src": "88b96b7e3686f2d298b66f4e5bb6b86722eed03487f305cdd5cd9578d714d3e3"
     },
     "call.emailed.to": {
@@ -13342,7 +13342,7 @@
     },
     "call.emailed.why": {
       "by": "ai",
-      "out": "21837112e3be44fb4d5218f74204b1e204cc1b938a44228809ece940792fe204",
+      "out": "287ebe2097ef2958e7f9559412fb87bddf393e92d5469e6cc57e7344fa9df1fb",
       "src": "8b0a59e958e16d5433ae1b870e196e536585a090ba7e7c359db91ae336d4d487"
     },
     "call.empty.hungUp": {
@@ -13372,12 +13372,12 @@
     },
     "call.evaluation.evaluateTitle": {
       "by": "ai",
-      "out": "4d10b104e845dc96e813bd23492bf75498e9980ec3c448ecbd93e957fd6dba28",
+      "out": "76f8c807373d55b8d5591b558d39272d16dca11c95364fcef9de01ec42128256",
       "src": "04172663907cee088e0a3ec39f2edfa7bd35dd041342c9b822441fb349300e22"
     },
     "call.evaluation.evaluating": {
       "by": "ai",
-      "out": "cad97779edca68171d4bb095a6e28fb1f7f48929b033a1f9b97a0ffd7f75c64c",
+      "out": "537b93a67832e247473d22dea153af33ec96287ae4f6dd2bc2a877f29efaa72a",
       "src": "790f801b070d563d310dc316e0708a5aac1a6594a06abc05faf4f350d3971532"
     },
     "call.evaluation.startFailed": {
@@ -13457,7 +13457,7 @@
     },
     "call.event.hungUpSilence": {
       "by": "ai",
-      "out": "f88132802e81ff5c2a4613ac1b3d241cdf47b266c815d67ee37c0a8dba7395b1",
+      "out": "fffcb52523c71593f056e3ecbf502cc5fb90abc962e97816aa01e6b6814ba6dd",
       "src": "f89e34e769fa62d04b3164243a3df54de02e2dc87e68c4603d84d60e2ada0f4f"
     },
     "call.event.lookedUp": {
@@ -13567,7 +13567,7 @@
     },
     "call.event.transfer.failed": {
       "by": "ai",
-      "out": "1d358b09244ef58291cb9a4a9a982f7c1a0186df33a09c845453d1bd7b0e75a8",
+      "out": "85b0ff6341a75a16c3d5a63a3b705f31004f20b674ea77778a314519ebee5717",
       "src": "609c165bd28a6b5635a1fa3c191dd59095fc35e1ae1598aee41cf24e949f174c"
     },
     "call.event.transfer.notAnswered": {
@@ -13627,12 +13627,12 @@
     },
     "call.header.version": {
       "by": "ai",
-      "out": "4abeacb73232b4a8973bac9d6504458d36eb1c6a205bcd8b73692051746a98f9",
+      "out": "1a995d6f866db39cdf727f6a7a0a1c6fefcf7a9eed701e50b00483b5dd9b4b03",
       "src": "c9baaea01d4e7149afa937456dc80d5a321d43568dc3a7265852a05aa038ca81"
     },
     "call.header.versionTitle": {
       "by": "ai",
-      "out": "01ebac03e7707d4d9eacbac65e7ef9df31caf0158c3faff94c74324a34a9f1ca",
+      "out": "1e725b89c4830fe1827e6bbeed20b786a0a9b4a5045f003a42cd1b068c1ef07c",
       "src": "2316ddab94ebbc428acf76c33e1806d27dd50e80a1d4266936046887af584c70"
     },
     "call.live.connecting": {
@@ -13672,12 +13672,12 @@
     },
     "call.live.joinFailedShort": {
       "by": "ai",
-      "out": "7d1cd8a8bb09bb7705ceaed177ea7bb940e90eaeb9a5872b7abd4204e0e3d57b",
+      "out": "915ce9c3df1b8ab43cf97deada63568003ffc5eec71c297d959d43ca5f864206",
       "src": "9f124e55fe378e38e461fece1cee5987535392a52962666611db61bcff105d7d"
     },
     "call.live.joining": {
       "by": "ai",
-      "out": "064093a7d310b6f474461bf7ef48a96d486e6e1c55d955d26c934f9ee646db88",
+      "out": "57294fe83f8e0336b705e4d033bf5a5d536c237b8b3c3fea352ec1b6fc4c3597",
       "src": "3beff7d21f89d3c3ef2c2831d7af03ec8ec1aaa56b1021e88d09551adfdc357a"
     },
     "call.live.listen": {
@@ -13747,7 +13747,7 @@
     },
     "call.live.takeOverTitle": {
       "by": "ai",
-      "out": "722ab05c53d2e7ee637a3edc5bd7da384b6ea1dfa8353783024a36c6e13b318f",
+      "out": "75dfd5580cbb8251980cdf24366f3ebb77e11f9801b735339a1678f918f8262c",
       "src": "f4d5315511ca661d676e439c8defc95ebf393e84f6b1e1084c1d74525d8811d9"
     },
     "call.live.talking": {
@@ -13757,7 +13757,7 @@
     },
     "call.live.unmute": {
       "by": "ai",
-      "out": "8dfb05273d66b830d49a181f8b2bbbd8e1e730abe4b9d62534cadc528cd1587d",
+      "out": "3a91fbf49bbbeaae5788d87e6079753195bf1b2fbaf646d6f34445c83b482d98",
       "src": "ce4ee4efc5e324fcd4878a4f24ba0ded3e565a0aa5e63dc1569acafeed28fc6a"
     },
     "call.live.unmuteTitle": {
@@ -13782,7 +13782,7 @@
     },
     "call.missingInfo.reason": {
       "by": "ai",
-      "out": "e8c10e02567b23108c465711772ab61c35c94562eb8682eb887d91caf713da2c",
+      "out": "2e3c2b49ddfd492e7ea0b1045a9d9d14ae4013b9061596227aa9357a1711c567",
       "src": "1768b12f0586f40bcfd017fcfa61f6fcc6ab9ee56c3fb588bc2919a60613ca9b"
     },
     "call.missingInfo.reasonTitle": {
@@ -13797,7 +13797,7 @@
     },
     "call.outbound.empty.line": {
       "by": "ai",
-      "out": "0648b2764d63c621d066744285a997033b0116abc5e25429be9507f52b11e9b6",
+      "out": "c0b7c8309bd9abf1031042825493f0e1e7f934b0116204fa97ae8eb63d0fd41d",
       "src": "8e7b5bd07ddf6107f9ed33e8d0b8bdb55858f5a6e953698eb313fb46b3d116d8"
     },
     "call.outbound.empty.title": {
@@ -13832,12 +13832,12 @@
     },
     "call.outbound.guide.note": {
       "by": "ai",
-      "out": "65ff0ea62e9a0b4b40afa8002bb1cf59207fa0002dc6f36627337348b99c144f",
+      "out": "515b82de6c90eb156ac99da138fb5baa106bf5c4ab37f938562713ebf6ddcf2a",
       "src": "b2a645226b33cc25460f5f0ee653fd1f570fc73952fb69d032e75dd4c2797041"
     },
     "call.outbound.guide.placeholder": {
       "by": "ai",
-      "out": "89654b9c31f38fb6e0a3ac8a39c2c80d2ce4417dfb3d033cbbf3d35c3a05c999",
+      "out": "88e013620bbe0434cce80908b218f47a5b2a29e79c9b7b3fa7f43a34a120543e",
       "src": "146c64e4db091b5a4818cbaa102fb756cefc97f56b1a1480f895c0b437e9acc4"
     },
     "call.outbound.guide.send": {
@@ -13862,7 +13862,7 @@
     },
     "call.outbound.new.description": {
       "by": "ai",
-      "out": "6e9ff7655d9a067249b7f0351053fe7aab7c5ee5addf1a23f4afee1b774874f4",
+      "out": "d96f8d079c358a77a4e25685b787e10239c8c9af5784e06620ef5249a356e67f",
       "src": "7b88c2f0ef9b70f012676b28fc8a392c6632b32f5901c3d5e0d04dad02871115"
     },
     "call.outbound.new.dialling": {
@@ -13872,12 +13872,12 @@
     },
     "call.outbound.new.enterFirstSentence": {
       "by": "ai",
-      "out": "abc1072628e768de5286059f602e1036fd06592075893ffbfa49940b4bdb1bd2",
+      "out": "f294b988563f891b1eeca0bdf856107875d01ed52d8533c49d7df55f83db4d11",
       "src": "5df7c944b4017b0744ac59f46abf7e9f9331b600b7d0b5fc25e88ed233644586"
     },
     "call.outbound.new.enterNumber": {
       "by": "ai",
-      "out": "e789c9ab8f26ab3aa40515dd0ce7144140e06f9d2881e4b32a8e999f63290f9d",
+      "out": "c1964e381d1af0d96bce51c1a02b0d6f634cebff9c78edd9bf60ba9d2810081d",
       "src": "2730e093b62a599ad30d8ddf25866d56ae73d3ec4dfb79069f6860b30b00d7d5"
     },
     "call.outbound.new.firstSentence": {
@@ -13902,17 +13902,17 @@
     },
     "call.outbound.new.goalHint": {
       "by": "ai",
-      "out": "ffc0396a7caecdf143c37edf65f4b09ea209b21fccdd97f19972bb691fe25a2c",
+      "out": "d4180d9273aaa11bdcab9b044fc9136517c659cea3dfd2fa29d038946b6d87e6",
       "src": "0f209eead59a98b0a335364687532a31f6eb3a7c982eaf5cc51376a01b07a075"
     },
     "call.outbound.new.goalPlaceholder": {
       "by": "ai",
-      "out": "4327644bd805a7d58f5838de9c3d4c1cc78b010ad40c959c3846d832281067e5",
+      "out": "a7deaced99e306d67c0636c6819b1d4edcc433cc201597dcf464f22cd74dc5d9",
       "src": "a3162c1ac15b38239ef1e95ca82a919cff72cef8aea376df4b494547e518b877"
     },
     "call.outbound.new.goalTooShort": {
       "by": "ai",
-      "out": "2dacfbda7cf892876dca3929d5c8a19bb613b6fdea960cf5651d8dd9f24415b8",
+      "out": "2351700fec82fb1d180318642cee60bb01ebc93e8daadeb2a23289eebda9faa2",
       "src": "e1c525c57d3c51c791e50db1d1ca73fb625dcca2e1c2b457350800a688118176"
     },
     "call.outbound.new.retry": {
@@ -13921,8 +13921,8 @@
       "src": "41de53b6a2c50282ef926b71d1b29cd78b23139c2fb6a98eae4747b7b3075070"
     },
     "call.outbound.new.retryHint": {
-      "by": "human",
-      "out": "49f803b4c8988abb3f68ab90a7c2d9aab435626fb0ee0cf40c7585ee738c6fed",
+      "by": "ai",
+      "out": "61efb54f7b37e9c6b4b151bac6fd17739f9443c9ba0711e95fc549fb48d65151",
       "src": "d4c42c6cd7d2ea44a7a907f23ea554d886f5f0785072b5b95d2d4e0813fe7f99"
     },
     "call.outbound.new.start": {
@@ -13942,7 +13942,7 @@
     },
     "call.outbound.new.toHint": {
       "by": "ai",
-      "out": "b18a77aaf2486c6b059c239878aa73b2108ec56aaba71b4b5f7e0dcfb6b55595",
+      "out": "902db9b180bd15e754ad9f2e3e68bc002199417150d138dd2ff4b01b5268508c",
       "src": "4b91ef1b1e0dc3d7581c34883dd90b9890e5131ed5467a66689a45e6d15b2dbd"
     },
     "call.outbound.new.tooLong": {
@@ -13962,7 +13962,7 @@
     },
     "call.outbound.pick": {
       "by": "ai",
-      "out": "c7a6aff6b9cd459789e9a84d3dc49d7aeaa57f5470906526cbc9e6b82f4a8779",
+      "out": "6ac494e601969c223cf4631936cc4c05b784c7671a81158323960add2d26591d",
       "src": "db15e0011ecb5ec2cae8271e97917c0f23192739a78e8e6981be68e9fd1ef791"
     },
     "call.outbound.retry.after": {
@@ -13987,7 +13987,7 @@
     },
     "call.outbound.retry.cancelled": {
       "by": "ai",
-      "out": "107e542911c046997691926a6761129f5ef77e0815ae730df2a3971393b0040e",
+      "out": "43311720f64fc32fb59672eb247288bae0f79f20adc38c24d536193f640802f9",
       "src": "1093eb6cb80000fe1a25e7e08cb7e8fdfef6d6679b4d90e4f1cd412f03cf6b04"
     },
     "call.outbound.retry.daysLater": {
@@ -14017,7 +14017,7 @@
     },
     "call.outbound.retry.refused": {
       "by": "ai",
-      "out": "a12810485e77b64c4545abcee980d1ba4d6ad14813c0e6e52b10678806b543ef",
+      "out": "10b4fd61125e413ca2241d6fa7b9673d44a2a52cc0ac922cc47e43b5c6ec0a56",
       "src": "cfdaa17d661d64c40b832f88b51e6cabfe50ad4f8a61d29a74ba02c51702e577"
     },
     "call.outbound.ringing": {
