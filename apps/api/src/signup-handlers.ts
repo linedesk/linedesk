@@ -21,7 +21,7 @@ import {
   user,
 } from '@linedesk/db'
 import type { CustomerPurchases } from '@linedesk/billing'
-import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, notExists, sql } from 'drizzle-orm'
 import { accountTrialUsed } from './billing-checkout.ts'
 import { billingProvider } from './billing-settings.ts'
 import type { Actor } from './context.ts'
@@ -251,29 +251,31 @@ export async function newWorkspaceOffer(
     return null
   // Sign-up and Checkout answer only on the install's own address (request-host.ts).
   if (!actor.sessionId || actor.partnerHost || current?.partnerId) return null
-  const [me] = await tx
-    .select({ id: user.id, verified: user.emailVerified, disabledAt: user.disabledAt })
-    .from(user)
-    .where(eq(user.id, actor.actorId))
-  if (!me?.verified || me.disabledAt) return null
-  const [onTeam] = await tx
+  const onTeam = tx
     .select({ id: partner_members.partner_id })
     .from(partner_members)
-    .where(eq(partner_members.user_id, me.id))
-    .limit(1)
-  if (onTeam) return null
+    .where(eq(partner_members.user_id, actor.actorId))
   const [bill] = await tx
     .select({ interval: billing_accounts.interval })
     .from(billing_accounts)
     .innerJoin(organization, eq(organization.billingAccountId, billing_accounts.id))
-    .where(and(eq(billing_accounts.owner_user_id, me.id), eq(billing_accounts.kind, 'cloud')))
+    .innerJoin(user, eq(user.id, billing_accounts.owner_user_id))
+    .where(
+      and(
+        eq(user.id, actor.actorId),
+        eq(user.emailVerified, true),
+        isNull(user.disabledAt),
+        eq(billing_accounts.kind, 'cloud'),
+        notExists(onTeam),
+      ),
+    )
     .orderBy(desc(billing_accounts.created_at))
     .limit(1)
   if (!bill) return null
   if (!(await selfServeState(tx)).open) return null
-  const waiting = await waitingSignUp(tx, me.id)
+  const waiting = await waitingSignUp(tx, actor.actorId)
   return {
-    trial: !(await accountTrialUsed(tx, me.id)),
+    trial: !(await accountTrialUsed(tx, actor.actorId)),
     interval: bill.interval,
     waiting: waiting?.workspace ?? null,
   }

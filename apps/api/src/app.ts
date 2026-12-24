@@ -68,7 +68,7 @@ import { billingRules } from './billing-rules.ts'
 import { accountTrialUsed } from './billing-checkout.ts'
 import { newWorkspaceOffer } from './signup-handlers.ts'
 import { termsUpdateFor } from './terms-update.ts'
-import { billingState } from './billing-settings.ts'
+import { billingInEffect } from './billing-settings.ts'
 import { workspaceBillFacts } from './billing-page.ts'
 import { currentBranding, manifestFor, readLogo } from './branding.ts'
 import { profileChangedBy } from './team-member-edit.ts'
@@ -877,12 +877,10 @@ app.get('/v1/me', async c => {
     [onboarding, businessSetup],
     phoneSetup,
     impersonation,
-    passkeyEnrolment,
-    hasPasskey,
     hasAuthenticator,
     starPrompt,
     setupByHand,
-    locale,
+    { passkeyEnrolment, hasPasskey, locale },
     billFacts,
     partners,
     newWorkspace,
@@ -897,12 +895,10 @@ app.get('/v1/me', async c => {
       : ([null, null] as const),
     workspace ? phoneSetupFor(actor) : null,
     impersonationOf(actor),
-    needsPasskeyEnrolment(actor),
-    hasPasskeyFor(actor),
     hasAuthenticatorFor(actor),
     starPromptFor(actor),
     setupByHandFor(actor),
-    localeOf(actor),
+    accountFactsOf(actor),
     // On a bill: a sign-up waiting for Checkout is told the install's trial length and the plan's price (Server
     // admin › Billing); everyone what an extra number costs a month.
     workspace?.billingState || workspace?.partnerId ? workspaceBillFacts(workspace.id, actor.actorId) : null,
@@ -918,15 +914,10 @@ app.get('/v1/me', async c => {
           )
         : [],
     // A Cloud customer may add a workspace of their own from the workspace menu (signup-handlers.ts).
-    workspace ? db.transaction(tx => newWorkspaceOffer(tx, actor, workspace)) : null,
+    workspace ? newWorkspaceOffer(db, actor, workspace) : null,
     // Whether this install bills its workspaces (Linedesk Cloud): a workspace on a bill says so already; one without
     // a bill shows its owners and admins Settings › Billing with "not on a bill".
-    workspace && !workspace.billingState
-      ? billingState(db).then(
-          b => b.inEffect === 'stripe',
-          () => false,
-        )
-      : !!workspace?.billingState,
+    workspace && !workspace.billingState ? billingInEffect(db).catch(() => false) : !!workspace?.billingState,
     // A bill's owner asked to accept a new terms version once (terms-update.ts, LIN-420).
     termsUpdateFor(db, actor),
   ])
@@ -1015,13 +1006,32 @@ app.get('/v1/me', async c => {
   })
 })
 
-/** The UI language fields of the signed-in member; during support access the person's, so the admin sees their language. */
-async function localeOf({ actorId }: Actor) {
+/** What `/v1/me` says about the signed-in member's own account, in one query. */
+async function accountFactsOf({ actorId, impersonation, passkeyConfirmed }: Actor) {
   const [row] = await db
-    .select({ locale: user.locale, localeAuto: user.localeAuto })
+    .select({
+      locale: user.locale,
+      localeAuto: user.localeAuto,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      instanceAdmin: user.instanceAdmin,
+      passkeyId: passkey.id,
+    })
     .from(user)
+    .leftJoin(passkey, eq(passkey.userId, user.id))
     .where(eq(user.id, actorId))
-  return { locale: row?.locale ?? null, localeAuto: row?.localeAuto ?? null }
+    .limit(1)
+  const hasPasskey = Boolean(row?.passkeyId)
+  return {
+    // The UI language fields; during support access the person's, so the admin sees their language.
+    locale: { locale: row?.locale ?? null, localeAuto: row?.localeAuto ?? null },
+    // Whether the member has a passkey; null when passkeys are off on this install or while impersonating.
+    hasPasskey: !authMethods.passkey || impersonation ? null : hasPasskey,
+    // Whether this is an instance admin (by account, also before the second factor) without a passkey whose session has
+    // not passed the check: adding a first passkey asks for the enrolment code then (a session checked with the
+    // authenticator app adds it without, passkeys.ts).
+    passkeyEnrolment: !impersonation && !passkeyConfirmed && !!row && isInstanceAdmin(row) && !hasPasskey,
+  }
 }
 
 /** Only for an instance admin (also before the second factor), never while signed in as someone else. */
@@ -1030,30 +1040,10 @@ async function setupByHandFor({ actorId, permissions, adminSecondFactor, imperso
   return setsUpByHand(actorId)
 }
 
-/** Whether the signed-in member has a passkey; null when passkeys are off on this install or while impersonating. */
-async function hasPasskeyFor({ actorId, impersonation }: Actor): Promise<boolean | null> {
-  if (!authMethods.passkey || impersonation) return null
-  const [any] = await db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, actorId)).limit(1)
-  return Boolean(any)
-}
-
 /** Whether the signed-in instance admin has an authenticator app; null for everyone else and while impersonating. */
 async function hasAuthenticatorFor({ actorId, impersonation, permissions }: Actor): Promise<boolean | null> {
   if (impersonation || !permissions.includes('secondFactor:own')) return null
   return hasAuthenticator(db, actorId)
-}
-
-/**
- * Whether this is an instance admin (by account, also before the second factor) without a passkey whose session has
- * not passed the check: adding a first passkey asks for the enrolment code then (a session checked with the
- * authenticator app adds it without, passkeys.ts).
- */
-async function needsPasskeyEnrolment({ actorId, impersonation, passkeyConfirmed }: Actor): Promise<boolean> {
-  if (impersonation || passkeyConfirmed) return false
-  const [account] = await db.select().from(user).where(eq(user.id, actorId))
-  if (!account || !isInstanceAdmin(account)) return false
-  const [any] = await db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, actorId)).limit(1)
-  return !any
 }
 
 /** The workspaces a user is a member of, by name, with their icons' addresses (null: the initial shows). */

@@ -10,7 +10,7 @@
 // stars the repository at once, revokes the app's grant at GitHub (so the scope does not come back with
 // the next GitHub sign-in) and clears the token and the scope from the account row.
 import { STAR_REPO, STAR_SCOPE, type StarPrompt } from '@linedesk/actions'
-import { account, star_prompts, type Tx, workspace_settings } from '@linedesk/db'
+import { account, organization, star_prompts, type Tx, workspace_settings } from '@linedesk/db'
 import { decryptOAuthToken } from 'better-auth/oauth2'
 import { and, eq } from 'drizzle-orm'
 import { authConfig } from './auth-methods.ts'
@@ -18,7 +18,6 @@ import { starPromptAllowed } from './branding.ts'
 import type { Actor } from './context.ts'
 import { db } from './db.ts'
 import { Forbidden, type Handler } from './handler-context.ts'
-import { hasPartner } from './partner-brand.ts'
 import { createRateLimiter } from './rate-limit.ts'
 
 /** Whether GitHub granted starring: `public_repo` or the wider `repo` (scopes are comma or space separated). */
@@ -29,34 +28,30 @@ export const grantsStarring = (scope: string | null | undefined) =>
 const answersForThemselves = (actor: Actor) =>
   !actor.impersonation && !actor.apiKeyId && actor.role !== 'agent' && Boolean(actor.sessionId)
 
-async function hasGitHubSignIn(userId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: account.id })
-    .from(account)
-    .where(and(eq(account.userId, userId), eq(account.providerId, 'github')))
-  return Boolean(row)
-}
-
 const answered = async (userId: string) =>
   (await db.select().from(star_prompts).where(eq(star_prompts.user_id, userId))).length > 0
-
-async function onboardingDone(workspaceId: string): Promise<boolean> {
-  const [settings] = await db
-    .select({ step: workspace_settings.onboarding_step })
-    .from(workspace_settings)
-    .where(eq(workspace_settings.workspace_id, workspaceId))
-  // The same rule as onboardingFor: no step, done or skipped means onboarding is over.
-  return !settings?.step || settings.step === 'done' || settings.step === 'skipped'
-}
 
 /** For `/v1/me`: the prompt while it is due for this member, else null. */
 export async function starPromptFor(actor: Actor): Promise<StarPrompt | null> {
   if (!starPromptAllowed() || !actor.workspaceId || !answersForThemselves(actor)) return null
+  const [row] = await db
+    .select({
+      partnerId: organization.partnerId,
+      step: workspace_settings.onboarding_step,
+      answer: star_prompts.answer,
+      githubAccount: account.id,
+    })
+    .from(organization)
+    .leftJoin(workspace_settings, eq(workspace_settings.workspace_id, organization.id))
+    .leftJoin(star_prompts, eq(star_prompts.user_id, actor.actorId))
+    .leftJoin(account, and(eq(account.userId, actor.actorId), eq(account.providerId, 'github')))
+    .where(eq(organization.id, actor.workspaceId))
+    .limit(1)
   // A white-label partner's client never hears of Linedesk (docs/white-label.md, S4).
-  if (await hasPartner(actor.workspaceId)) return null
-  if (await answered(actor.actorId)) return null
-  if (!(await onboardingDone(actor.workspaceId))) return null
-  return { repo: STAR_REPO, github: await hasGitHubSignIn(actor.actorId) }
+  if (!row || row.partnerId || row.answer) return null
+  // The same rule as onboardingFor: no step, done or skipped means onboarding is over.
+  if (row.step && row.step !== 'done' && row.step !== 'skipped') return null
+  return { repo: STAR_REPO, github: Boolean(row.githubAccount) }
 }
 
 /** PUT /user/starred/{owner}/{repo}: 204 when starred (also when it already was). */
