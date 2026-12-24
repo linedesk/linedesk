@@ -203,6 +203,8 @@ export const stageEnvVars = [
 ]
 /** Each language-model provider's API and default models (lists, first one first: "primary, fallback, ..."). */
 export const llmDefaults = llmEndpoints
+/** The variable with each language-model provider's key. */
+export const llmKeyVars: Record<LlmProvider, string> = stages.llm.providers
 
 /** One stage from the environment, in the API's shape; the provider is named even when its key is missing. */
 function fromEnv(key: StageKey, env: Env): NonNullable<Entry> {
