@@ -2,7 +2,8 @@
 // LLM is (LiveKit's OpenAI plugin with replyRequestFields: parallel tool calls, the reply cap, OpenRouter fallbacks).
 // Counts tokens per model for the cost line of the report. Keys never leave this module (no logging).
 import { defaultReasoningEffort } from '@livekit/agents-plugin-openai'
-import { noTrainingFields } from '@linedesk/actions'
+import { type LlmProvider, llmEndpoints, noTrainingFields } from '@linedesk/actions'
+import { llmKeyVars } from '../config.ts'
 import { replyRequestFields } from '../pipeline.ts'
 import type { OpenAiTool } from './tools.ts'
 
@@ -39,13 +40,16 @@ export type UsageTotals = Record<
 
 /**
  * Where --provider sends the assistant's requests: an OpenAI-compatible chat completions API and the env variable
- * with its key. The judge and the simulated caller stay on the install's LLM, so the grading is the same for every
- * model.
+ * with its key: every provider an install can use, and DeepSeek, which only this suite supports. The judge and the
+ * simulated caller stay on the install's LLM, so the grading is the same for every model.
  */
 export const PROVIDERS: Record<string, { baseUrl: string; keyEnv: string }> = {
-  openai: { baseUrl: 'https://api.openai.com/v1', keyEnv: 'OPENAI_API_KEY' },
-  openrouter: { baseUrl: 'https://openrouter.ai/api/v1', keyEnv: 'OPENROUTER_API_KEY' },
-  anthropic: { baseUrl: 'https://api.anthropic.com/v1', keyEnv: 'ANTHROPIC_API_KEY' },
+  ...Object.fromEntries(
+    Object.entries(llmEndpoints).map(([name, { baseUrl }]) => [
+      name,
+      { baseUrl, keyEnv: llmKeyVars[name as LlmProvider] },
+    ]),
+  ),
   deepseek: { baseUrl: 'https://api.deepseek.com/v1', keyEnv: 'DEEPSEEK_API_KEY' },
 }
 

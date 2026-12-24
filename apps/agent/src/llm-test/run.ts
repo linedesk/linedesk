@@ -21,11 +21,13 @@ const HELP = `pnpm --filter @linedesk/agent llm-test [options]
   --runs <n>             runs per case (default 3)
   --concurrency <n>      calls at the same time (default 6)
   --model <id>           the assistant's model (default: the install's LLM)
-  --provider <name>      send the assistant's requests to ${Object.keys(PROVIDERS).join(', ')} (key from its env
-                         variable, for example OPENROUTER_API_KEY); the judge and the caller stay on the install
+  --provider <name>      send the assistant's requests to another API (key from its env variable, for example
+                         OPENROUTER_API_KEY); the judge and the caller stay on the install
+                         (${Object.keys(PROVIDERS).join(', ')})
   --judge-model <id>     the judge's and the simulated caller's model (default: gpt-4.1 on OpenAI, else --model)
-  --judge-provider <name> the judge and the caller on ${Object.keys(PROVIDERS).join(', ')} instead of the install;
-                         with --provider too, the suite needs no database (default judge: gpt-4.1 there)
+  --judge-provider <name> the judge and the caller on one of the same APIs instead of the install; with
+                         --provider too, the suite needs no database (default judge: gpt-4.1 there, so
+                         a provider without it needs --judge-model)
   --no-judge             only the deterministic checks
   --list                 list the cases and exit
 `
