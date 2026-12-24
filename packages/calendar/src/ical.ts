@@ -368,7 +368,20 @@ export function busyOf(
   if (events.length > MAX_EVENTS_PER_OBJECT) throw new OccurrenceBudgetExceeded('too many events')
   // Dates (wall clock) that can matter for the window, with a day of margin for zones; anything else is not converted.
   const near = (date: string, from: string, last: string) => date >= from && date <= last
-  const windowFrom = new Date(lo - 2 * 86_400_000).toISOString().slice(0, 10)
+  const firstDate = (lengthMs: number) => {
+    const fromMs = lo - Math.min(lengthMs, MAX_SPAN_DAYS * 86_400_000) - 2 * 86_400_000
+    return new Date(Math.max(fromMs, Date.parse('0001-01-01T00:00:00Z'))).toISOString().slice(0, 10)
+  }
+  // An override can remove any occurrence that still overlaps the window, even if it started days ago.
+  let longest = 0
+  const spans = events.map(event => {
+    spend(budget)
+    const span = spanOf(event, timeZone)
+    if (span && event.props.has('RRULE') && !event.props.has('RECURRENCE-ID'))
+      longest = Math.max(longest, span.lengthMs)
+    return span
+  })
+  const windowFrom = firstDate(longest)
   const windowLast = new Date(hi + 86_400_000).toISOString().slice(0, 10)
   const out: Interval[] = []
   const moved = new Set<number>()
@@ -385,9 +398,8 @@ export function busyOf(
     if (startMs < hi && endMs > lo && endMs > startMs)
       out.push({ start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() })
   }
-  for (const event of events) {
-    spend(budget)
-    const span = spanOf(event, timeZone)
+  for (const [index, event] of events.entries()) {
+    const span = spans[index]
     if (!span || !takesTime(event)) continue
     const rrule = event.props.get('RRULE')
     if (!rrule || event.props.has('RECURRENCE-ID')) {
@@ -401,9 +413,7 @@ export function busyOf(
         .map(([k, v]) => [k.toUpperCase(), v ?? '']),
     )
     // Dates around the window, with margin for zones and the event's own length; add drops what does not overlap.
-    const fromMs = lo - Math.min(span.lengthMs, MAX_SPAN_DAYS * 86_400_000) - 2 * 86_400_000
-    const fromDate = new Date(Math.max(fromMs, Date.parse('0001-01-01T00:00:00Z'))).toISOString().slice(0, 10)
-    const lastDate = new Date(hi + 86_400_000).toISOString().slice(0, 10)
+    const fromDate = firstDate(span.lengthMs)
     // Excluded dates: at most MAX_EXDATES_PER_EVENT, each paid from the budget, only those near the window converted.
     const excluded = new Set<number>()
     let exdates = 0
@@ -412,10 +422,10 @@ export function busyOf(
         if (++exdates > MAX_EXDATES_PER_EVENT) throw new OccurrenceBudgetExceeded('too many excluded dates')
         spend(budget)
         const w = wallOf(p, v)
-        if (w && near(w.date, fromDate, lastDate)) excluded.add(instantOf(w, timeZone))
+        if (w && near(w.date, fromDate, windowLast)) excluded.add(instantOf(w, timeZone))
       }
     }
-    for (const date of recurrenceDates(rule, span.start.date, fromDate, lastDate, budget)) {
+    for (const date of recurrenceDates(rule, span.start.date, fromDate, windowLast, budget)) {
       const startMs = instantOf({ ...span.start, date }, timeZone)
       if (excluded.has(startMs) || moved.has(startMs)) continue
       add(startMs, span.lengthMs)

@@ -441,6 +441,18 @@ describe('iCalendar', () => {
     ])
   })
 
+  test('a cancelled multi-day occurrence frees the last day of its original span', () => {
+    const series = event('trip', '20300101T100000Z', '20300105T100000Z', ['RRULE:FREQ=WEEKLY;COUNT=3'])
+    const cancelled = event('trip', '20300108T100000Z', '20300112T100000Z', [
+      'RECURRENCE-ID:20300108T100000Z',
+      'STATUS:CANCELLED',
+    ])
+    const calendar = series.replace('END:VCALENDAR', cancelled.slice(cancelled.indexOf('BEGIN:VEVENT')))
+    expect(busyOf(series, day('2030-01-11'))).toHaveLength(1)
+    expect(busyOf(calendar, day('2030-01-11'))).toEqual([])
+    expect(busyOf(calendar, day('2030-01-18'))).toHaveLength(1)
+  })
+
   test('recurrences: COUNT, UNTIL, INTERVAL, a moved instance, and a rule read as every day when not understood', () => {
     const daily = (rule: string, extra: string[] = []) =>
       [
