@@ -30,7 +30,14 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const amount = (word: string) => NUMBER_WORDS[word] ?? Number(word)
 
-type State = { text: string; now: Date; day: Date | null; hour: number | null; minute: number }
+type State = {
+  text: string
+  now: Date
+  day: Date | null
+  weekday: number | null
+  hour: number | null
+  minute: number
+}
 
 /** Removes the first match from the text and returns it. */
 function take(s: State, pattern: RegExp): RegExpExecArray | null {
@@ -64,7 +71,8 @@ function namedDay(s: State) {
   else if (take(s, /\b(tomorrow|tmrw?|tmr)\b/)) s.day = addDays(today, 1)
   const weekday = take(s, /\b(next )?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/)
   if (weekday) {
-    const ahead = (WEEKDAYS.indexOf(weekday[2]!) - today.getDay() + 7) % 7 || 7 // today's weekday means next week
+    s.weekday = WEEKDAYS.indexOf(weekday[2]!)
+    const ahead = (s.weekday - today.getDay() + 7) % 7 || 7 // today's weekday means next week
     s.day = addDays(today, ahead)
   }
 }
@@ -84,6 +92,11 @@ function calendarDay(s: State) {
   let day = new Date(s.now.getFullYear(), monthIndex, date)
   if (day.getMonth() !== monthIndex) return // Feb 30 and the like
   if (day < startOfDay(s.now)) day = new Date(s.now.getFullYear() + 1, monthIndex, date)
+  const agrees = s.weekday !== null ? day.getDay() === s.weekday : !s.day || day.getTime() === s.day.getTime()
+  if (!agrees) {
+    s.text = `${s.text} ?` // "Sat, Nov 20" when that is a Friday: leave something unread, so the whole text fails
+    return
+  }
   s.day = day
 }
 
@@ -112,6 +125,7 @@ export function parseWhen(input: string, now = new Date()): Date | null {
     text: input.toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ').trim(),
     now,
     day: null,
+    weekday: null,
     hour: null,
     minute: 0,
   }

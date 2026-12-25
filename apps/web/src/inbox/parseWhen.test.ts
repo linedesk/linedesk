@@ -35,6 +35,13 @@ describe('typed reminder times', () => {
     expect(at('in a week')).toBe('11/17 8:00')
     expect(at('in a month')).toBe('12/10 8:00')
   })
+  it('reads a day in front of a date only when the two agree', () => {
+    expect(at('Fri, Nov 20')).toBe('11/20 8:00')
+    expect(at('friday 20 nov 2pm')).toBe('11/20 14:00')
+    expect(at('tue jan 5')).toBe('1/5 8:00')
+    expect(at('tomorrow nov 11')).toBe('11/11 8:00')
+    for (const text of ['Sat, Nov 20', 'sat 20 nov 2pm', 'mon 11/20', 'tomorrow nov 20']) expect(at(text)).toBeNull()
+  })
   it('gives nothing for text it does not fully understand or for the past', () => {
     for (const text of [
       '',
