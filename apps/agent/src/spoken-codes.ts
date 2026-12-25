@@ -12,6 +12,12 @@ const CODE_WORDS =
 const PHONE = /(?<![\w.,])(?:\+\s?)?\(?\d+\)?(?:[ \-/]{1,2}\(?\d+\)?)+(?!\w|[.,]\d)/g
 /** One word of letters and digits (dashes inside: "BW-5821", "1Z999AA1012"). */
 const WORD = /(?<![\w.,/:])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?![\w/:]|[.,]\d)/g
+/**
+ * A numeric date with its year, written with "/" or "-": "2026-12-28", "12/28/2026", "28-12-26". It has as many digits as
+ * a phone number but is read as a date. Day and month must be in range, so most other digit groups do not match.
+ */
+const DATE =
+  /(?<![\w.,/-])((?:19|20)\d\d([-/])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01])(?![\w/-]|[.,]\d)|(?:0?[1-9]|[12]\d|3[01])([-/])(?:0?[1-9]|[12]\d|3[01])\3(?:(?:19|20)\d\d|\d\d)(?![\w/-]|[.,]\d))/g
 
 const digitCount = (s: string) => s.replace(/\D/g, '').length
 const spaced = (s: string) => [...s.replace(/[^A-Za-z0-9+]/g, '')].join(' ').replace('+ ', 'plus ')
@@ -32,6 +38,17 @@ function isCode(word: string, before: string): boolean {
  * and digits, and numbers after a word like "order" or "Nummer". `before`: text already sent in front of `text`.
  */
 export function spellCodes(text: string, before = ''): string {
+  let done = ''
+  let at = 0
+  // Dates are cut out first: PHONE would take one, and with it the hour that follows ("2026-12-28 14:30").
+  for (const date of text.matchAll(DATE)) {
+    done += spellBetweenDates(text.slice(at, date.index), before + done) + date[0]
+    at = date.index + date[0].length
+  }
+  return done + spellBetweenDates(text.slice(at), before + done)
+}
+
+function spellBetweenDates(text: string, before: string): string {
   const phones = text.replace(PHONE, match => (digitCount(match) >= 7 ? spaced(match) : match))
   return phones.replace(WORD, (word, offset: number) =>
     isCode(word, before + phones.slice(0, offset)) ? spaced(word) : word,
