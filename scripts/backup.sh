@@ -10,6 +10,7 @@
 #
 # Settings in backup.env (chmod 600; not .env, which the API container reads; scripts/backup-settings.sh):
 #   BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY
+#   BACKUP_S3_REGION      bucket region (default: auto)
 #   BACKUP_S3_PREFIX      folder in the bucket (default: linedesk/)
 #   BACKUP_AGE_RECIPIENT  optional: the age public key (age1...), from `age-keygen`; keep the private key off the server
 #   BACKUP_KEEP_DAYS      how long backups are kept (default: 30)
