@@ -11,13 +11,21 @@ export const callerIdOf = (call: { contact?: { phone?: string | null } | null })
   return isE164(phone) ? phone : null
 }
 
+const DAY = '(?:0?[1-9]|[12]\\d|3[01])'
+/** A date (2026-12-25, 25.12.2026, 25.12.26, 12/25/2026) that is not a piece of a longer number, or a clock time (10:30). */
+const DATE_OR_TIME = new RegExp(
+  `(?<!\\d[./-]?)(?:20\\d{2}-${DAY}-${DAY}|${DAY}(?<sep>[./-])${DAY}\\k<sep>20\\d{2}|${DAY}\\.${DAY}\\.\\d{2})(?![./-]?\\d)|(?<!\\d)\\d{1,2}:\\d{2}(?!\\d)`,
+  'g',
+)
+
 /**
  * Every whole phone number in a text, as E.164, read as numbers are written in `country` (the workspace's). Short
- * numbers (a ZIP, a time, a price) do not count.
+ * numbers (a ZIP, a price) do not count, and dates and times are taken out first: "2026-12-25 10:30" has the digits of
+ * a US number.
  */
 export function phoneNumbersIn(text: string, country = 'US'): string[] {
   const found: string[] = []
-  for (const [match] of text.matchAll(/\+?\d[\d\s().-]{4,}\d/g)) {
+  for (const [match] of text.replace(DATE_OR_TIME, ',').matchAll(/\+?\d[\d\s().-]{4,}\d/g)) {
     const parsed = toE164(match, country)
     if (parsed.ok && !found.includes(parsed.value)) found.push(parsed.value)
   }
