@@ -387,6 +387,34 @@ describe('caldav specifics', () => {
     expect(seen.some(s => s.url.includes('evil'))).toBe(false)
   })
 
+  test('a calendar without a displayname whose path is no valid percent-encoding keeps its path as the name', async () => {
+    const { provider, calendars } = make()
+    calendars.set(`${HOME}team%ZZ/`, { name: '', write: true, comps: ['VEVENT'], events: new Map() })
+    const listed = await provider.listCalendars()
+    expect(listed.find(c => c.id === `${HOME}team%ZZ/`)).toEqual({
+      id: `${HOME}team%ZZ/`,
+      name: 'team%ZZ',
+      primary: false,
+      canWrite: true,
+    })
+  })
+
+  test('an href no URL parser accepts is an invalid answer, not a crash', async () => {
+    const malformed: typeof fetch = async () =>
+      new Response(
+        '<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>http://[bad/</D:href></D:response></D:multistatus>',
+        { status: 207, headers: { 'content-type': 'application/xml' } },
+      )
+    const error = await createCalDavCalendar({ login, fetch: malformed })
+      .listCalendars()
+      .catch(e => e)
+    expect(error).toBeInstanceOf(CalendarError)
+    expect(error).toMatchObject({
+      kind: 'invalid',
+      message: "CalDAV: find the account failed: the server's answer could not be read",
+    })
+  })
+
   test('a recurring event: the same busy times whether the server expands it or not', async () => {
     const monday = { start: '2030-01-07T00:00:00.000Z', end: '2030-01-10T00:00:00.000Z' }
     const expanded = await make({ expands: true }).provider.busy([`${HOME}team/`], window)
