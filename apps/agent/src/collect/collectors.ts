@@ -402,7 +402,7 @@ export function parseDate(said: string, today: string): string | null {
   else if (us) [m, d, y] = [Number(us[1]), Number(us[2]), us[3] ? Number(us[3]) : thisYear]
   else if (words) {
     const month = (words[1] ?? words[4])!
-    const index = MONTHS.findIndex(name => name.startsWith(month.slice(0, 3)) && month.length >= 3)
+    const index = MONTHS.findIndex(name => name.startsWith(month) && month.length >= 3)
     if (index < 0) return null
     m = index + 1
     d = Number(words[2] ?? words[3])
