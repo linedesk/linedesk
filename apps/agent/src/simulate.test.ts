@@ -75,6 +75,11 @@ test('--to takes the number in either form and is never read as the script', () 
   expect(() => parseArgs(['--bogus'])).toThrow('unknown flag "--bogus"')
 })
 
+test.each(['--fast', '--list', '--help', '-h', '--to'])('--to rejects %s as its number', flag => {
+  expect(() => parseArgs(['--to', flag])).toThrow('--to needs a number')
+  expect(() => parseArgs([`--to=${flag}`])).toThrow('--to needs a number')
+})
+
 const listing = (numbers: string[]) =>
   createApiClient({
     baseUrl: 'http://api.test',
