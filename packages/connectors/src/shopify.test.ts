@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { CrmFields } from './crm.ts'
+import { CONTACT_ID, CREATED_ID, describeCrmContract } from './crm-contract.ts'
 import {
+  createShopifyCrm,
   createShopifyOAuth,
   plainText,
   prependNote,
@@ -11,6 +14,7 @@ import {
   verifyShopifyWebhook,
   withShop,
 } from './shopify.ts'
+import type { Json } from './types.ts'
 
 const SECRET = 'shpss_test_secret'
 async function hmac(message: string, encoding: 'hex' | 'base64') {
@@ -31,6 +35,170 @@ const sign = (params: Record<string, string>) =>
       .join('&'),
     'hex',
   )
+
+const SHOP = 'brightwater.myshopify.com'
+const ACCESS_TOKEN = 'tok'
+
+type Routes = Record<string, (variables: Json) => Json>
+
+function readOperationName(query: string): string {
+  const match = /^(?:query|mutation) (\w+)/.exec(query)
+  return match?.[1] ?? 'unnamed'
+}
+
+/**
+ * A fake Shopify: GraphQL answers from the route named after the operation (`LinedeskFindCustomer`, ...). With
+ * `failureStatus`, every request fails with it.
+ */
+function fakeShopify(routes: Routes, failureStatus?: number): { doFetch: typeof fetch } {
+  async function doFetch(_url: string | URL | Request, request?: RequestInit): Promise<Response> {
+    if (failureStatus) {
+      const errorBody = {
+        message: 'request refused',
+      }
+
+      return Response.json(errorBody, { status: failureStatus })
+    }
+
+    const headers = new Headers(request?.headers)
+    const accessToken = headers.get('x-shopify-access-token')
+
+    if (accessToken !== ACCESS_TOKEN) {
+      const errorBody = {
+        message: 'unknown access token',
+      }
+
+      return Response.json(errorBody, { status: 401 })
+    }
+
+    const { query, variables } = JSON.parse(String(request?.body))
+    const operationName = readOperationName(query)
+    const route = routes[operationName]
+
+    if (!route) {
+      const errorBody = {
+        errors: [
+          {
+            message: `no route ${operationName}`,
+          },
+        ],
+      }
+
+      return Response.json(errorBody)
+    }
+
+    const responseBody = {
+      data: route(variables),
+    }
+
+    return Response.json(responseBody)
+  }
+
+  return { doFetch }
+}
+
+/** A Shopify account in memory with one customer. */
+function shopifyAccount({ firstName, lastName, email, phone }: CrmFields): Routes {
+  const savedCustomer = {
+    id: CONTACT_ID,
+    firstName,
+    lastName,
+    email,
+    phone,
+  }
+  const customers = [savedCustomer]
+
+  function readCustomer({ id }: Json): Json {
+    const requestedCustomer = customers.find(customer => customer.id === id)
+
+    return {
+      customer: requestedCustomer ?? null,
+    }
+  }
+
+  function findCustomers({ q: searchQuery }: Json): Json {
+    const matchingCustomers: Json[] = []
+
+    for (const customer of customers) {
+      const hasPhone = searchQuery === `phone:"${customer.phone}"`
+      const hasEmail = searchQuery === `email:"${customer.email}"`
+
+      if (hasPhone || hasEmail) {
+        matchingCustomers.push(customer)
+      }
+    }
+
+    return {
+      customers: {
+        nodes: matchingCustomers,
+      },
+    }
+  }
+
+  function createCustomer({ input }: Json): Json {
+    const createdCustomer = {
+      id: CREATED_ID,
+      ...input,
+    }
+    customers.push(createdCustomer)
+
+    return {
+      customerCreate: {
+        customer: createdCustomer,
+        userErrors: [],
+      },
+    }
+  }
+
+  function fillCustomer({ input }: Json): Json {
+    Object.assign(savedCustomer, input)
+
+    return {
+      customerUpdate: {
+        customer: savedCustomer,
+        userErrors: [],
+      },
+    }
+  }
+
+  function logCall({ input }: Json): Json {
+    const userErrors: Json[] = []
+
+    if (input.id !== CONTACT_ID) {
+      userErrors.push({
+        message: 'no such customer',
+      })
+    }
+
+    return {
+      customerUpdate: {
+        userErrors,
+      },
+      tagsAdd: {
+        userErrors: [],
+      },
+    }
+  }
+
+  return {
+    LinedeskCustomer: readCustomer,
+    LinedeskFindCustomer: findCustomers,
+    LinedeskCreateCustomer: createCustomer,
+    LinedeskFillCustomer: fillCustomer,
+    LinedeskNote: readCustomer,
+    LinedeskLogCall: logCall,
+  }
+}
+
+describeCrmContract('shopify', (fields, failureStatus) => {
+  const { doFetch } = fakeShopify(shopifyAccount(fields), failureStatus)
+  const crm = createShopifyCrm({ fetch: doFetch })
+  const token = async () => withShop(SHOP, ACCESS_TOKEN)
+  // Shopify stores a call as a note, without an id: the adapter builds one from the customer and the call.
+  const loggedCallId = `${CONTACT_ID}#call-1`
+
+  return { crm, token, loggedCallId }
+})
 
 describe('shopDomain', () => {
   it('reads what a member types', () => {

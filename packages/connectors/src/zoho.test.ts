@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { CrmFields } from './crm.ts'
+import { CALL_ID, CONTACT_ID, CREATED_ID, describeCrmContract, GONE_ID } from './crm-contract.ts'
 import { AppError, type FinishedCall, GrantRevoked, PushSkipped, type TokenSource } from './types.ts'
 import {
   createZohoConnector,
+  createZohoCrm,
   createZohoOAuth,
   splitDc,
   zohoDataCenter,
@@ -12,9 +15,13 @@ import {
 
 type Seen = { method: string; url: URL; headers: Record<string, string>; body: any }
 type Reply = { status?: number; body?: unknown; headers?: Record<string, string> }
+type Routes = Record<string, (req: Seen) => Reply>
 
-/** A fake Zoho: routes by "METHOD /path" (the path without the query). Every request is recorded. */
-function fakeZoho(routes: Record<string, (req: Seen) => Reply>) {
+/**
+ * A fake Zoho: routes by "METHOD /path" (the path without the query). Every request is recorded. With
+ * `failureStatus`, every request fails with it.
+ */
+function fakeZoho(routes: Routes, failureStatus?: number) {
   const seen: Seen[] = []
   const doFetch = (async (input: string | URL, init: RequestInit = {}) => {
     const url = new URL(String(input))
@@ -26,6 +33,15 @@ function fakeZoho(routes: Record<string, (req: Seen) => Reply>) {
       : Object.fromEntries(new URLSearchParams(raw))
     const req = { method, url, headers, body }
     seen.push(req)
+
+    if (failureStatus) {
+      const errorBody = {
+        message: 'request refused',
+      }
+
+      return Response.json(errorBody, { status: failureStatus })
+    }
+
     const route = routes[`${method} ${url.pathname}`]
     if (!route) return new Response(JSON.stringify({ code: 'INVALID_URL_PATTERN' }), { status: 404 })
     const reply = route(req)
@@ -78,6 +94,93 @@ const created = (id: string) => ({
 })
 const updated = (id: string) => ({
   body: { data: [{ code: 'SUCCESS', details: { id }, message: 'record updated', status: 'success' }] },
+})
+
+/** A Zoho account in memory with one contact. */
+function zohoAccount({ firstName, lastName, email, phone }: CrmFields): Routes {
+  const savedContact = {
+    id: CONTACT_ID,
+    First_Name: firstName,
+    Last_Name: lastName,
+    Email: email,
+    Phone: phone,
+  }
+  const contacts = [savedContact]
+
+  function readContact(): Reply {
+    return {
+      body: {
+        data: [savedContact],
+      },
+    }
+  }
+
+  function readGoneContact(): Reply {
+    return {
+      status: 400,
+      body: {
+        code: 'INVALID_DATA',
+        message: 'the id given seems to be invalid',
+      },
+    }
+  }
+
+  /** Zoho's search is not exact: every contact comes back, the adapter picks the caller's. */
+  function findContacts(): Reply {
+    return {
+      body: {
+        data: contacts,
+      },
+    }
+  }
+
+  function createContact({ body }: Seen): Reply {
+    const createdContact = {
+      id: CREATED_ID,
+      ...body.data[0],
+    }
+    contacts.push(createdContact)
+
+    return created(CREATED_ID)
+  }
+
+  function fillContact({ body }: Seen): Reply {
+    Object.assign(savedContact, body.data[0])
+
+    return updated(CONTACT_ID)
+  }
+
+  function logCall({ body }: Seen): Reply {
+    const contactId = body.data[0].Who_Id.id
+
+    if (contactId !== CONTACT_ID) {
+      return {
+        status: 400,
+        body: {
+          message: 'no such contact',
+        },
+      }
+    }
+
+    return created(CALL_ID)
+  }
+
+  return {
+    [`GET /crm/v8/Contacts/${CONTACT_ID}`]: readContact,
+    [`GET /crm/v8/Contacts/${GONE_ID}`]: readGoneContact,
+    'GET /crm/v8/Contacts/search': findContacts,
+    'POST /crm/v8/Contacts': createContact,
+    [`PUT /crm/v8/Contacts/${CONTACT_ID}`]: fillContact,
+    'POST /crm/v8/Calls': logCall,
+  }
+}
+
+describeCrmContract('zoho', (fields, failureStatus) => {
+  const { doFetch } = fakeZoho(zohoAccount(fields), failureStatus)
+  const crm = createZohoCrm({ fetch: doFetch })
+  const { token } = euToken()
+
+  return { crm, token, loggedCallId: CALL_ID }
 })
 
 describe('data centres', () => {

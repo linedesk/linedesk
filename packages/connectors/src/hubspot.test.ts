@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { fillOnly, splitName } from './crm.ts'
-import { createHubSpotConnector, createHubSpotOAuth, phoneFilterGroups } from './hubspot.ts'
-import { AppError, type FinishedCall, GrantRevoked, PushSkipped, type TokenSource } from './types.ts'
+import { type CrmFields, fillOnly, splitName } from './crm.ts'
+import { CALL_ID, CONTACT_ID, CREATED_ID, describeCrmContract, GONE_ID } from './crm-contract.ts'
+import { createHubSpotConnector, createHubSpotCrm, createHubSpotOAuth, phoneFilterGroups } from './hubspot.ts'
+import { AppError, type FinishedCall, GrantRevoked, type Json, PushSkipped, type TokenSource } from './types.ts'
 
 type Seen = { method: string; url: string; headers: Record<string, string>; body: any }
 type Reply = { status?: number; body?: unknown }
+type Routes = Record<string, (req: Seen) => Reply>
 
-/** A fake HubSpot: each route answers from a function; every request is recorded. */
-function fakeHubSpot(routes: Record<string, (req: Seen) => Reply>) {
+/**
+ * A fake HubSpot: each route answers from a function; every request is recorded. With `failureStatus`,
+ * every request fails with it.
+ */
+function fakeHubSpot(routes: Routes, failureStatus?: number) {
   const seen: Seen[] = []
   const doFetch = (async (input: string | URL, init: RequestInit = {}) => {
     const url = String(input)
@@ -22,6 +27,15 @@ function fakeHubSpot(routes: Record<string, (req: Seen) => Reply>) {
           : Object.fromEntries(new URLSearchParams(raw))
     const req = { method, url, headers: (init.headers ?? {}) as Record<string, string>, body }
     seen.push(req)
+
+    if (failureStatus) {
+      const errorBody = {
+        message: 'request refused',
+      }
+
+      return Response.json(errorBody, { status: failureStatus })
+    }
+
     const path = new URL(url).pathname
     const route = routes[`${method} ${path}`]
     if (!route) return new Response(JSON.stringify({ message: 'no route' }), { status: 404 })
@@ -58,6 +72,126 @@ const call = (over: Partial<FinishedCall> = {}): FinishedCall => ({
 
 const staticToken: TokenSource = async () => 'tok'
 const contact = (id: string, props: Record<string, string | null>) => ({ id, properties: props })
+
+type SearchFilter = { propertyName: string; value: string }
+type SearchFilterGroup = { filters: SearchFilter[] }
+
+function matchesGroup(properties: Json, group: SearchFilterGroup): boolean {
+  for (const filter of group.filters) {
+    if (properties[filter.propertyName] !== filter.value) {
+      return false
+    }
+  }
+
+  return true
+}
+
+/** As in HubSpot: one matching group is enough, and a group matches when all its filters do. */
+function matchesSearch(properties: Json, filterGroups: SearchFilterGroup[]): boolean {
+  for (const group of filterGroups) {
+    if (matchesGroup(properties, group)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/** A HubSpot account in memory with one contact. */
+function hubSpotAccount({ firstName, lastName, email, phone }: CrmFields): Routes {
+  const savedContact = contact(CONTACT_ID, {
+    firstname: firstName,
+    lastname: lastName,
+    email,
+    phone,
+  })
+  const contacts = [savedContact]
+
+  function readContact(): Reply {
+    return {
+      body: savedContact,
+    }
+  }
+
+  function readGoneContact(): Reply {
+    return {
+      status: 404,
+      body: {
+        message: 'resource not found',
+      },
+    }
+  }
+
+  function findContacts({ body }: Seen): Reply {
+    const matchingContacts: Json[] = []
+
+    for (const candidate of contacts) {
+      if (matchesSearch(candidate.properties, body.filterGroups)) {
+        matchingContacts.push(candidate)
+      }
+    }
+
+    return {
+      body: {
+        results: matchingContacts,
+      },
+    }
+  }
+
+  function createContact({ body }: Seen): Reply {
+    const createdContact = contact(CREATED_ID, body.properties)
+    contacts.push(createdContact)
+
+    return {
+      status: 201,
+      body: createdContact,
+    }
+  }
+
+  function fillContact({ body }: Seen): Reply {
+    Object.assign(savedContact.properties, body.properties)
+
+    return {
+      body: savedContact,
+    }
+  }
+
+  function logCall({ body }: Seen): Reply {
+    const contactId = body.associations[0].to.id
+
+    if (contactId !== CONTACT_ID) {
+      return {
+        status: 400,
+        body: {
+          message: 'no such contact',
+        },
+      }
+    }
+
+    return {
+      status: 201,
+      body: {
+        id: CALL_ID,
+      },
+    }
+  }
+
+  return {
+    [`GET /crm/v3/objects/contacts/${CONTACT_ID}`]: readContact,
+    [`GET /crm/v3/objects/contacts/${GONE_ID}`]: readGoneContact,
+    'POST /crm/v3/objects/contacts/search': findContacts,
+    'POST /crm/v3/objects/contacts': createContact,
+    [`PATCH /crm/v3/objects/contacts/${CONTACT_ID}`]: fillContact,
+    'POST /crm/v3/objects/calls': logCall,
+  }
+}
+
+describeCrmContract('hubspot', (fields, failureStatus) => {
+  const { doFetch } = fakeHubSpot(hubSpotAccount(fields), failureStatus)
+  const crm = createHubSpotCrm({ fetch: doFetch })
+
+  return { crm, token: staticToken, loggedCallId: CALL_ID }
+})
 
 describe('HubSpot OAuth', () => {
   const client = { clientId: 'cid', clientSecret: 'secret' }
