@@ -17,7 +17,7 @@ export interface DesktopBridge {
   signIn(url: string): Promise<{ url: string }>
   notify(notice: DesktopNotice): void
   setLabels(labels: Record<string, string>): void
-  setBadge(count: number): void
+  setBadge(count: number, description: string): void
   /** Whether the app opens when the person signs in to the computer; null where it cannot (a development build). */
   getOpenAtLogin(): Promise<boolean | null>
   setOpenAtLogin(on: boolean): Promise<void>

@@ -17,7 +17,7 @@ if (server && window.location.origin === server) {
     signIn: (url: string): Promise<{ url: string }> => ipcRenderer.invoke(CHANNEL.signIn, url),
     notify: (notice: CallNotice) => ipcRenderer.send(CHANNEL.notify, notice),
     setLabels: (labels: Labels) => ipcRenderer.send(CHANNEL.labels, labels),
-    setBadge: (count: number) => ipcRenderer.send(CHANNEL.badge, count),
+    setBadge: (count: number, description: string) => ipcRenderer.send(CHANNEL.badge, count, description),
     /** Whether the app opens when the person signs in to the computer (null where it cannot: development). */
     getOpenAtLogin: (): Promise<boolean | null> => ipcRenderer.invoke(CHANNEL.getOpenAtLogin),
     setOpenAtLogin: (on: boolean): Promise<void> => ipcRenderer.invoke(CHANNEL.setOpenAtLogin, on),
