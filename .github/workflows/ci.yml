@@ -42,6 +42,7 @@ jobs:
       - run: pnpm i18n:check
       # What error reports and log lines may send to Sentry (packages/scrub; about 2 s, no database needed).
       - run: pnpm --filter @linedesk/scrub test
+      - run: node --test scripts/web-bundle-size.test.mjs
       # Shell script checks (scripts/*.test.sh, about 1 s): the step only runs where there are any.
       - if: hashFiles('scripts/*.test.sh') != ''
         run: for f in scripts/*.test.sh; do bash "$f"; done
@@ -66,6 +67,18 @@ jobs:
           persist-credentials: false
       - run: docker build --target api -t linedesk-api .
       - run: docker build --target web -t linedesk-web .
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+      - name: Web bundle size
+        shell: bash
+        run: |
+          dir=$(mktemp -d)
+          container=''
+          trap 'if [ -n "$container" ]; then docker rm "$container" >/dev/null; fi; rm -rf "$dir"' EXIT
+          container=$(docker create linedesk-web)
+          docker cp "$container:/srv/." "$dir"
+          node scripts/web-bundle-size.mjs "$dir" --check | tee -a "$GITHUB_STEP_SUMMARY"
       - run: docker build --target proxy -t linedesk-proxy .
       - run: docker build --target app -t linedesk-app .
       # Platforms that build the Dockerfile without a target must get the API (docs/self-hosting.md, "Deploy methods").
