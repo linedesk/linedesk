@@ -313,6 +313,11 @@ export function planImport(
   return plan
 }
 
+/** The plan of a picked file, its row numbers counted from where the header was found. */
+export function planTable(table: CsvTable, columns: ColumnMap, existing: Iterable<Contact>, country?: string) {
+  return planImport(table.data, columns, existing, table.firstRow, country)
+}
+
 /** "the US", "the United Kingdom" in English; the country's name in the active language otherwise. */
 function countryInSentence(country: string): string {
   if (intlLocale() === 'en') return country === 'US' ? 'the US' : nameInSentence(country)

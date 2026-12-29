@@ -11,6 +11,7 @@ import {
   MAX_FILE_BYTES,
   parseCsv,
   planImport,
+  planTable,
   tableOf,
 } from './csvImport.ts'
 
@@ -23,7 +24,7 @@ function load(name: string, existing: Contact[] = []) {
   const table = tableOf(parseCsv(decoded.text))
   if ('problem' in table) return { problem: table.problem }
   const columns = guessColumns(table.header)
-  return { table, columns, plan: planImport(table.data, columns, existing, table.firstRow) }
+  return { table, columns, plan: planTable(table, columns, existing) }
 }
 const loaded = (name: string, existing?: Contact[]) => {
   const result = load(name, existing)
