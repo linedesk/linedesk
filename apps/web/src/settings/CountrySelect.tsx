@@ -47,6 +47,7 @@ export function CountrySelect({ id, value, onChange, disabled, automatic, served
       onChange={onChange}
       disabled={disabled}
       empty={t('settings.general.country.choose')}
+      ignoreComposingEnter
       {...(servedKey === null ? {} : { searchable: options.length > SEARCH_FROM })}
     />
   )

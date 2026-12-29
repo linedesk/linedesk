@@ -37,6 +37,8 @@ type Props = {
   note?: string
   /** Off for a short list: no search field, the list itself takes the keys. */
   searchable?: boolean
+  /** Let the IME handle Enter while text is still being composed. */
+  ignoreComposingEnter?: boolean
 }
 
 const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -87,6 +89,7 @@ export function SearchSelect({
   listWidth = 260,
   note,
   searchable = true,
+  ignoreComposingEnter = false,
 }: Props) {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -143,6 +146,7 @@ export function SearchSelect({
       e.preventDefault()
       setActive(i => Math.max(0, i - 1))
     } else if (e.key === 'Enter') {
+      if (ignoreComposingEnter && e.nativeEvent.isComposing) return
       e.preventDefault()
       const o = matches[active]
       if (o) pick(o.value)
