@@ -1,6 +1,7 @@
 // The report of a call test, from what the business's side recorded: transcript, summary,
 // pass/fail per check, and how quickly the assistant answered.
-import { lstat, writeFile } from 'node:fs/promises'
+import { lstat, stat, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { CallTestFinding } from '@linedesk/actions'
 import { greetingAfterPickup, inOrder } from '../setup-timing.ts'
 import { promisesUrgent } from '../urgent-promise.ts'
@@ -285,8 +286,21 @@ export function buildJsonReport(
 const reportExists = (path: string, cause?: unknown) =>
   new Error(`JSON report already exists at ${path}; choose a new path`, { cause })
 
-/** Reject existing paths before starting a call, including directories and dangling symlinks. */
+/**
+ * Reject existing paths before starting a call, including directories and dangling symlinks.
+ * The parent directory must already exist.
+ */
 export async function checkJsonReportPath(path: string): Promise<void> {
+  const directory = dirname(path)
+  const parent = await stat(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT')
+      throw new Error(`JSON report parent directory does not exist: ${directory}`, { cause: error })
+
+    throw error
+  })
+
+  if (!parent.isDirectory()) throw new Error(`JSON report parent path is not a directory: ${directory}`)
+
   try {
     await lstat(path)
   } catch (error) {

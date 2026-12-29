@@ -93,6 +93,24 @@ test('the JSON report includes checks and both timing samples', () => {
   })
 })
 
+test('the JSON report path check requires an existing parent directory', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'linedesk-report-'))
+  const missing = join(dir, 'missing')
+  const file = join(dir, 'file')
+  try {
+    await expect(checkJsonReportPath(join(missing, 'report.json'))).rejects.toThrow(
+      `JSON report parent directory does not exist: ${missing}`,
+    )
+    await writeFile(file, 'original')
+    await expect(checkJsonReportPath(join(file, 'report.json'))).rejects.toThrow(
+      `JSON report parent path is not a directory: ${file}`,
+    )
+    await expect(checkJsonReportPath(join(dir, 'report.json'))).resolves.toBeUndefined()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('writing a JSON report preserves a file created after the path check', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'linedesk-report-'))
   const path = join(dir, 'report.json')
