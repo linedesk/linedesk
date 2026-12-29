@@ -94,10 +94,11 @@ function separatorOf(text: string): string {
 
 /**
  * RFC 4180: quotes doubled inside quoted fields, CRLF, LF or CR. Blank lines stay in as rows of one
- * empty cell, so a row's index + 1 is its row number in a spreadsheet.
+ * empty cell, so a row's index + 1 is its row number in a spreadsheet. Excel's `sep=;` first line is dropped: Excel
+ * reads it as a setting and shows no row for it.
  */
 export function parseCsv(text: string): string[][] {
-  const body = text.replace(/^﻿/, '')
+  const body = text.replace(/^﻿/, '').replace(/^sep=.(\r\n|\r|\n)/i, '')
   const sep = separatorOf(body)
   const rows: string[][] = []
   let row: string[] = []

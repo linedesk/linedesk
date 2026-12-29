@@ -190,6 +190,11 @@ describe('planTable', () => {
     expect(unreadable('Name,Phone\nDemo,12\n')).toEqual([{ row: 2, text: '12', problem: 'too_short' }])
     expect(unreadable('Export\n\nName,Phone\nDemo,12\n')).toEqual([{ row: 4, text: '12', problem: 'too_short' }])
   })
+
+  it('does not count the sep= line, which Excel hides', () => {
+    const csv = '\uFEFFsep=;\r\nName;Phone\r\nDemo;12\r\n'
+    expect(unreadable(csv)).toEqual([{ row: 2, text: '12', problem: 'too_short' }])
+  })
 })
 
 describe('planSummary', () => {
