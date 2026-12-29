@@ -68,7 +68,7 @@ export async function assistantForNumber(
 
 export const assistantHandlers: Record<string, Handler> = {
   'assistant.create': async ({ tx, actor }, input) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspaceId = actor.workspaceId
     const existing = await workspaceAssistants(tx, workspaceId)
     const taken = new Set(existing.map(a => a.name))
@@ -112,7 +112,7 @@ export const assistantHandlers: Record<string, Handler> = {
   },
 
   'assistant.delete': async ({ tx, actor }, input) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspaceId = actor.workspaceId
     const doomed = await assistantIn(tx, workspaceId, input.assistantId)
     const [next] = await tx
@@ -144,7 +144,7 @@ export const assistantHandlers: Record<string, Handler> = {
   },
 
   'phoneNumber.update': async ({ tx, actor }, input) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspaceId = actor.workspaceId
     const assistant = input.assistantId ? await assistantIn(tx, workspaceId, input.assistantId) : null
     // A new pick-up mode (into forwarding, or between missed calls and every call) has its own codes: the number

@@ -24,7 +24,7 @@ concurrency:
 jobs:
   live:
     name: Live call test
-    runs-on: depot-macos-latest
+    runs-on: macos-15
     timeout-minutes: 40
     defaults:
       run:

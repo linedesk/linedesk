@@ -240,7 +240,7 @@ export async function workspacesWithDerivedDays(tx: Tx): Promise<string[]> {
 
 export const publicHolidayHandlers: Record<string, Handler> = {
   'holidays.lookup': async ({ tx, actor }, input: { country?: string; state?: string }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const { timeZone } = await settingsOf(tx, actor.workspaceId)
     // The workspace's country picks the calendar it opens with, unless it is only the US fallback (then the time zone).
     const locale = input.country ? null : await workspaceLocale(tx, actor.workspaceId)
@@ -249,7 +249,7 @@ export const publicHolidayHandlers: Record<string, Handler> = {
   },
 
   'holidays.set': async ({ tx, actor }, input: HolidayCalendar) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspace_id = actor.workspaceId
     checkPlace(input.country, input.state)
     const { timeZone } = await settingsOf(tx, workspace_id)

@@ -564,8 +564,6 @@
   "calendar.field.email": "メールアドレス",
   "calendar.field.name": "名前",
   "calendar.field.phone": "電話番号",
-  "calendar.googleUnverified.body": "Googleは現在このアプリを審査中のため、「確認されていません」と表示される場合があります。「詳細」をクリックし、「…に移動」のリンクを選んで、アクセスを許可してください。",
-  "calendar.googleUnverified.title": "Googleに警告が表示される場合があります",
   "calendar.main": "メインカレンダー",
   "calendar.maxWait": "カレンダーの応答に{seconds, plural, other {#秒}}より長くかかると、{name}は処理を完了できなかったことを発信者に伝え、伝言を預かることを提案します。",
   "calendar.mode.calendars": "自分のカレンダー",

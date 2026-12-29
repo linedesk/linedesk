@@ -564,8 +564,6 @@
   "calendar.field.email": "E-mail",
   "calendar.field.name": "Nom",
   "calendar.field.phone": "Téléphone",
-  "calendar.googleUnverified.body": "Google examine encore notre application et peut donc indiquer qu'il ne l'a pas validée. Cliquez sur « Paramètres avancés », puis sur le lien « Accéder à … », et autorisez l'accès.",
-  "calendar.googleUnverified.title": "Google peut afficher un avertissement",
   "calendar.main": "Agenda principal",
   "calendar.maxWait": "Si l'agenda met plus de {seconds, plural, one {# seconde} many {# secondes} other {# secondes}} à répondre, {name} dit à l'appelant qu'il n'a pas pu terminer et propose de prendre un message.",
   "calendar.mode.calendars": "Vos agendas",

@@ -32,7 +32,7 @@ import {
   WRONG_SECRET_LIMIT,
 } from '../src/demo-call.ts'
 import { clearOldDemoCalls, demoTranscriptDays, stripOldDemoIpHashes } from '../src/demo-rooms.ts'
-import { appRequest, createWorkspace, randomNumber, type Workspace } from './helpers.ts'
+import { appRequest, createWorkspace, insertRandomNumber, randomNumber, type Workspace } from './helpers.ts'
 
 const SECRET = 'gateway-secret-gateway-secret-0123456789'
 const LIVEKIT = {
@@ -664,10 +664,7 @@ describe('the demo workspace stays as the setup script left it', () => {
     const cases = [
       {
         what: 'a phone number',
-        add: () =>
-          db
-            .insert(phone_numbers)
-            .values({ id: `pn_${id()}`, workspace_id: ws.id, e164: randomNumber(), provider: 'dev' }),
+        add: () => insertRandomNumber({ workspace_id: ws.id, provider: 'dev' }),
         remove: () => db.delete(phone_numbers).where(eq(phone_numbers.workspace_id, ws.id)),
       },
       {

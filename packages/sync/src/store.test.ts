@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReadSyncAdapter, TableSink } from './adapter.ts'
 import { openLocalDb, resetLocalCache } from './idb.ts'
 import { createStore, tabGroupName } from './store.ts'
+import { memoryTabHub } from './tabs.ts'
 import { eventually, quietFor } from './testing.ts'
 
 const call = (over: Partial<Call> = {}) =>
@@ -23,8 +24,11 @@ function fakeAdapter() {
 }
 const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 let n = 0
+// Node 24 provides Web Locks, so the default browser tab link elects the leader
+// asynchronously and the tests reach the adapter before it starts. The in-memory
+// hub elects synchronously, as on Node 22 without Web Locks.
 const open = (adapter: ReadSyncAdapter, extra = {}) =>
-  createStore({ api: '', dbName: `t${n}`, adapter, retryMs: 5, ...extra })
+  createStore({ api: '', dbName: `t${n}`, adapter, retryMs: 5, tabs: memoryTabHub().link(), ...extra })
 
 afterEach(() => {
   n++

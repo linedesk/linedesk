@@ -4,14 +4,14 @@ description: Have your assistant phone a customer with a goal, follow the call l
 topic: calls
 order: 6
 app: outbound
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 With outbound calls, Maya phones someone for you and works on a goal you give her, for example to confirm an appointment. She calls from your Linedesk number. Each call is filed with its transcript and summary, like any other call.
 
 ## Who sees it
 
-**Outbound calls** shows in the sidebar for owners and admins, once outbound calls are turned on for the workspace. A server admin turns them on. On Linedesk Cloud, ask the Linedesk team.
+**Outbound calls** shows in the sidebar for owners and admins, once outbound calls are turned on for the workspace. A server admin turns them on in [Server admin › Workspaces](app:admin/workspaces). On Linedesk Cloud, ask the Linedesk team.
 
 ## Start a call
 

@@ -892,6 +892,7 @@
   "countryPrices.failed": "決定を保存できませんでした。もう一度お試しください。",
   "countryPrices.none": "承認待ちの変更はありません。{at}から現在の料金を使用しています。",
   "countryPrices.notSold": "番号なし",
+  "countryPrices.numberType": "{type, select, local {ローカル} national {全国} mobile {携帯} shared_cost {通話料分担} toll_free {フリーダイヤル} other {番号}}",
   "countryPrices.proposal": "{at}の読み込み：{count, plural, other {#か国}}で使用中の料金と異なります。変更の大きい順に表示しています。",
   "countryPrices.review": "確認",
   "countryPrices.stateNone": "最新",

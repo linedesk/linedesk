@@ -370,7 +370,7 @@ const allowSubscribe = createRateLimiter({ max: 20, windowMs: 3_600_000 })
 
 /** A person signed in to a workspace: not the agent and not an API key (push is per browser). */
 function pushPerson(actor: Actor): { workspaceId: string; userId: string } {
-  if (!actor.workspaceId || actor.role === 'agent') throw new Reject('no workspace')
+  if (!actor.workspaceId || actor.role === 'agent') throw Reject.t('server.api.noWorkspace')
   if (actor.apiKeyId || actor.personalKeyId)
     throw new Reject('push notifications are set up in the browser, not with an API key')
   return { workspaceId: actor.workspaceId, userId: actor.actorId }

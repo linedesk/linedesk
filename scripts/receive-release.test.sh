@@ -4,7 +4,7 @@
 #   bash scripts/receive-release.test.sh
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
-# shellcheck source=receive-release.sh
+# shellcheck source=scripts/receive-release.sh
 source ./receive-release.sh
 set +e # the checks exit on refusal; each runs in a subshell below
 

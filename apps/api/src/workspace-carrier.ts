@@ -331,12 +331,12 @@ export async function testOwnCarrier(
 export function carrierHandlers(doFetch: () => typeof fetch = () => fetch): Record<string, Handler> {
   return {
     'carrier.get': async ({ tx, actor }) => {
-      if (!actor.workspaceId) throw new Reject('no workspace')
+      if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
       return { rows: {}, data: await carrierStatus(tx, actor.workspaceId) }
     },
 
     'carrier.set': async ({ tx, actor, now }, input) => {
-      if (!actor.workspaceId) throw new Reject('no workspace')
+      if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
       await lockWorkspaceCarrier(tx, actor.workspaceId)
       if (input.carrier !== 'default') await refuseInstallAccount(tx, input.carrier, input.values)
       await readable(() => checkCarrierChange(tx, actor.workspaceId!, input.carrier, input.values ?? {}, doFetch()))
@@ -355,7 +355,7 @@ export function carrierHandlers(doFetch: () => typeof fetch = () => fetch): Reco
     },
 
     'carrier.test': async ({ tx, actor }) => {
-      if (!actor.workspaceId) throw new Reject('no workspace')
+      if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
       if (!allowCarrierTest(actor.workspaceId))
         throw new Reject('Too many connection tests. Try again in a few minutes.')
       const own = await readable(() => ownCarrierCredentials(tx, actor.workspaceId!))

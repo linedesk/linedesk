@@ -332,7 +332,7 @@ export const voicePreparers: Record<string, Preparer> = {
    * not commit, the new voice is deleted at the provider again.
    */
   'voice.clone': async ({ actor, onRollback }, input: CloneInput): Promise<Cloned> => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     if (!(await cloningOn(db)))
       throw new Reject('voice cloning is turned off for this install (Server admin › Features)')
     await assistantIn(db, actor.workspaceId, input.assistantId)
@@ -382,7 +382,7 @@ function trackedSynthesis(provider: VoiceProvider, voiceId: string, language: La
 
 export const voiceHandlers: Record<string, Handler> = {
   'voice.options': async ({ tx, actor }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const active = await activeProvider(tx, 'tts').catch(() => null)
     const provider = active?.provider ?? null
     const clones = provider ? await clonesOf(tx, actor.workspaceId, provider) : []
@@ -409,7 +409,7 @@ export const voiceHandlers: Record<string, Handler> = {
   },
 
   'voice.catalog': async ({ tx, actor }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     return { rows: {}, data: catalogData(await voiceCatalog(tx, actor.workspaceId)) }
   },
 

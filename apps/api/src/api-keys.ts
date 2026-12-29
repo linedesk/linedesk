@@ -72,7 +72,7 @@ const creatorStillAllows = (keyRole: string, creatorRole: string | null, creator
  */
 function refuseKeyActor(actor: Actor) {
   if (actor.apiKeyId) throw new Forbidden('API keys cannot manage API keys: do it in Integrations, API keys')
-  if (!actor.workspaceId) throw new Reject('no workspace')
+  if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
   return actor.workspaceId
 }
 

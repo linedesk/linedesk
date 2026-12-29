@@ -892,6 +892,7 @@
   "countryPrices.failed": "Impossible d'enregistrer la décision. Réessayez.",
   "countryPrices.none": "Aucun changement en attente. Prix en vigueur depuis le {at}.",
   "countryPrices.notSold": "Aucun numéro",
+  "countryPrices.numberType": "{type, select, local {Local} national {National} mobile {Mobile} shared_cost {Coût partagé} toll_free {Gratuit} other {Numéro}}",
   "countryPrices.proposal": "Lu le {at} : {count, plural, one {# pays diffère} many {# pays diffèrent} other {# pays diffèrent}} des prix en vigueur. Les plus gros changements d'abord.",
   "countryPrices.review": "Examiner",
   "countryPrices.stateNone": "À jour",

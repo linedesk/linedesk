@@ -60,7 +60,7 @@ async function timeZoneOf(tx: Tx, workspaceId: string) {
 
 export const callExportHandlers: Record<string, Handler> = {
   'call.export': async ({ tx, actor }, input: { from: string; to: string; format?: 'csv' | 'table' }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspace_id = actor.workspaceId
     const timeZone = await timeZoneOf(tx, workspace_id)
     const start = new Date(zonedTimeToInstant(input.from, '00:00', timeZone)).toISOString()

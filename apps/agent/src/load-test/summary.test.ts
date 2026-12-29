@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { CallResult } from './calls.ts'
 import {
   abortReasons,
+  agentMemoryReasons,
   callerOverload,
   formatCallerLoad,
-  parsePressureTotal,
+  memoryLimitMb,
   parseDockerStats,
+  parsePressureTotal,
   parseRss,
   percentile,
   type Sample,
@@ -147,6 +149,30 @@ describe('load test summary', () => {
       phoneCall(19, { answered: false, dialFailed: true, error: 'dial: x' }),
     ]
     expect(abortReasons(summarizeCalls(20, results))).toEqual(['1 call(s) could not be dialled'])
+  })
+
+  it('reads docker memory limits in MB', () => {
+    expect(memoryLimitMb('672m')).toBe(672)
+    expect(memoryLimitMb('1g')).toBe(1024)
+    expect(memoryLimitMb('1.5G')).toBe(1536)
+    expect(memoryLimitMb('512mb')).toBe(512)
+    expect(memoryLimitMb(String(2 ** 30))).toBe(1024)
+    expect(memoryLimitMb('lots')).toBe(0)
+  })
+
+  it('stops when the business agent ran out of memory, even with every call answered', () => {
+    const sample = (memMb: number): Sample => ({ at: 0, memMb, cpuCores: 0.2, processMb: [] })
+    const level = (peakMb: number, oomKills: number) =>
+      summarizeLevel(3, [], sample(400), [sample(peakMb)], sample(400), oomKills)
+    expect(agentMemoryReasons(level(700, 0), 1024)).toEqual([])
+    expect(agentMemoryReasons(level(660, 2), 672)).toEqual([
+      '2 agent process(es) killed for memory: raise LINEDESK_AGENT_MEM',
+    ])
+    expect(agentMemoryReasons(level(950, 0), 1024)).toEqual([
+      'the agent used 950 MB of its 1024 MB: no room for another call',
+    ])
+    // Without a known limit only the kills count.
+    expect(agentMemoryReasons(level(950, 0), 0)).toEqual([])
   })
 
   it('reads the stall total of a cgroup pressure file', () => {

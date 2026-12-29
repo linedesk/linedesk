@@ -259,6 +259,8 @@ const fakeStripe: typeof fetch = async (input, init) => {
       found.cancel_at_period_end = body.get('cancel_at_period_end') === 'true'
     return reply(200, found)
   }
+  if (kind === 'customers' && id && method === 'GET' && stripe.deletedCustomers.includes(id))
+    return reply(200, { id, object: 'customer', deleted: true })
   if (kind === 'customers' && id && method === 'GET')
     return reply(200, {
       id,
@@ -899,7 +901,8 @@ describe('numbers on a billed workspace', () => {
 
   test('none before Checkout, one in the trial, none while held', async () => {
     const pending = await pendingSignUp()
-    const refusal = (userId: string, ws: string) => db.transaction(tx => billingNumberRefusal(tx, ownerOf(userId), ws, 100))
+    const refusal = (userId: string, ws: string) =>
+      db.transaction(tx => billingNumberRefusal(tx, ownerOf(userId), ws, 100))
     expect(await refusal(pending.ws.owner.userId, pending.ws.id)).toBe(NUMBER_NEEDS_CHECKOUT)
     // A bill set to trialing by anything but the confirmation (no checkout_confirmed_at) still gets no number.
     await db.update(billing_accounts).set({ status: 'trialing' }).where(eq(billing_accounts.id, pending.bill.id))
@@ -915,7 +918,7 @@ describe('numbers on a billed workspace', () => {
     // An instance admin provisions by hand.
     expect(
       await db.transaction(tx =>
-        billingNumberRefusal(tx, { actorId: operator.userId, permissions: ["instance:admin"] } as never, ws.id, 100),
+        billingNumberRefusal(tx, { actorId: operator.userId, permissions: ['instance:admin'] } as never, ws.id, 100),
       ),
     ).toBeNull()
   })
@@ -1488,7 +1491,9 @@ describe('a bill owner who is only a member: what does not come with it (securit
     expect((await act(as, 'billing.state', {})).status).toBe(200)
     expect((await act(as, 'billing.overview', {})).status).toBe(200)
     const asked = stripe.requests.length
-    for (const [name, input] of BILL_ACTIONS.filter(([name]) => name !== 'billing.state' && name !== 'billing.overview'))
+    for (const [name, input] of BILL_ACTIONS.filter(
+      ([name]) => name !== 'billing.state' && name !== 'billing.overview',
+    ))
       expect((await act(as, name, input)).status, `impersonated: ${name}`).toBe(403)
     expect(stripe.requests.length, 'impersonated').toBe(asked)
     expect((await act(as, 'billing.handOver', { userId: payer.userId })).status).toBe(403)
@@ -1988,6 +1993,39 @@ describe('security review of #961', () => {
     expect(stripe.deletedCustomers).toContain(customer)
     expect(await db.select().from(billing_accounts).where(eq(billing_accounts.id, bill.id))).toEqual([])
     expect(await db.select().from(organization).where(eq(organization.id, ws.id))).toEqual([])
+  })
+
+  test('a sign-up with its activation nudge sent is swept; the customer goes after the bill', async () => {
+    const { bill, owner, ws } = await pendingSignUp()
+    await startCheckout(owner)
+    const customer = (await billRow(bill.id)).stripe_customer_id!
+    await db.insert(billing_alerts).values({ billing_account_id: bill.id, kind: 'activation_nudge', ref: 'nudge' })
+    await db
+      .update(billing_accounts)
+      .set({ created_at: new Date(Date.now() - 15 * DAY_S * 1000).toISOString() })
+      .where(eq(billing_accounts.id, bill.id))
+    await sweepSignUps(db)
+    expect(stripe.deletedCustomers).toContain(customer)
+    expect(await db.select().from(billing_accounts).where(eq(billing_accounts.id, bill.id))).toEqual([])
+    expect(await db.select().from(billing_alerts).where(eq(billing_alerts.billing_account_id, bill.id))).toEqual([])
+    expect(await db.select().from(organization).where(eq(organization.id, ws.id))).toEqual([])
+  })
+
+  test('a customer an earlier run already deleted in Stripe: the bill is swept, Stripe not asked again', async () => {
+    const { bill, owner } = await pendingSignUp()
+    await startCheckout(owner)
+    const customer = (await billRow(bill.id)).stripe_customer_id!
+    stripe.deletedCustomers.push(customer)
+    await db
+      .update(billing_accounts)
+      .set({ created_at: new Date(Date.now() - 15 * DAY_S * 1000).toISOString() })
+      .where(eq(billing_accounts.id, bill.id))
+    const before = stripe.requests.length
+    await sweepSignUps(db)
+    const asked = stripe.requests.slice(before)
+    expect(asked.some(r => r.path === '/v1/subscriptions' || r.path === '/v1/checkout/sessions')).toBe(false)
+    expect(asked.some(r => r.method === 'DELETE')).toBe(false)
+    expect(await db.select().from(billing_accounts).where(eq(billing_accounts.id, bill.id))).toEqual([])
   })
 
   test('G2: when Stripe cannot be asked, the bill is kept for the next run', async () => {

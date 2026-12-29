@@ -7,13 +7,12 @@ always runs GitHub-hosted, never on our runners or Depot. The deploys of the hos
 
 | Workflow | Trigger | Jobs |
 | --- | --- | --- |
-| `ci.yml` | every pull request, every push to `main`, by hand (Actions → CI → Run workflow) | `check`: install, typecheck, lint, `pnpm i18n:check` (missing translations allowed), the scrub tests, `pnpm db:check-journal` (the migrations journal's `idx` and `when` strictly increase) and the Zapier app's checks. `images`: builds the api, web and proxy images (self-hosting must work at every commit). `secrets`: gitleaks over the history of the tested commit. |
+| `ci.yml` | every pull request, every push to `main`, by hand (Actions → CI → Run workflow) | `check`: install, typecheck, lint, `pnpm i18n:check` (missing translations allowed), the scrub tests, `pnpm db:check-journal` (the migrations journal's `idx` and `when` strictly increase) and the Zapier app's checks. `images`: builds the api, web and proxy images (self-hosting must work at every commit). `secrets`: gitleaks over the history of the tested commit. `shellcheck`: ShellCheck (`-x -S warning`) over `scripts/*.sh`, `docker/*.sh`, `ops/server/setup.sh` and the shell scripts in `ops/server/bin/`. |
 | `tests.yml` | every push to `main`, pull requests from `autopilot/` branches (automated updates, which merge only when it passed), by hand (Actions → Tests → Run workflow) | `test`: the full test suite with Postgres, in four parallel parts. `agent ui`: the web app driven like a browser agent drives it. `report`: a red run on the default branch comments on the merged pull request (or the commit). |
 | `release-checks.yml` | pull requests into `production` | `release-source`: the head must be `main` of this repository. `release-translations`: `pnpm i18n:check --complete` (docs/translations.md; a release labelled `hotfix` skips it). |
 | `deploy-staging.yml` | every push to `main` (deploys once `ci.yml` of the commit passed), by hand | builds the images, then the staging server checks and deploys the commit ("Deploys"). |
 | `deploy-production.yml` | a push to `production` (merging the release pull request), by hand with an existing tag | images (staging's of the same files when there are any), the release tag, then the production server checks and deploys it ("Production deploys"). |
 | `zapier.yml` | after a production deploy, by hand with a tag | pushes the Zapier app when the release changed it ("Zapier"). |
-| `depot-cache-reset.yml` | weekly, by hand | empties the Depot build caches ("Build cache"). |
 | `mobile.yml`, `desktop.yml`, `ios-native.yml` | pull requests and pushes to `main` that change the apps | build and test the apps; on `main`, `mobile.yml` also uploads the store builds. |
 
 ## Branches
@@ -30,7 +29,7 @@ deploys a commit only when it is on `production` and its files are exactly those
 
 ## Tests
 
-Pull requests wait only for `ci.yml` (typecheck, lint, the language check, the scrub tests, the images, secrets; about
+Pull requests wait only for `ci.yml` (typecheck, lint, the language check, the scrub tests, shellcheck, the images, secrets; about
 a minute). The full suite runs on every push to `main`; a red run comments on the merged pull request (or on the
 commit), and the maintainers fix it in a new pull request. Run the tests that touch your change locally before you open the PR:
 `pnpm test`, or `pnpm --filter @linedesk/api exec vitest run <file>` (the API tests need `pnpm db:up`).
@@ -50,8 +49,8 @@ docs/commands.md, "Agent-style browser test".
 
 ## Deploys
 
-Staging and production run the images the workflows build (`depot bake -f docker-bake.hcl` on Depot runners, pushed
-to GHCR). The servers trust nothing the workflow sends: each deploy key's only command is a receiver that fetches this
+Staging and production run the images the workflows build (`docker buildx bake -f docker-bake.hcl` on GitHub's runners,
+pushed to GHCR). The servers trust nothing the workflow sends: each deploy key's only command is a receiver that fetches this
 repository itself, checks the commit, the workflow run and the image digests, and pulls the images by digest
 (`scripts/receive-staging.sh`, `scripts/receive-release.sh`; their tests run in `ci.yml`).
 
@@ -62,7 +61,6 @@ The secrets live in GitHub environments, never in the files, and only the branch
 | `staging` | `main` | `deploy-staging.yml` (`images`, `deploy`) | S: `STAGING_DEPLOY_KEY`, `STAGING_HOST`, `STAGING_KNOWN_HOSTS`, `STAGING_VOICE_HOSTS`, `STAGING_VOICE_KNOWN_HOSTS`, `STAGING_URL`, `SENTRY_WEB_SOURCEMAPS_TOKEN`; V: `STAGING_RECEIVER` |
 | `production` | `production` | `deploy-production.yml` (`images`, `deploy`) | S: `PRODUCTION_DEPLOY_KEY`, `PRODUCTION_HOST`, `PRODUCTION_KNOWN_HOSTS`, `PRODUCTION_VOICE_HOSTS`, `PRODUCTION_VOICE_KNOWN_HOSTS`, `SENTRY_WEB_SOURCEMAPS_TOKEN` |
 | `zapier` | `main` | `zapier.yml` | S: `ZAPIER_DEPLOY_KEY`; V: `ZAPIER_APP_ID` |
-| `build-cache` | `main` | `depot-cache-reset.yml` | S: `DEPOT_PRODUCTION_CACHE_TOKEN`, `DEPOT_STAGING_CACHE_TOKEN` |
 
 Repository variables: `CI_RUNNER` (our runners for pushes and pull requests from this repository's branches),
 `STAGING_MODE` (`dev`: no images). The app workflows keep their signing keys as repository secrets (pull requests
@@ -90,9 +88,10 @@ Pull request builds and self-hosted builds never get it.
 
 ### Build cache
 
-Each deploy workflow builds with the layer cache of its own Depot project (OIDC login, `id-token: write`; the projects
-trust this repository). `depot-cache-reset.yml` empties both caches every Monday, so a poisoned layer lives at most a
-week; Run workflow of `deploy-production.yml` with **rebuild** builds a release without staging's images.
+Each deploy workflow builds with its own layer cache in GHCR (`linedesk-buildcache:<staging|production>-<service>-<ISO
+week>`). A new week starts a new cache, so a poisoned layer lives at most a week; the staging cleanup deletes the
+caches of earlier weeks. Run workflow of
+`deploy-production.yml` with **rebuild** builds a release without staging's images.
 
 ### Zapier
 
@@ -112,6 +111,31 @@ release's `checksums.txt`.
 - A finding on the PR: if it is a real key, revoke it at the provider first, then remove it from the branch's
   history (squash merge alone does not remove it from the PR's commits). If it is a false positive, change the
   test value.
+
+## Shell checks
+
+The `shellcheck` job checks `scripts/*.sh`, `docker/*.sh`, `ops/server/setup.sh` and the shell scripts in
+`ops/server/bin/` (selected by shebang, skipping non-shell tools such as `ops/server/bin/linedesk-alert-queue`) with
+`shellcheck -x -P SCRIPTDIR:. -S warning`. Like `gitleaks`, the binary is pinned by version and SHA-256 in `ci.yml`
+from the [ShellCheck releases](https://github.com/koalaman/shellcheck/releases).
+
+- Run it locally before pushing (requires `shellcheck`, e.g. `apt install shellcheck` or `brew install shellcheck`):
+
+```sh
+shellcheck -x -S warning scripts/*.sh docker/*.sh ops/server/setup.sh
+```
+
+To include the shell scripts in `ops/server/bin/` while skipping non-shell tools (`linedesk-alert-queue`), match CI's
+shebang filter:
+
+```sh
+shopt -s nullglob
+files=(scripts/*.sh docker/*.sh ops/server/setup.sh)
+for f in ops/server/bin/*; do
+  [ -f "$f" ] && head -n 1 "$f" | grep -Eq '^#![[:space:]]*(/bin/(ba)?sh|/usr/bin/env[[:space:]]+(ba)?sh)([[:space:]]|$)' && files+=("$f")
+done
+shellcheck -x -P SCRIPTDIR:. -S warning "${files[@]}"
+```
 
 ## Hardening
 

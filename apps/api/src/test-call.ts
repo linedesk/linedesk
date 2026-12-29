@@ -182,7 +182,7 @@ export async function startTestCall(
   env: Env = process.env,
   nowMs = Date.now(),
 ): Promise<TestCallData> {
-  if (!actor.workspaceId) throw new Reject('no workspace')
+  if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = env
   if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET)
     throw new Reject('test calls are not set up: LiveKit is not configured on the server')

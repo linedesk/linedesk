@@ -85,7 +85,7 @@ async function closeAlso(
 export const knowledgeQuestionHandlers: Record<string, Handler> = {
   /** Question and answer are added to the assistant's About text, in the same transaction as the question is closed. */
   'knowledgeQuestion.answer': async ({ tx, actor, now }, input: AnswerInput) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const [question] = await tx
       .select()
       .from(knowledge_questions)
@@ -118,7 +118,7 @@ export const knowledgeQuestionHandlers: Record<string, Handler> = {
   },
 
   'knowledgeQuestion.dismiss': async ({ tx, actor, now }, input: { questionId: string; alsoIds: string[] }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const rows = await tx
       .update(knowledge_questions)
       .set({ status: 'dismissed', resolved_at: now })

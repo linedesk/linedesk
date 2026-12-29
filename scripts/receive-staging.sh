@@ -26,7 +26,7 @@
 set -euo pipefail
 umask 077
 
-# shellcheck source=receive-release.sh
+# shellcheck source=scripts/receive-release.sh
 source "$(dirname "${BASH_SOURCE[0]}")/receive-release.sh"
 export LC_ALL=C
 

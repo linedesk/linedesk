@@ -55,7 +55,7 @@ async function editableMember(tx: Tx, actor: Actor, memberId: string, lock: bool
   // A personal key is its maker (personal-keys.ts); a workspace key, a setup link or the agent is nobody's teammate.
   if (actor.role === 'agent' || actor.setupKeyId || actor.apiKeyId || (!actor.sessionId && !actor.personalKeyId))
     throw new Forbidden('only a signed-in owner or admin can change a teammate')
-  if (!actor.workspaceId) throw new Reject('no workspace')
+  if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
   const where = and(eq(member.id, memberId), eq(member.organizationId, actor.workspaceId))
   const [target] = lock
     ? await tx.select().from(member).where(where).for('update')

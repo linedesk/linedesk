@@ -31,6 +31,28 @@ export function randomNumber(): string {
   return `+1503${exchange}${digits(4)}`
 }
 
+type NumberRow = Omit<typeof phone_numbers.$inferInsert, 'id' | 'e164'> & { id?: string }
+
+/**
+ * A phone number row with a random number (`randomNumber()`, or `make` for another country). A number is unique in
+ * the install, and the test files draw thousands of them from about 8 million into one database: one already taken
+ * (by this file or another one) is drawn again, not an error. `executor` is a transaction where the insert belongs
+ * to one; the conflict does not abort it.
+ */
+export async function insertRandomNumber(
+  values: NumberRow,
+  { make = randomNumber, executor = db }: { make?: () => string; executor?: Pick<typeof db, 'insert'> } = {},
+) {
+  for (;;) {
+    const [row] = await executor
+      .insert(phone_numbers)
+      .values({ id: uid('pn'), ...values, e164: make() })
+      .onConflictDoNothing({ target: phone_numbers.e164 })
+      .returning()
+    if (row) return row
+  }
+}
+
 /** Auth requests are rate limited per client address; each fixture user comes from its own. */
 export const randomIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`
 
@@ -159,18 +181,11 @@ export async function createWorkspace(name: string, emailVerified = true) {
   const id: string = body.workspace.id
   const [assistant] = await db.select().from(assistants).where(eq(assistants.workspace_id, id))
   // Set up as phoneNumber.setup does: created_at on the API's clock, the one calls.started_at uses.
-  // A number is unique in the install, and a test file makes thousands of workspaces from 8 million random numbers:
-  // one already taken (by this file or another one in the same database) is drawn again, not an error.
-  let number = randomNumber()
-  for (;;) {
-    const added = await db
-      .insert(phone_numbers)
-      .values({ id: uid('pn'), workspace_id: id, e164: number, provider: 'dev', created_at: new Date().toISOString() })
-      .onConflictDoNothing({ target: phone_numbers.e164 })
-      .returning({ id: phone_numbers.id })
-    if (added.length) break
-    number = randomNumber()
-  }
+  const { e164: number } = await insertRandomNumber({
+    workspace_id: id,
+    provider: 'dev',
+    created_at: new Date().toISOString(),
+  })
   const [contact] = await db
     .insert(contacts)
     .values({ id: uid('ct'), workspace_id: id, phone: randomNumber(), name: 'Known Caller' })

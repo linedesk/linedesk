@@ -11,6 +11,8 @@ struct SettingsScreen: View {
     @State private var pushBusy = false
     @State private var pushDenied = false
     @State private var confirmSignOut = false
+    /// The member's own notifications in this workspace (`notifications.get`); nil until the server answers.
+    @State private var notify: NotificationSettings?
 
     var body: some View {
         Form {
@@ -28,6 +30,12 @@ struct SettingsScreen: View {
                 .accessibilityIdentifier("profile")
             }
             Section(L("settings.workspace")) {
+                NavigationLink {
+                    InsightsScreen()
+                } label: {
+                    Label(L("insights.title"), systemImage: "chart.bar")
+                }
+                .accessibilityIdentifier("insights")
                 if let me = store.me, me.workspaces.count > 1 {
                     Picker(
                         selection: Binding(
@@ -61,6 +69,7 @@ struct SettingsScreen: View {
             } footer: {
                 Text(L(pushDenied ? "settings.notificationsDenied" : "settings.notificationsLine"))
             }
+            notificationChoices
             Section(L("settings.account")) {
                 link(L("settings.profile"), "person.crop.circle", "/#account/profile")
                 link(L("settings.security"), "lock", "/#account/security")
@@ -85,7 +94,55 @@ struct SettingsScreen: View {
             Button(L("settings.signOut"), role: .destructive) { Task { await store.signOut() } }
         }
         .task { await readPush() }
+        .task(id: store.me?.workspace?.id) { await readNotifications() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await readPush() } } }
+    }
+
+    /// The member's own choices in this workspace, as the web app's Preferences group them: what a push says (only
+    /// while pushes reach this phone) and setup emails; call emails are set for the whole team on the web.
+    private var notificationChoices: some View {
+        Section {
+            if let notify {
+                if push {
+                    choice(L("settings.notify.summary"), L("settings.notify.summaryLine"), id: "pushSummary",
+                           on: notify.push.summary) { on in
+                        self.notify?.push.summary = on
+                        store.updateNotifications(pushSummary: on)
+                    }
+                }
+                if let setup = notify.setupEmails {
+                    choice(L("settings.notify.setupEmails"), L("settings.notify.setupEmailsLine"), id: "setupEmails",
+                           on: setup) { on in
+                        self.notify?.setupEmails = on
+                        store.updateNotifications(setupEmails: on)
+                    }
+                }
+            }
+            link(L("settings.notify.callEmails"), "envelope", "/#assistant/emails")
+        } header: {
+            Text(L("settings.notify.title"))
+        } footer: {
+            if (store.me?.workspaces.count ?? 1) > 1 { Text(L("settings.notify.perWorkspace")) }
+        }
+    }
+
+    private func choice(_ title: String, _ line: String, id: String, on: Bool, set: @escaping (Bool) -> Void) -> some View {
+        Toggle(isOn: Binding(get: { on }, set: set)) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(line).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier(id)
+    }
+
+    private func readNotifications() async {
+        do {
+            notify = try await store.api.read("notifications.get", as: NotificationSettings.self)
+        } catch {
+            // Without an answer the choices stay hidden; the push switch above works without them.
+            notify = nil
+        }
     }
 
     private var appVersion: String {

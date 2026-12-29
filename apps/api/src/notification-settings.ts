@@ -25,7 +25,7 @@ export type OwnInput = Channels & { pushSummary?: boolean; assignedEmail?: boole
 
 /** A member of a workspace, not the voice agent: only people have notification settings. */
 function memberOf(actor: Actor): { workspaceId: string; userId: string } {
-  if (!actor.workspaceId || actor.role === 'agent') throw new Reject('no workspace')
+  if (!actor.workspaceId || actor.role === 'agent') throw Reject.t('server.api.noWorkspace')
   return { workspaceId: actor.workspaceId, userId: actor.actorId }
 }
 

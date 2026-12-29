@@ -29,7 +29,7 @@ const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll('-
 
 /** Only a member signed in to the web app: never the assistant, an API key or an instance admin signed in as someone. */
 function memberOf(actor: Actor): { workspaceId: string; userId: string } {
-  if (!actor.workspaceId) throw new Reject('no workspace')
+  if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
   if (actor.role === 'agent' || actor.apiKeyId || !actor.sessionId || actor.impersonation)
     throw new Forbidden('Only a signed-in member of the workspace can listen to or take over a call')
   return { workspaceId: actor.workspaceId, userId: actor.actorId }

@@ -14,7 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { db } from '../src/db.ts'
 import { NUMBER_SETUP_BUSY } from '../src/number-purchases.ts'
 import { lockWorkspaceCarrier } from '../src/workspace-carrier.ts'
-import { act, agent, createWorkspace, randomNumber, type User, type Workspace } from './helpers.ts'
+import { act, agent, createWorkspace, insertRandomNumber, randomNumber, type User, type Workspace } from './helpers.ts'
 
 const SIP = 'sip.linedesk.test'
 const sid = (prefix: string, digit: string) => `${prefix}${digit.repeat(32)}`
@@ -293,16 +293,13 @@ describe('numbers in a workspace carrier account', () => {
   })
 
   test('the install carrier keeps its numbers: they stay `install` when the workspace brings its own', async () => {
-    const [installNumber] = await db
-      .insert(phone_numbers)
-      .values({ id: `pn_${crypto.randomUUID()}`, workspace_id: wsA.id, e164: randomNumber(), provider: 'dev' })
-      .returning()
-    expect(installNumber!.carrier_account).toBe('install')
+    const installNumber = await insertRandomNumber({ workspace_id: wsA.id, provider: 'dev' })
+    expect(installNumber.carrier_account).toBe('install')
     // Releasing it does not reach the workspace's account.
     seen.length = 0
     const res = await act(inWs(wsA.owner, wsA), 'phoneNumber.release', {
-      phoneNumberId: installNumber!.id,
-      confirm: installNumber!.e164,
+      phoneNumberId: installNumber.id,
+      confirm: installNumber.e164,
     })
     expect(res.status).toBe(200)
     expect(seen).toEqual([])
@@ -476,11 +473,8 @@ describe('warm transfers dial out through the account the called number is in', 
 
   test("install numbers stay with the install; another workspace's number is refused; only the agent asks", async () => {
     const from = await ownNumber()
-    const [install] = await db
-      .insert(phone_numbers)
-      .values({ id: `pn_${crypto.randomUUID()}`, workspace_id: wsA.id, e164: randomNumber(), provider: 'dev' })
-      .returning()
-    const installed = await act(agent(wsA.id), 'carrier.transferTrunk', { from: install!.e164 })
+    const install = await insertRandomNumber({ workspace_id: wsA.id, provider: 'dev' })
+    const installed = await act(agent(wsA.id), 'carrier.transferTrunk', { from: install.e164 })
     expect(installed.body.data).toEqual({ carrier: 'default', trunkName: null })
     const other = await act(agent(wsB.id), 'carrier.transferTrunk', { from })
     expect(other.status).toBe(409)

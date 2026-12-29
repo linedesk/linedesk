@@ -21,7 +21,7 @@ async function liveContact(tx: Tx, workspaceId: string, contactId: string) {
     .select()
     .from(contacts)
     .where(and(eq(contacts.id, contactId), eq(contacts.workspace_id, workspaceId)))
-  if (!contact || contact.deleted_at) throw new Reject('contact not found')
+  if (!contact || contact.deleted_at) throw Reject.t('server.api.contactNotFound')
   return contact
 }
 
@@ -40,8 +40,8 @@ function mergedNameSource(name: string | null, keep: Contact, merged: Contact): 
 
 export const contactMergeHandlers: Record<string, Handler> = {
   'contact.merge': async ({ tx, actor, now }, { keepId, mergeId, ...fields }: MergeInput) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
-    if (keepId === mergeId) throw new Reject('pick two different contacts')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
+    if (keepId === mergeId) throw Reject.t('server.api.pickTwoDifferentContacts')
     const keep = await liveContact(tx, actor.workspaceId, keepId)
     const merged = await liveContact(tx, actor.workspaceId, mergeId)
     const movedCalls = await tx

@@ -210,11 +210,46 @@ function dailyByDayBefore(first: string, interval: number, days: string[], steps
   return n
 }
 
+const POSITIONAL_MONTHLY_BYDAY = /^(\+?[1-4]|-1)(SU|MO|TU|WE|TH|FR|SA)$/
+
+type MonthlyByDay = { pos: number; weekday: number }
+
+/** Single positional BYDAY entry supported for MONTHLY rules (`1`..`4` or `-1` + weekday), else null. */
+function parseMonthlyByDay(byDay: string[] | undefined): MonthlyByDay | null {
+  if (byDay?.length !== 1) return null
+  const match = POSITIONAL_MONTHLY_BYDAY.exec(byDay[0]!)
+  if (!match) return null
+  return { pos: Number(match[1]), weekday: WEEKDAYS.indexOf(match[2]!) }
+}
+
+/**
+ * The `pos`-th (`1..4`, or `-1` for the last) occurrence of `weekday` (`0 = SU .. 6 = SA`) in the month `monthsOffset`
+ * months after `first`, or null outside years `0001..9999`.
+ */
+function monthlyPositionalDate(first: string, monthsOffset: number, pos: number, weekday: number): string | null {
+  const [y, m] = first.split('-').map(Number) as [number, number]
+  const total = y * 12 + (m - 1) + monthsOffset
+  const year = Math.floor(total / 12)
+  const month = (total % 12) + 1
+  if (year < 1 || year > 9999) return null
+  const t = new Date(0)
+  let day: number
+  if (pos > 0) {
+    t.setUTCFullYear(year, month - 1, 1)
+    day = 1 + ((weekday - t.getUTCDay() + 7) % 7) + (pos - 1) * 7
+  } else {
+    t.setUTCFullYear(year, month, 0)
+    day = t.getUTCDate() - ((t.getUTCDay() - weekday + 7) % 7)
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
 /**
  * The start dates (wall clock) of a recurring event from `fromDate` (or DTSTART, when later) until `lastDate`, in
- * order. FREQ DAILY, WEEKLY (BYDAY), MONTHLY and YEARLY by DTSTART's day, with INTERVAL, COUNT and UNTIL. Occurrences
- * before `fromDate` are skipped by arithmetic, COUNT included, so a series that started years ago costs no more.
- * Any other rule counts as every day of the series (with COUNT: of the longest the series could last).
+ * order. FREQ DAILY, WEEKLY (BYDAY), MONTHLY (DTSTART's day or one positional BYDAY in `1..4` / `-1`) and YEARLY by
+ * DTSTART's day, with INTERVAL, COUNT, UNTIL and WKST. Occurrences before `fromDate` are skipped by arithmetic, COUNT
+ * included, so a series that started years ago costs no more. Any other rule counts as every day of the series (with
+ * COUNT: of the longest the series could last).
  */
 function recurrenceDates(
   rule: Record<string, string>,
@@ -237,9 +272,10 @@ function recurrenceDates(
 
   const known = Object.keys(rule).every(k => UNDERSTOOD.has(k)) && freq in PERIOD_DAYS
   const byDay = rule.BYDAY?.split(',').map(d => d.trim().toUpperCase())
-  // BYDAY with a position (2TU, -1FR) or on a monthly or yearly rule: not expanded here.
+  const monthlyByDay = freq === 'MONTHLY' ? parseMonthlyByDay(byDay) : null
+  // Plain weekday BYDAY applies to DAILY/WEEKLY; MONTHLY accepts only one positional BYDAY (1..4 or -1).
   const plainByDay = !byDay || byDay.every(d => WEEKDAYS.includes(d))
-  if (!known || !plainByDay || (byDay && freq !== 'WEEKLY' && freq !== 'DAILY')) {
+  if (!known || (!monthlyByDay && (!plainByDay || (byDay && freq !== 'WEEKLY' && freq !== 'DAILY')))) {
     if (Number.isFinite(count)) {
       const seriesEnd = addDays(first, Math.min(count * (PERIOD_DAYS[freq] ?? 366) * interval, MAX_SPAN_DAYS))
       if (seriesEnd < until) until = seriesEnd
@@ -252,6 +288,10 @@ function recurrenceDates(
   }
 
   const skipped = daysBetween(first, start)
+  // Weeks start on WKST (Monday by default, RFC 5545 3.3.10); with INTERVAL > 1 it decides which weeks are skipped.
+  const wkst = WEEKDAYS.indexOf(rule.WKST?.trim().toUpperCase() ?? '')
+  const weekStartDay = wkst < 0 ? 1 : wkst
+  const intoWeek = (weekdayOf(first) - weekStartDay + 7) % 7
   const day = Number(first.slice(8, 10))
   // The first step to compute, and how many occurrences came before it (they count towards COUNT).
   let step = 0
@@ -261,18 +301,23 @@ function recurrenceDates(
     seen = byDay ? dailyByDayBefore(first, interval, byDay, step) : step
   } else if (freq === 'WEEKLY') {
     const days = byDay ?? [WEEKDAYS[weekdayOf(first)]!]
-    step = Math.max(0, Math.floor((skipped + weekdayOf(first)) / 7 / interval) - 1)
-    const firstWeek = WEEKDAYS.filter((d, i) => days.includes(d) && i >= weekdayOf(first)).length
+    step = Math.max(0, Math.floor((skipped + intoWeek) / 7 / interval) - 1)
+    const firstWeek = WEEKDAYS.filter((d, i) => days.includes(d) && (i - weekStartDay + 7) % 7 >= intoWeek).length
     seen = step === 0 ? 0 : firstWeek + (step - 1) * new Set(days).size
-  } else if (day <= 28 || !Number.isFinite(count)) {
-    // Skipped by month arithmetic. With a COUNT every skipped step must be an occurrence: only when every month has the
-    // day (≤ 28); without a COUNT the skipped ones need not be counted at all.
+  } else if (monthlyByDay || day <= 28 || !Number.isFinite(count)) {
+    // Skipped by month arithmetic. With a COUNT every skipped step must be an occurrence: every month has positions
+    // 1..4 and -1 (month 0 counts only when on or after DTSTART) and every day <= 28; without a COUNT none need counting.
     const months =
       (Number(start.slice(0, 4)) - Number(first.slice(0, 4))) * 12 +
       Number(start.slice(5, 7)) -
       Number(first.slice(5, 7))
     step = Math.max(0, Math.floor(months / (freq === 'YEARLY' ? 12 : 1) / interval) - 1)
-    seen = day <= 28 ? step : 0
+    if (monthlyByDay && step > 0) {
+      const firstHit = monthlyPositionalDate(first, 0, monthlyByDay.pos, monthlyByDay.weekday)
+      seen = (firstHit !== null && firstHit >= first ? 1 : 0) + step - 1
+    } else if (!monthlyByDay && day <= 28) {
+      seen = step
+    }
   }
   const keep = (date: string) => {
     seen++
@@ -285,17 +330,20 @@ function recurrenceDates(
       if (date > until) break
       if (!byDay || byDay.includes(WEEKDAYS[weekdayOf(date)]!)) keep(date)
     } else if (freq === 'WEEKLY') {
-      const weekStart = addDays(first, step * 7 * interval - weekdayOf(first))
+      const weekStart = addDays(first, step * 7 * interval - intoWeek)
       if (weekStart > until) break
       const days = byDay ?? [WEEKDAYS[weekdayOf(first)]!]
       for (let i = 0; i < 7; i++) {
         const date = addDays(weekStart, i)
-        if (date >= first && days.includes(WEEKDAYS[i]!)) keep(date)
+        if (date >= first && days.includes(WEEKDAYS[(weekStartDay + i) % 7]!)) keep(date)
       }
     } else {
-      const date = addMonths(first, step * interval * (freq === 'YEARLY' ? 12 : 1))
+      const date = monthlyByDay
+        ? monthlyPositionalDate(first, step * interval, monthlyByDay.pos, monthlyByDay.weekday)
+        : addMonths(first, step * interval * (freq === 'YEARLY' ? 12 : 1))
+      if (monthlyByDay && !date) break
       if (date && date > until) break
-      if (date) keep(date)
+      if (date && date >= first) keep(date)
       if (step > firstStep + 12 * 400) break
     }
   }

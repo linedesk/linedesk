@@ -4,14 +4,14 @@ description: Read and change calls, contacts and appointments over HTTP with an 
 topic: dev-api
 order: 1
 app: integrations/rest-api
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 The REST API uses the same write path as the app: every change is an action, sent as `POST /v1/actions/<name>` with a JSON body. Use it from your CRM, a script or your own server.
 
 ## Base URL
 
-The base URL is the address of your Linedesk: `https://app.linedesk.ai` on Linedesk Cloud, or your own server's address. [Integrations › REST API](app:integrations/rest-api) shows it as **Server address**, with the **OpenAPI file** and a first request to copy.
+The base URL is the address of your Linedesk server, or `https://app.linedesk.ai` on Linedesk Cloud. [Integrations › REST API](app:integrations/rest-api) shows it as **Server address**, with the **OpenAPI file** and a first request to copy.
 
 ## Get a key
 
@@ -104,7 +104,7 @@ Success is `200 { "ok": true, "rows": …, "data": … }`. A refusal is `{ "ok":
 In a checkout of the repository, `pnpm linedesk` runs any action with a personal key:
 
 ```sh
-pnpm linedesk login --url https://app.linedesk.ai
+pnpm linedesk login --url https://<your server>
 pnpm linedesk actions call
 pnpm linedesk call.markDone --callId call_123
 ```

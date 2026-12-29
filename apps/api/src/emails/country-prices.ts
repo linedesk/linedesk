@@ -1,7 +1,13 @@
 // What the instance admins hear about the nightly refresh of the carrier's countries and prices
 // (country-coverage-refresh.ts): a proposal waiting for their approval, with every changed country (biggest moves
 // first), or a refresh that failed. Every word comes from packages/i18n/locales/en/email.json.
-import { type CountryCoverageRow, phoneCountryName } from '@linedesk/actions'
+import {
+  changedChargeTypes,
+  type CountryCoverageRow,
+  type CoverageNumberType,
+  coverageCharges,
+  phoneCountryName,
+} from '@linedesk/actions'
 import { getT } from '@linedesk/i18n/server'
 import type { CoverageChange } from '../country-coverage-refresh.ts'
 import { emailOrigin } from '../email-brand.ts'
@@ -16,24 +22,31 @@ export const countryPricesProposedAlert =
   locale => {
     const { t, format } = getT(locale)
     const money = (cents: number) => format.currency(cents / 100, 'USD')
-    const charge = (row: CountryCoverageRow | null) => {
-      if (!row || row.tier === 'foreign' || row.monthlyCents === null || row.inboundMilliCentsPerMin === null)
-        return t('email.adminAlert.countryPrices.notSold')
-      const surcharge = Math.max(0, row.inboundMilliCentsPerMin - includedMilliCents)
-      return t('email.adminAlert.countryPrices.charge', {
-        type: row.numberType,
-        monthly: money(row.monthlyCents),
-        surcharge: format.rate(surcharge / 100_000, 'USD'),
-        hasSurcharge: surcharge > 0 ? 'yes' : 'no',
-      })
+    // Only the number types whose price changed, each with its price before and after.
+    const charge = (row: CountryCoverageRow | null, types: CoverageNumberType[]) => {
+      const charges = coverageCharges(row, includedMilliCents)
+      return types
+        .map(type => {
+          const c = charges[type]
+          return c
+            ? t('email.adminAlert.countryPrices.charge', {
+                type,
+                monthly: money(c.monthlyCents),
+                surcharge: format.rate(c.surchargeMilliCents / 100_000, 'USD'),
+                hasSurcharge: c.surchargeMilliCents > 0 ? 'yes' : 'no',
+              })
+            : t('email.adminAlert.countryPrices.notSold')
+        })
+        .join('; ')
     }
-    const items = changes.slice(0, LISTED).map(change =>
-      t('email.adminAlert.countryPrices.item', {
+    const items = changes.slice(0, LISTED).map(change => {
+      const types = changedChargeTypes(change.before, change.after, includedMilliCents)
+      return t('email.adminAlert.countryPrices.item', {
         country: phoneCountryName(change.country),
-        before: charge(change.before),
-        after: charge(change.after),
-      }),
-    )
+        before: charge(change.before, types),
+        after: charge(change.after, types),
+      })
+    })
     const more = changes.length - items.length
     return {
       subject: t('email.adminAlert.countryPrices.subject', { count: changes.length }),
@@ -46,7 +59,15 @@ export const countryPricesProposedAlert =
           }),
         },
         { kind: 'list', title: t('email.adminAlert.countryPrices.listTitle'), items },
-        ...(more > 0 ? [{ kind: 'text' as const, tone: 'muted' as const, text: t('email.adminAlert.countryPrices.more', { count: more }) }] : []),
+        ...(more > 0
+          ? [
+              {
+                kind: 'text' as const,
+                tone: 'muted' as const,
+                text: t('email.adminAlert.countryPrices.more', { count: more }),
+              },
+            ]
+          : []),
         { kind: 'text', text: t('email.adminAlert.countryPrices.untilApproved') },
         {
           kind: 'button',

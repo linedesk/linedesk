@@ -4,14 +4,14 @@ description: Connect Claude, ChatGPT, Cursor, Codex and other AI agents to Lined
 topic: dev-api
 order: 2
 app: integrations/mcp
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 Linedesk has an MCP server, so an AI agent can work with your calls, contacts and bookings. The agent signs in with OAuth: it opens a sign-in page in Linedesk, you click **Allow**, and there is no key to copy.
 
 ## Server address
 
-The address is your Linedesk address with `/mcp`: `https://app.linedesk.ai/mcp` on Linedesk Cloud, or `https://<your server>/mcp`. [Integrations › MCP server](app:integrations/mcp) shows it as **MCP server address**, with the steps for each agent.
+The address is your Linedesk address with `/mcp`: `https://<your server>/mcp`, or `https://app.linedesk.ai/mcp` on Linedesk Cloud. [Integrations › MCP server](app:integrations/mcp) shows it as **MCP server address**, with the steps for each agent.
 
 The server uses Streamable HTTP and is stateless: there are no sessions, each request stands on its own.
 
@@ -23,9 +23,9 @@ The server uses Streamable HTTP and is stateless: there are no sessions, each re
    - **Claude Code**, **Codex** and **Gemini CLI**: run one command in a terminal (the page shows it with your address):
 
      ```sh
-     claude mcp add --transport http linedesk https://app.linedesk.ai/mcp
-     codex mcp add linedesk --url https://app.linedesk.ai/mcp
-     gemini mcp add --transport http linedesk https://app.linedesk.ai/mcp
+     claude mcp add --transport http linedesk https://<your server>/mcp
+     codex mcp add linedesk --url https://<your server>/mcp
+     gemini mcp add --transport http linedesk https://<your server>/mcp
      ```
 
    - **Claude**: **Open in Claude** opens Add custom connector with everything filled in. Confirm, then click **Connect**. On Claude Team or Enterprise, an owner adds the connector once in the organization's settings.
@@ -50,7 +50,7 @@ For an agent that cannot sign in with OAuth, send a workspace key (`ld_…`) or 
 Claude Code:
 
 ```sh
-claude mcp add --transport http linedesk https://app.linedesk.ai/mcp --header "Authorization: Bearer $LINEDESK_KEY"
+claude mcp add --transport http linedesk https://<your server>/mcp --header "Authorization: Bearer $LINEDESK_KEY"
 ```
 
 Cursor and other clients that read an `mcpServers` file:
@@ -59,7 +59,7 @@ Cursor and other clients that read an `mcpServers` file:
 {
   "mcpServers": {
     "linedesk": {
-      "url": "https://app.linedesk.ai/mcp",
+      "url": "https://<your server>/mcp",
       "headers": { "Authorization": "Bearer ${env:LINEDESK_KEY}" }
     }
   }

@@ -12,7 +12,16 @@ import {
 } from './check.ts'
 import { type Glossary, hash, lockEntry, planLocale, structureErrors, validateTranslation } from './lib.ts'
 import { updateLock } from './lock.ts'
-import { countHardcoded, findFormatting, findHardcoded, findMessageText, ignoreComments, scanKeys } from './scan.ts'
+import {
+  countHardcoded,
+  findFormatting,
+  findHardcoded,
+  findMessageText,
+  ignoreComments,
+  SERVER_TEXT_EXCLUDED,
+  scanKeys,
+  sourceFiles,
+} from './scan.ts'
 import { styleFor } from './translate.ts'
 
 const glossary: Glossary = { neverTranslate: ['Linedesk', 'Maya'], terms: {}, identical: { es: ['common.ok'] } }
@@ -102,6 +111,21 @@ describe('ICU validation', () => {
       /left in English/,
     )
     expect(validateTranslation('common.ok', 'This is fine here ok', 'This is fine here ok', 'es', glossary)).toEqual([])
+  })
+})
+
+describe('source file paths', () => {
+  it('uses repository-relative forward slashes for top-level and nested files', () => {
+    const files = sourceFiles('packages/actions/src')
+    expect(files).toEqual(
+      expect.arrayContaining(['packages/actions/src/admin.ts', 'packages/actions/src/forwarding-guides/shared.ts']),
+    )
+    expect(files.every(file => file.startsWith('packages/actions/src/'))).toBe(true)
+  })
+
+  it('matches discovered paths against the server text exclusions', () => {
+    const excluded = sourceFiles('packages/actions/src').filter(file => SERVER_TEXT_EXCLUDED.has(file))
+    expect(excluded).toEqual(['packages/actions/src/spoken-lines.ts'])
   })
 })
 

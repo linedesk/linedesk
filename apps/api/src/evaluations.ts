@@ -469,7 +469,7 @@ type QueueEvaluation = (tx: Tx, callId: string) => Promise<void>
 
 export const evaluationHandlers = (queue: QueueEvaluation): Record<string, Handler> => ({
   'call.getEvaluation': async ({ tx, actor }, input: { callId: string }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const [found] = await tx
       .select({ row: call_evaluations })
       .from(call_evaluations)
@@ -488,7 +488,7 @@ export const evaluationHandlers = (queue: QueueEvaluation): Record<string, Handl
     { tx, actor },
     input: { needsReview: boolean; open?: boolean; assistantId?: string; limit: number },
   ) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const where = and(
       eq(call_evaluations.workspace_id, actor.workspaceId),
       isNull(calls.deleted_at),
@@ -522,12 +522,12 @@ export const evaluationHandlers = (queue: QueueEvaluation): Record<string, Handl
     setReviewed(tx, actor, input.callId, { reviewed_at: null, reviewed_by: null }),
 
   'evaluation.listQuestions': async ({ tx, actor }, input: { assistantId?: string }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     return { rows: {}, data: { questions: await questionGroups(tx, actor.workspaceId, input.assistantId) } }
   },
 
   'call.evaluate': async ({ tx, actor }, input: { callId: string }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const [call] = await tx
       .select({ id: calls.id, status: calls.status })
       .from(calls)
@@ -548,7 +548,7 @@ async function setReviewed(
   callId: string,
   set: { reviewed_at: string | null; reviewed_by: string | null },
 ) {
-  if (!actor.workspaceId) throw new Reject('no workspace')
+  if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
   const [found] = await tx
     .select({ id: calls.id })
     .from(call_evaluations)

@@ -375,7 +375,7 @@ async function proposal(
 export const searchLanguage = (language: string | undefined): string | null => (isUiLocale(language) ? language : null)
 
 const workspaceOf = (workspaceId: string | null | undefined) => {
-  if (!workspaceId) throw new Reject('no workspace')
+  if (!workspaceId) throw Reject.t('server.api.noWorkspace')
   return workspaceId
 }
 

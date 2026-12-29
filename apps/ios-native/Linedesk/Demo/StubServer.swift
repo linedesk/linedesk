@@ -63,11 +63,31 @@ final class StubServer: URLProtocol {
             }
             messages.append(["headers": ["control": "up-to-date"]])
             json(messages, headers: headers)
+        case ("POST", "/v1/actions/insights.get"):
+            json(["ok": true, "data": DemoData.insights(input: body())])
+        case ("POST", "/v1/actions/notifications.get"):
+            json(["ok": true, "data": DemoData.notifications])
         case ("POST", _) where path.hasPrefix("/v1/actions/"):
             json(["ok": true, "result": NSNull()])
         default:
             json(["ok": false, "error": "not found"], status: 404)
         }
+    }
+
+    /// The request's JSON body (a URLProtocol gets it as a stream).
+    private func body() -> [String: Any] {
+        var data = request.httpBody ?? Data()
+        if data.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let read = stream.read(&buffer, maxLength: buffer.count)
+                if read <= 0 { break }
+                data.append(buffer, count: read)
+            }
+        }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }
 
     private func json(_ body: Any, status: Int = 200, headers: [String: String] = [:]) {

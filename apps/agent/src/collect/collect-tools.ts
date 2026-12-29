@@ -126,7 +126,7 @@ export type ResumedSession = {
 }
 
 /**
- * LiveKit (agents 1.10.0) holds a reply until the caller is silent, with a flag per agent (AgentActivity's
+ * LiveKit (agents 1.10 and 1.11) holds a reply until the caller is silent, with a flag per agent (AgentActivity's
  * userSilenceEvent): cleared when the caller starts talking, set when they stop. While a step runs, the assistant is
  * paused and only the step hears the caller. When the caller started a sentence just before the step took over (they
  * went on talking while the assistant called the step), the assistant's flag stays "talking" for good: after the step

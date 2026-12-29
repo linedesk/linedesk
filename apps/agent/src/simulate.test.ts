@@ -57,11 +57,22 @@ test('--to takes the number in either form and is never read as the script', () 
   expect(parseArgs(['booking', '--to', '+15550100000', '--fast'])).toEqual({
     to: '+15550100000',
     fast: true,
+    help: false,
+    list: false,
     name: 'booking',
   })
-  expect(parseArgs(['--to=+15550100000'])).toEqual({ to: '+15550100000', fast: false, name: 'leak' })
-  expect(parseArgs([])).toEqual({ to: undefined, fast: false, name: 'leak' })
+  expect(parseArgs(['--to=+15550100000'])).toEqual({
+    to: '+15550100000',
+    fast: false,
+    help: false,
+    list: false,
+    name: 'leak',
+  })
+  expect(parseArgs([])).toEqual({ to: undefined, fast: false, help: false, list: false, name: 'leak' })
+  expect(parseArgs(['--help'])).toEqual({ to: undefined, fast: false, help: true, list: false, name: 'leak' })
+  expect(parseArgs(['--list'])).toEqual({ to: undefined, fast: false, help: false, list: true, name: 'leak' })
   expect(() => parseArgs(['--to'])).toThrow('--to needs a number')
+  expect(() => parseArgs(['--bogus'])).toThrow('unknown flag "--bogus"')
 })
 
 const listing = (numbers: string[]) =>

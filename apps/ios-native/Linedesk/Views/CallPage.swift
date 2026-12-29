@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// One call, opened like a message: header, summary, next step, details, recording, transcript. Done and Remind sit
-/// bottom-left, Call back bottom-right; up and down step through the list it was opened from ("1 of 4").
+/// One call, opened like a message: header, what is missing, summary, next steps, the caller, bookings, texts sent,
+/// details, recording, transcript; on a wide screen the caller's contact in a column at the right. Done and Remind sit
+/// bottom-left, Call back bottom-right; up and down step through the list it was opened from ("1 of 4"). More (top
+/// right, where Mail keeps its own) holds Assign, Mark urgent, Block number and Delete.
 struct CallPage: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
@@ -26,7 +28,7 @@ struct CallPage: View {
         // On a phone the call takes the whole screen; on a wide screen the tab bar stays.
         .toolbar(sizeClass == .regular ? .automatic : .hidden, for: .tabBar)
         .onAppear {
-            if order.isEmpty, let view { order = Inbox.list(store.calls, view).map(\.id) }
+            if order.isEmpty, let view { order = store.list(view).map(\.id) }
             if let call = store.call(callId) { store.markRead(call) }
         }
         .onChange(of: callId) { _, id in
@@ -41,48 +43,73 @@ struct CallPage: View {
         path[path.count - 1] = order[i + by]
     }
 
+    /// Deletes the call and moves on to the next one of the list (else the one before, else back to the list).
+    private func delete(_ call: Call) {
+        let i = position
+        store.delete(call)
+        guard !path.isEmpty else { return }
+        if let i, order.indices.contains(i + 1) {
+            path[path.count - 1] = order[i + 1]
+        } else if let i, i > 0 {
+            path[path.count - 1] = order[i - 1]
+        } else {
+            path.removeLast()
+        }
+        order.removeAll { $0 == call.id }
+    }
+
     @ViewBuilder private func content(_ call: Call) -> some View {
         let contact = store.contact(of: call)
         let segments = store.segments[call.id] ?? []
         let status = Inbox.status(call, segments: segments)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header(call, contact: contact, status: status)
-                Divider()
-                if let summary = call.summary, !summary.isEmpty {
-                    Text(summary).font(.body)
-                } else if call.isLive {
-                    Text(L("call.liveNote", store.assistantName(of: call))).foregroundStyle(.secondary)
-                }
-                if call.isLive, store.canWrite {
-                    LiveControls(call: call)
-                }
-                if let next = call.nextStep {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L("inbox.column.nextStep"))
-                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-                        Text(next).font(.headline)
+        let wide = sizeClass == .regular
+        HStack(alignment: .top, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header(call, contact: contact, status: status)
+                    Divider()
+                    MissingInfoNote(call: call)
+                    if let summary = call.summary, !summary.isEmpty {
+                        Text(summary).font(.body)
+                    } else if call.isLive {
+                        Text(L("call.liveNote", store.assistantName(of: call))).foregroundStyle(.secondary)
                     }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
+                    if call.isLive, store.canWrite {
+                        LiveControls(call: call)
+                    }
+                    if !call.actionItems.isEmpty {
+                        NextSteps(call: call)
+                    }
+                    // On a phone the caller sits under the summary; on a wide screen in the column at the right.
+                    if !wide {
+                        ContactSummary(call: call)
+                    }
+                    BookingCards(callId: call.id)
+                    SentTextCards(callId: call.id)
+                    details(call, contact: contact)
+                    if call.hasRecording {
+                        RecordingPlayer(call: call).padding(.vertical, 4)
+                    }
+                    if !segments.isEmpty {
+                        Text(L("call.transcript")).font(.headline)
+                        Transcript(segments: segments, assistant: store.assistantName(of: call))
+                    }
                 }
-                details(call, contact: contact)
-                if call.hasRecording {
-                    RecordingPlayer(call: call).padding(.vertical, 4)
-                }
-                if !segments.isEmpty {
-                    Text(L("call.transcript")).font(.headline)
-                    Transcript(segments: segments, assistant: store.assistantName(of: call))
-                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
+                // A readable line length on a wide screen.
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 24)
-            // A readable line length on a wide screen.
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("callPage")
+            if wide {
+                Divider().ignoresSafeArea(edges: .bottom)
+                ScrollView {
+                    ContactColumn(call: call, open: path.isEmpty ? nil : { id in path[path.count - 1] = id })
+                }
+                .frame(width: 320)
+            }
         }
-        .accessibilityIdentifier("callPage")
         .navigationTitle(position.map { L("call.position", $0 + 1, order.count) } ?? "")
         .toolbar {
             if view != nil, order.count > 1 {
@@ -91,6 +118,11 @@ struct CallPage: View {
                         .disabled((position ?? 0) == 0)
                     Button(L("call.next"), systemImage: "chevron.down") { step(1) }
                         .disabled((position ?? order.count) >= order.count - 1)
+                }
+            }
+            if store.canWrite {
+                ToolbarItem(placement: .topBarTrailing) {
+                    moreMenu(call)
                 }
             }
             if store.canWrite {
@@ -114,6 +146,38 @@ struct CallPage: View {
         .remindSheet(for: $reminding)
     }
 
+    /// Assign, Mark urgent, Block number, Delete: what Mail keeps behind its own "More".
+    private func moreMenu(_ call: Call) -> some View {
+        Menu {
+            if store.canAssign {
+                Menu {
+                    AssignPicker(call: call)
+                } label: {
+                    Label(L("inbox.action.assign"), systemImage: "person.crop.circle")
+                }
+            }
+            if call.isUrgent {
+                Button(L("inbox.action.notUrgent"), systemImage: "flag.slash") { store.setUrgent(call, false) }
+            } else {
+                Button(L("inbox.action.markUrgent"), systemImage: "flag") { store.setUrgent(call, true) }
+            }
+            if store.canBlock(call) {
+                if store.isBlocked(call) {
+                    Button(L("inbox.action.unblockNumber"), systemImage: "hand.raised.slash") { store.toggleBlock(call) }
+                } else {
+                    Button(L("inbox.action.blockNumber"), systemImage: "hand.raised") { store.toggleBlock(call) }
+                }
+            }
+            if !call.isLive {
+                Divider()
+                Button(L("inbox.action.delete"), systemImage: "trash", role: .destructive) { delete(call) }
+            }
+        } label: {
+            Label(L("call.more"), systemImage: "ellipsis")
+        }
+        .accessibilityIdentifier("more")
+    }
+
     @ViewBuilder private func header(_ call: Call, contact: Contact?, status: CallStatus) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(meta(call))
@@ -129,8 +193,32 @@ struct CallPage: View {
                         Text(Format.phone(call.fromNumber)).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
+                Spacer(minLength: 8)
+                if store.canAssign, let assignee = store.member(call.assigneeId) {
+                    assigneeBadge(call, assignee)
+                }
             }
             .padding(.top, 4)
+        }
+    }
+
+    /// Who has the call, next to the caller; a tap reassigns it.
+    @ViewBuilder private func assigneeBadge(_ call: Call, _ assignee: Member) -> some View {
+        let label = HStack(spacing: 6) {
+            Avatar(name: assignee.label, size: 24)
+            Text(assignee.label).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("call.assignedTo", assignee.label))
+        if store.canWrite {
+            Menu {
+                AssignPicker(call: call)
+            } label: {
+                label
+            }
+            .accessibilityIdentifier("assignee")
+        } else {
+            label
         }
     }
 
@@ -147,14 +235,9 @@ struct CallPage: View {
     }
 
     @ViewBuilder private func details(_ call: Call, contact: Contact?) -> some View {
-        let booking = store.bookings.first { $0.callId == call.id && $0.status != "cancelled" }
         let earlier = store.calls.filter { $0.fromNumber == call.fromNumber && $0.deletedAt == nil }.count
-        if !call.fields.isEmpty || booking != nil || contact?.address != nil || earlier > 1 {
+        if !call.fields.isEmpty || contact?.address != nil || earlier > 1 {
             VStack(spacing: 8) {
-                if let booking {
-                    LabeledContent(L("call.booked"), value: booking.startAt.formatted(date: .abbreviated, time: .shortened))
-                    Divider()
-                }
                 if let address = contact?.address, !address.isEmpty {
                     LabeledContent(L("contacts.address"), value: address)
                     Divider()

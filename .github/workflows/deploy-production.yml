@@ -2,8 +2,8 @@
 # trunk, which staging runs), as a pull request main -> production; merging it is the go-ahead. Then:
 #   release the commit must hold the files of a commit on main (this only stops a wrong push early);
 #           picks the release tag: the next patch version after the newest v* tag on production
-#   images  builds api, web, proxy and agent at once on a Depot builder with the layer cache of the Depot project
-#           linedesk-production, pushes them to GHCR and records their digests in the artifact release-images
+#   images  builds api, web, proxy and agent at once with `docker buildx bake` and production's own layer cache in
+#           GHCR, pushes them to GHCR and records their digests in the artifact release-images
 #           (tag, commit, one digest per service)
 #   tag     creates the release tag on the commit, once the images are built
 #   deploy  sends only "<tag> <run id>" over the production deploy key (forced command scripts/receive-release.sh)
@@ -52,19 +52,18 @@ concurrency:
 
 jobs:
   # The release check and the images in one job (one runner start). The images: staging's of the same files when they
-  # exist (step "Reuse"), else all four in one `depot bake` (docker-bake.hcl) on the Depot project linedesk-production,
-  # whose layer cache only this workflow uses (docs/ci.md, "Build cache"); base images are pulled fresh (--pull).
+  # exist (step "Reuse"), else all four in one `docker buildx bake` (docker-bake.hcl) with a layer cache in GHCR that only
+  # this workflow uses (docs/ci.md, "Build cache"); base images are pulled fresh (--pull).
   # Pulled by digest on the server, so the registry tag is only a label.
   images:
     if: github.repository == 'linedesk/linedesk'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: production # SENTRY_WEB_SOURCEMAPS_TOKEN; only the branch production
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read # staging's runs and their artifact staging-images
       packages: write
-      id-token: write # Depot's login (OIDC; the project trusts linedesk/linedesk)
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       sha: ${{ steps.tag.outputs.sha }}
@@ -171,15 +170,15 @@ jobs:
             [ "$tagged" = "$digest" ] || build "$image:$TAG is ${tagged:-missing}, not $digest"
           done
           cat release-images.txt
-      - uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.reuse.outputs.build == 'true'
         with:
-          version: 2.103.10 # the Depot CLI, pinned: this job has OIDC and packages: write
+          version: v0.39.1 # pinned with the BuildKit image: this job has packages: write
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - name: Build and push the images
         if: steps.reuse.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          DEPOT_PROJECT_ID: vh7brvzhqk # linedesk-production
           TAG: ${{ steps.tag.outputs.tag }}
           SHA: ${{ steps.tag.outputs.sha }}
           # The web image's source maps go to Sentry (docs/ci.md, "Sentry source maps"); without the secret, skipped.
@@ -191,7 +190,15 @@ jobs:
           if [ -n "$SENTRY_AUTH_TOKEN" ]; then
             sentry=(--set web.secrets=id=sentry_auth_token,env=SENTRY_AUTH_TOKEN --set web.args.SENTRY_ORG=linedesk --set web.args.SENTRY_PROJECT=linedesk-web)
           fi
-          depot bake -f docker-bake.hcl --pull --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" \
+          # One layer cache per service in GHCR (linedesk-buildcache), new every ISO week: a poisoned layer lives at
+          # most a week ("Build cache" in docs/ci.md). Not the Actions cache: its 10 GB would evict it within hours.
+          week=$(date -u +%G-w%V) cache=()
+          for service in $IMAGES; do
+            ref="$REGISTRY/linedesk-buildcache:production-$service-$week"
+            cache+=(--set "$service.cache-from=type=registry,ref=$ref"
+              --set "$service.cache-to=type=registry,ref=$ref,mode=max,image-manifest=true,oci-mediatypes=true")
+          done
+          docker buildx bake -f docker-bake.hcl --pull --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" "${cache[@]}" \
             --metadata-file "$RUNNER_TEMP/images.json" --push
           printf 'tag=%s\ncommit=%s\n' "$TAG" "$SHA" > release-images.txt
           for service in $IMAGES; do
@@ -211,7 +218,7 @@ jobs:
   tag:
     needs: images
     if: github.repository == 'linedesk/linedesk'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
@@ -235,7 +242,7 @@ jobs:
   deploy:
     needs: [images, tag]
     if: github.repository == 'linedesk/linedesk'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: production # the deploy key and the hosts; only the branch production
     # Up to 30 minutes for the passkey OK, the pull, the update and, when LiveKit, SIP, Redis or Postgres changed and
     # calls are running, up to 30 minutes for a moment without calls (the old voice agent finishes its calls in the

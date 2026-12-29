@@ -3,7 +3,7 @@ title: Mobile and desktop apps
 description: Use Linedesk in the apps for iPhone, Android, Mac and Windows: sign-in, notifications, links from emails, and what the phone apps leave out.
 topic: workspace
 order: 5
-updated: 2026-12-07
+updated: 2026-12-20
 ---
 
 The mobile apps (iPhone, Android) and desktop apps (Mac, Windows) open the same Linedesk as the browser, with every feature and update. Use them to get notified about calls and open your [inbox](app:calls) in one tap.
@@ -39,7 +39,7 @@ The app stores do not allow buying inside these apps. The iPhone and Android app
 
 ## Good to know
 
-- The apps open Linedesk Cloud. On a self-hosted server, the apps must be built for that server, with its own app IDs and signing. See [docs/apps.md](https://github.com/linedesk/linedesk/blob/main/docs/apps.md).
+- On a self-hosted server, use the native apps from the public beta: on the sign-in screen, choose your server (iPhone: **Server** › **Self-hosted**; Android: **Use another server**) and enter its https address. The App Store app and the desktop apps open Linedesk Cloud; for your own server, build them for it, with its own app IDs and signing. See [docs/apps.md](https://github.com/linedesk/linedesk/blob/main/docs/apps.md).
 - Delete your account from the app the same way as on the web: **Delete account…** under [User settings › Profile](app:account/profile) opens the Danger zone. See [Leave or delete a workspace](leave-or-delete-workspace.md).
 - In a browser on iPhone or iPad, add Linedesk to your Home Screen first (Share, **Add to Home Screen**) and open it from there to get notifications.
 

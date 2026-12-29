@@ -44,8 +44,8 @@ env:
 jobs:
   # Builds the images of the run's commit (a push) or the newest main and pushes them to GHCR as ghcr.io/<owner>/linedesk-<service>:<commit>,
   # then waits for CI of the commit.
-  # All four at once on a Depot builder (docker-bake.hcl) with the layer cache of the Depot project linedesk-staging,
-  # so an unchanged service is rebuilt from cache into the same image and the server leaves it running.
+  # All four at once with `docker buildx bake` (docker-bake.hcl) on GitHub's runner, with staging's layer cache in GHCR
+  # (linedesk-buildcache), so an unchanged service is rebuilt from cache into the same image and the server leaves it running.
   # SOURCE_DATE_EPOCH fixes the image timestamps for the same reason; in api and agent it also fixes the files' times
   # (docker-bake.hcl, rewrite-timestamp), so unchanged node_modules keep their layer after a cache miss (LIN-570).
   # Not in web and proxy: Caddy uses the files' times for ETags.
@@ -58,14 +58,13 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.run_attempt > 1))
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: staging # SENTRY_WEB_SOURCEMAPS_TOKEN; only main
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read # CI's run of this commit
       packages: write
-      id-token: write # Depot's login (OIDC; the project trusts linedesk/linedesk)
     # One line for every start (push, CI re-run, Run workflow): a started build is never cancelled (LIN-685), a waiting
     # one gives way to a newer waiting one, and builds (so deploys) follow each other in order. A CI re-run start in the
     # same line cannot overtake an older push run and be rolled back by it; it builds the newest main.
@@ -86,15 +85,15 @@ jobs:
       - name: The commit this run builds
         id: newest
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: env.BUILD_IMAGES == 'true'
         with:
-          version: 2.103.10 # the Depot CLI, pinned: this job has OIDC and packages: write
+          version: v0.39.1 # pinned with the BuildKit image: this job has packages: write
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - name: Build and push the images
         if: env.BUILD_IMAGES == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          DEPOT_PROJECT_ID: ttv030fjc2 # linedesk-staging
           # The web image's source maps go to Sentry (docs/ci.md, "Sentry source maps"); without the secret, skipped.
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_WEB_SOURCEMAPS_TOKEN }}
         run: |
@@ -104,7 +103,15 @@ jobs:
           if [ -n "$SENTRY_AUTH_TOKEN" ]; then
             sentry=(--set web.secrets=id=sentry_auth_token,env=SENTRY_AUTH_TOKEN --set web.args.SENTRY_ORG=linedesk --set web.args.SENTRY_PROJECT=linedesk-web)
           fi
-          depot bake -f docker-bake.hcl --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" \
+          # One layer cache per service in GHCR (linedesk-buildcache), new every ISO week: a poisoned layer lives at
+          # most a week ("Build cache" in docs/ci.md). Not the Actions cache: its 10 GB would evict it within hours.
+          week=$(date -u +%G-w%V) cache=()
+          for service in $IMAGES; do
+            ref="$REGISTRY/linedesk-buildcache:staging-$service-$week"
+            cache+=(--set "$service.cache-from=type=registry,ref=$ref"
+              --set "$service.cache-to=type=registry,ref=$ref,mode=max,image-manifest=true,oci-mediatypes=true")
+          done
+          docker buildx bake -f docker-bake.hcl --provenance=false --sbom=false --set '*.args.SOURCE_DATE_EPOCH=0' "${sentry[@]}" "${cache[@]}" \
             --metadata-file "$RUNNER_TEMP/images.json" --push
           # The digests, for a release of the same files (deploy-production.yml uses these images, not a new build).
           printf 'commit=%s\n' "$(git rev-parse HEAD)" > staging-images.txt
@@ -144,7 +151,7 @@ jobs:
   deploy:
     needs: images
     if: github.repository == 'linedesk/linedesk' && needs.images.outputs.skip != 'true'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     environment: staging # the deploy key, the hosts and the site address; only main
     # The pull, the update and, when LiveKit, SIP, Redis or Postgres changed and calls are running, up to 30 minutes
     # for a moment without calls (the old voice agent finishes its calls in the background).
@@ -258,7 +265,7 @@ jobs:
   cleanup:
     needs: [images, deploy]
     if: always() && needs.images.result == 'success' && needs.images.outputs.skip != 'true' && vars.STAGING_MODE != 'dev'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       packages: write
@@ -276,6 +283,12 @@ jobs:
             gh api --paginate "$packages/$1/versions?per_page=100" | jq -s 'add' | jq -r "$2" |
               while read -r id; do gh api -X DELETE "$packages/$1/versions/$id" --silent; done
           }
+          # The layer caches older than last week (the build writes <env>-<service>-<ISO week>; last week's stays for a
+          # build that started before Monday 00:00 UTC).
+          week=$(date -u +%G-w%V) prev=$(date -u -d '7 days ago' +%G-w%V)
+          delete_versions linedesk-buildcache \
+            "map(select(any(.metadata.container.tags[]?; endswith(\"-$week\") or endswith(\"-$prev\")) | not)) | .[].id" ||
+            echo "::warning::could not clean linedesk-buildcache"
           for service in $IMAGES; do
             delete_versions "linedesk-$service" "sort_by(.created_at) | reverse | .[$KEEP_IMAGE_VERSIONS:][]
               | select(any(.metadata.container.tags[]?; startswith(\"v\")) | not) | .id"

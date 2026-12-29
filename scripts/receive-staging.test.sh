@@ -6,7 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 scripts=$PWD
-# shellcheck source=receive-staging.sh
+# shellcheck source=scripts/receive-staging.sh
 source ./receive-staging.sh
 set +e # the checks exit on refusal; each runs in a subshell below
 

@@ -38,7 +38,7 @@ jobs:
   test:
     name: Build, test, screenshots
     # Depot's macOS runner, but GitHub's for a pull request from a fork (our paid runners never run a fork's code).
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-macos-latest' || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,17 +71,15 @@ jobs:
   release:
     name: Release build${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && ', TestFlight' || '' }}
     needs: test
-    runs-on: depot-macos-latest
+    # Use the runner image’s stable default Xcode for App Store Connect.
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Newest Xcode
-        run: |
-          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
+      - name: Xcode
+        run: xcodebuild -version
       - name: XcodeGen
         run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - name: Project
@@ -153,7 +151,10 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_BUNDLE_ID: ai.linedesk.app
-        run: BUILD="$((2000 + NATIVE_BUILD_NUMBER))" node apps/ios-native/scripts/testflight-public.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        # pipefail: a failure of the script turns the step red (tee alone would pass).
+        run: |
+          set -o pipefail
+          BUILD="$((2000 + NATIVE_BUILD_NUMBER))" node apps/ios-native/scripts/testflight-public.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove the keys
         if: always()
         run: |

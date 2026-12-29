@@ -524,7 +524,7 @@ async function adminView(tx: Tx, now: string, deps: Deps): Promise<OutboundCount
 export function outboundHandlers(deps: () => Deps = () => ({})): Record<string, Handler> {
   return {
     'outbound.countries': async ({ tx, actor }) => {
-      if (!actor.workspaceId) throw new Reject('no workspace')
+      if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
       const allowed = await workspaceOutboundCountries(tx, actor.workspaceId, { env: deps().env })
       return { rows: {}, data: { countries: allowed === 'any' ? null : [...allowed] } satisfies OutboundCountriesView }
     },

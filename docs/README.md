@@ -31,12 +31,13 @@
 
 - [api.md](api.md): the public API, API keys, MCP and the setup MCP for AI agents
 - [webhooks.md](webhooks.md): an assistant's webhook: hooks, payloads, signatures, the during-call lookup
-- [crm-sync.md](crm-sync.md): connected business apps: HubSpot, Slack, Jobber (coming soon)
+- [crm-sync.md](crm-sync.md): connected business apps: HubSpot, Slack, Shopify, Zoho CRM, Jobber (coming soon)
 - [white-label.md](white-label.md): agencies and partners running workspaces for their clients
 
 **Work on the code**
 
 - [architecture.md](architecture.md): how Linedesk works, the single source of truth
+- [apps.md](apps.md): how the web, mobile and desktop apps fit together
 - [commands.md](commands.md): every command: dev stack, voice, call tests, recordings, snapshots, seeding
 - [local.md](local.md): a local stack like production, on a public HTTPS address
 - [dev-mode.md](dev-mode.md): run the stack from a git checkout, on your machine or a test server

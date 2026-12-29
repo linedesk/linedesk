@@ -595,7 +595,7 @@ export const agentSetupHandlers: Record<string, Handler> = {
   // End access on the setup page: the caller's own keys for this workspace. Any session of theirs may.
   'agentSetup.revokeWorkspace': async ({ tx, actor, now }) => {
     refuseNonPerson(actor)
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     // The person's setup-link lock, as every revoke (#832 N6): a link being made at this moment is committed first and
     // ended here, never left working after "End access".
     await lockSetupKeysOf(tx, actor.actorId)

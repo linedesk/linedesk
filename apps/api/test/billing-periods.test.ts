@@ -40,7 +40,7 @@ import { db } from '../src/db.ts'
 import type { EmailSender } from '../src/email.ts'
 import { setJobQueue } from '../src/jobs.ts'
 import { postEntry } from '../src/ledger.ts'
-import { act, agent, createWorkspace, randomNumber, type Workspace } from './helpers.ts'
+import { act, agent, createWorkspace, insertRandomNumber, randomNumber, type Workspace } from './helpers.ts'
 
 const cloud = vi.hoisted(() => ({ on: true }))
 vi.mock('../src/billing-settings.ts', async original => {
@@ -147,11 +147,7 @@ async function billed(
 
 /** A second number bought on Linedesk's carrier account: an extra number ($3 a month). */
 async function extraNumber(ws: Workspace) {
-  const [row] = await db
-    .insert(phone_numbers)
-    .values({ id: rid('pn'), workspace_id: ws.id, e164: randomNumber(), provider: 'dev', purchased: true })
-    .returning()
-  return row!
+  return insertRandomNumber({ workspace_id: ws.id, provider: 'dev', purchased: true })
 }
 
 const credit = (billId: string, periodId: string, micros: number) =>
@@ -351,11 +347,11 @@ describe('extra numbers', () => {
       db.transaction(async tx => {
         const refusal = await billingNumberRefusal(tx, owner as never, b.ws.id, 100)
         if (refusal) return { refusal }
-        const [row] = await tx
-          .insert(phone_numbers)
-          .values({ id: rid('pn'), workspace_id: b.ws.id, e164: randomNumber(), provider: 'dev', purchased: true })
-          .returning()
-        return { id: row!.id, month: await payBoughtNumberMonth(tx, b.ws.id, row!.id, at(Date.now())) }
+        const row = await insertRandomNumber(
+          { workspace_id: b.ws.id, provider: 'dev', purchased: true },
+          { executor: tx },
+        )
+        return { id: row.id, month: await payBoughtNumberMonth(tx, b.ws.id, row.id, at(Date.now())) }
       })
     const [one, two] = await Promise.all([purchase(), purchase()])
     const bought = [one, two].filter(p => 'id' in p)
@@ -622,18 +618,10 @@ describe('extra numbers', () => {
   })
   test('a German number is an extra number like any other next to the included one', async () => {
     const b = await billed({ checkout_confirmed_at: at(Date.now() - 20 * DAY) })
-    const german = (
-      await db
-        .insert(phone_numbers)
-        .values({
-          id: rid('pn'),
-          workspace_id: b.ws.id,
-          e164: `+496221${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`,
-          provider: 'dev',
-          purchased: true,
-        })
-        .returning()
-    )[0]!
+    const german = await insertRandomNumber(
+      { workspace_id: b.ws.id, provider: 'dev', purchased: true },
+      { make: () => `+496221${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}` },
+    )
     const owner = { actorId: b.ws.owner.userId, permissions: ['settings:write'], role: 'owner', workspaceId: b.ws.id }
     // No balance at all: another paid number would need its first month.
     expect(await db.transaction(tx => billingNumberRefusal(tx, owner as never, b.ws.id, 100))).toMatchObject({

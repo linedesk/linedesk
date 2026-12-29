@@ -183,7 +183,7 @@ export const appSlot = (connection: Pick<AppConnection, 'id' | 'provider'>, kind
   `app.${connection.id}.${connection.provider}.${kind}`
 
 function workspaceOf(actor: Actor) {
-  if (!actor.workspaceId) throw new Reject('no workspace')
+  if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
   return actor.workspaceId
 }
 

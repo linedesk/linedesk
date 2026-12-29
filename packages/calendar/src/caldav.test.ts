@@ -469,7 +469,8 @@ describe('iCalendar', () => {
       '2030-01-01T10:00:00.000Z',
       '2030-01-02T15:00:00.000Z',
     ])
-    expect(starts(daily('FREQ=MONTHLY;BYDAY=1WE'))).toEqual([
+    expect(starts(daily('FREQ=MONTHLY;BYDAY=1WE'))).toEqual(['01-02'])
+    expect(starts(daily('FREQ=MONTHLY;BYMONTHDAY=15'))).toEqual([
       '01-01',
       '01-02',
       '01-03',
@@ -478,6 +479,192 @@ describe('iCalendar', () => {
       '01-06',
       '01-07',
     ])
+  })
+
+  test('weekly with INTERVAL: weeks start on WKST, Monday when it is missing (RFC 5545 3.8.5.3)', () => {
+    const series = (rule: string) =>
+      [
+        'BEGIN:VEVENT',
+        'UID:w',
+        'DTSTART:19970805T090000Z',
+        'DTEND:19970805T100000Z',
+        `RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU${rule}`,
+        'END:VEVENT',
+      ].join('\r\n')
+    const window = { start: '1997-08-01T00:00:00.000Z', end: '1997-09-10T00:00:00.000Z' }
+    const starts = (rule: string) => busyOf(series(rule), window).map(b => b.start.slice(5, 10))
+    expect(starts(';WKST=MO')).toEqual(['08-05', '08-10', '08-19', '08-24'])
+    expect(starts(';WKST=SU')).toEqual(['08-05', '08-17', '08-19', '08-31'])
+    expect(starts('')).toEqual(['08-05', '08-10', '08-19', '08-24'])
+    // A window weeks later: the weeks and occurrences before it are skipped by arithmetic, COUNT included.
+    const later = { start: '1997-09-20T00:00:00.000Z', end: '1997-10-31T00:00:00.000Z' }
+    const laterStarts = (rule: string) =>
+      busyOf(series(rule).replace('COUNT=4', 'COUNT=10'), later).map(b => b.start.slice(5, 10))
+    expect(laterStarts('')).toEqual(['09-21', '09-30', '10-05'])
+    expect(laterStarts(';WKST=SU')).toEqual(['09-28', '09-30', '10-12'])
+  })
+
+  test('monthly positional BYDAY: 1..4 and -1 across months, year boundaries, leap years, and five-weekday months', () => {
+    const monthly = (start: string, rule: string, winStart: string, winEnd: string) =>
+      busyOf(
+        [
+          'BEGIN:VEVENT',
+          'UID:m',
+          `DTSTART:${start}T100000Z`,
+          `DTEND:${start}T110000Z`,
+          `RRULE:${rule}`,
+          'END:VEVENT',
+        ].join('\r\n'),
+        { start: `${winStart}T00:00:00.000Z`, end: `${winEnd}T00:00:00.000Z` },
+      ).map(b => b.start.slice(0, 10))
+
+    // Across Dec -> Jan year boundary and non-leap February.
+    expect(monthly('20291211', 'FREQ=MONTHLY;BYDAY=2TU', '2029-12-01', '2030-04-01')).toEqual([
+      '2029-12-11',
+      '2030-01-08',
+      '2030-02-12',
+      '2030-03-12',
+    ])
+    // -1FR across Dec -> Jan and five-Friday March 2030 (2030-03-29, not 2030-03-22).
+    expect(monthly('20291228', 'FREQ=MONTHLY;BYDAY=-1FR', '2029-12-01', '2030-04-01')).toEqual([
+      '2029-12-28',
+      '2030-01-25',
+      '2030-02-22',
+      '2030-03-29',
+    ])
+    // Five Tuesdays in Jan 2030 (1, 8, 15, 22, 29): -1TU must pick the 5th Tuesday.
+    expect(monthly('20300101', 'FREQ=MONTHLY;BYDAY=-1TU', '2030-01-01', '2030-03-01')).toEqual([
+      '2030-01-29',
+      '2030-02-26',
+    ])
+    // Leap-year Feb 2028 (Feb 29 is Tuesday) vs non-leap Feb 2029 (Feb 27 is last Tuesday).
+    expect(monthly('20280229', 'FREQ=MONTHLY;BYDAY=-1TU', '2028-02-01', '2028-03-01')).toEqual(['2028-02-29'])
+    expect(monthly('20290227', 'FREQ=MONTHLY;BYDAY=-1TU', '2029-02-01', '2029-03-01')).toEqual(['2029-02-27'])
+    // All positive positions 1..4 (plus optional + prefix).
+    expect(monthly('20300101', 'FREQ=MONTHLY;BYDAY=+2TU', '2030-01-01', '2030-02-01')).toEqual(['2030-01-08'])
+    expect(monthly('20300101', 'FREQ=MONTHLY;BYDAY=3MO', '2030-01-01', '2030-02-01')).toEqual(['2030-01-21'])
+    expect(monthly('20300101', 'FREQ=MONTHLY;BYDAY=4TH', '2030-01-01', '2030-02-01')).toEqual(['2030-01-24'])
+  })
+
+  test('monthly positional BYDAY: INTERVAL, COUNT, UNTIL, EXDATE, RECURRENCE-ID, time zones, and budget', () => {
+    const series = (dtstart: string, rule: string) =>
+      [
+        'BEGIN:VEVENT',
+        'UID:mp',
+        `DTSTART${dtstart}`,
+        `DTEND${dtstart.replace(/T(\d{2})/, (_, h: string) => `T${String(Number(h) + 1).padStart(2, '0')}`)}`,
+        `RRULE:${rule}`,
+        'END:VEVENT',
+      ].join('\r\n')
+    const dates = (text: string, winStart: string, winEnd: string, tz = 'UTC', budget?: { left: number }) =>
+      busyOf(text, { start: `${winStart}T00:00:00.000Z`, end: `${winEnd}T00:00:00.000Z` }, tz, budget).map(b =>
+        b.start.slice(0, 10),
+      )
+
+    // INTERVAL=2 across year boundary.
+    expect(dates(series(':20291211T100000Z', 'FREQ=MONTHLY;INTERVAL=2;BYDAY=2TU'), '2029-12-01', '2030-05-01')).toEqual(
+      ['2029-12-11', '2030-02-12', '2030-04-09'],
+    )
+    expect(
+      dates(series(':20291130T100000Z', 'FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR'), '2029-11-01', '2030-04-01'),
+    ).toEqual(['2029-11-30', '2030-01-25', '2030-03-29'])
+
+    // COUNT from DTSTART before and after month 0's positional weekday.
+    expect(dates(series(':20300101T100000Z', 'FREQ=MONTHLY;BYDAY=2TU;COUNT=2'), '2030-01-01', '2030-05-01')).toEqual([
+      '2030-01-08',
+      '2030-02-12',
+    ])
+    expect(dates(series(':20300115T100000Z', 'FREQ=MONTHLY;BYDAY=2TU;COUNT=2'), '2030-01-01', '2030-05-01')).toEqual([
+      '2030-02-12',
+      '2030-03-12',
+    ])
+
+    // Arithmetic skip from 2010 preserves COUNT both when month 0 hits and when month 0 is before DTSTART.
+    const longHitBudget = { left: 20 }
+    expect(
+      dates(
+        series(':20100101T100000Z', 'FREQ=MONTHLY;BYDAY=2TU;COUNT=241'),
+        '2030-01-01',
+        '2030-04-01',
+        'UTC',
+        longHitBudget,
+      ),
+    ).toEqual(['2030-01-08'])
+    expect(longHitBudget.left).toBeGreaterThan(10)
+
+    expect(dates(series(':20100115T100000Z', 'FREQ=MONTHLY;BYDAY=2TU;COUNT=241'), '2030-01-01', '2030-04-01')).toEqual([
+      '2030-01-08',
+      '2030-02-12',
+    ])
+
+    // UNTIL boundary stops inclusively.
+    expect(
+      dates(series(':20300101T100000Z', 'FREQ=MONTHLY;BYDAY=2TU;UNTIL=20300212T235959Z'), '2030-01-01', '2030-04-01'),
+    ).toEqual(['2030-01-08', '2030-02-12'])
+
+    // EXDATE, RECURRENCE-ID, and TZID across DST (2030-03-10 switches PST UTC-8 -> PDT UTC-7).
+    const zonedIcs = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:mp',
+      'DTSTART;TZID=America/Los_Angeles:20300108T090000',
+      'DTEND;TZID=America/Los_Angeles:20300108T100000',
+      'RRULE:FREQ=MONTHLY;BYDAY=2TU',
+      'EXDATE;TZID=America/Los_Angeles:20300212T090000',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:mp',
+      'RECURRENCE-ID;TZID=America/Los_Angeles:20300312T090000',
+      'DTSTART;TZID=America/Los_Angeles:20300313T110000',
+      'DTEND;TZID=America/Los_Angeles:20300313T120000',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n')
+    const zoned = busyOf(zonedIcs, { start: '2030-01-01T00:00:00.000Z', end: '2030-04-01T00:00:00.000Z' })
+    expect(zoned.map(b => b.start)).toEqual(['2030-01-08T17:00:00.000Z', '2030-03-13T18:00:00.000Z'])
+
+    // Every computed positional month consumes the shared budget.
+    expect(() =>
+      busyOf(
+        series(':20300101T100000Z', 'FREQ=MONTHLY;BYDAY=2TU'),
+        { start: '2030-01-01T00:00:00.000Z', end: '2031-01-01T00:00:00.000Z' },
+        'UTC',
+        { left: 5 },
+      ),
+    ).toThrow(OccurrenceBudgetExceeded)
+  })
+
+  test('unsupported positional or complex monthly rules retain the conservative daily fallback', () => {
+    const week = { start: '2030-01-01T00:00:00.000Z', end: '2030-01-08T00:00:00.000Z' }
+    const allWeek = ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07']
+    const unsupported = [
+      'FREQ=MONTHLY;BYDAY=5TU',
+      'FREQ=MONTHLY;BYDAY=-2FR',
+      'FREQ=MONTHLY;BYDAY=1MO,3MO',
+      'FREQ=MONTHLY;BYDAY=TU',
+      'FREQ=MONTHLY;BYDAY=2TU;BYSETPOS=1',
+      'FREQ=MONTHLY;BYMONTHDAY=15',
+      'FREQ=MONTHLY;BYDAY=0TU',
+      'FREQ=MONTHLY;BYDAY=6TU',
+      'FREQ=WEEKLY;BYDAY=2TU',
+      'FREQ=YEARLY;BYDAY=2TU',
+      'FREQ=DAILY;BYDAY=2TU',
+    ]
+    for (const rule of unsupported) {
+      const ics = [
+        'BEGIN:VEVENT',
+        'UID:u',
+        'DTSTART:20300101T100000Z',
+        'DTEND:20300101T110000Z',
+        `RRULE:${rule}`,
+        'END:VEVENT',
+      ].join('\r\n')
+      expect(
+        busyOf(ics, week).map(b => b.start.slice(5, 10)),
+        rule,
+      ).toEqual(allWeek)
+    }
   })
 
   test('an event that has repeated daily for years still shows in the window', () => {
@@ -548,7 +735,7 @@ describe('a hostile or broken server cannot hold up the API', () => {
         `UID:s${i}`,
         'DTSTART;TZID=Not/AZone:20100101T090000',
         'DTEND;TZID=Not/AZone:20100101T100000',
-        'RRULE:FREQ=MONTHLY;BYDAY=2TU;COUNT=999999',
+        'RRULE:FREQ=MONTHLY;BYDAY=1MO,3MO;COUNT=999999',
         'END:VEVENT',
       ].join('\r\n')
     const ics = `BEGIN:VCALENDAR\r\n${Array.from({ length: 2000 }, (_, i) => series(i)).join('\r\n')}\r\nEND:VCALENDAR`

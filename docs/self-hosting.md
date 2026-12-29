@@ -205,6 +205,34 @@ The trade-off: the install-wide token becomes the only lock on the agent's acces
 
 The API container reads the rest of `.env` as is; only the addresses inside the stack are set by compose. The agent container does not read `.env`: it gets only the variables listed under `agent` in `docker-compose.yml` (its token, LiveKit, the speech, model and voice settings, the call test's numbers), so `SECRETS_KEY`, `BETTER_AUTH_SECRET`, the database password and carrier keys never reach the process that handles calls. A variable the agent should read must be added there; one-off agent commands that need carrier keys (`setup-test-caller`) get them on the command line (`docker compose run --rm -e TELNYX_API_KEY=<key> agent ...`).
 
+### Voice providers
+
+Speech, language model and voice can also be set up in `.env` instead of Server admin › Providers. One key per stage is usually enough: the API picks the provider you name, or the first provider with a key, and a value stored in Server admin wins over the same value in `.env` (see `apps/agent/src/config.ts`, `stages` and `stageEnvVars`; `docker-compose.yml` passes each variable to the agent container). After changing `.env`, run `docker compose up -d` so the agent restarts with the new values.
+
+| Variable | Stage | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `STT_PROVIDER` | Speech recognition | Optional | `deepgram` | `deepgram`, `elevenlabs_stt`, `openai_stt`, `assemblyai_stt`. |
+| `DEEPGRAM_API_KEY` | Speech recognition | Optional | — | Key for Deepgram, the default speech provider. |
+| `ELEVENLABS_STT_API_KEY` | Speech recognition | Optional | — | Key for ElevenLabs speech recognition. |
+| `OPENAI_STT_API_KEY` | Speech recognition | Optional | — | Key for OpenAI speech recognition. |
+| `ASSEMBLYAI_STT_API_KEY` | Speech recognition | Optional | — | Key for AssemblyAI speech recognition. |
+| `ASSEMBLYAI_STT_WAIT_FOR_CALLER` | Speech recognition | Optional | wait | AssemblyAI only: `false` ends turns sooner (balanced mode) instead of waiting for callers to finish (maximum accuracy). |
+| `LLM_PROVIDER` | Language model | Optional | `openai` | `openai`, `openrouter`, `anthropic`, `gemini`, `groq`, `mistral`. |
+| `OPENAI_API_KEY` | Language model | Optional | — | Key for OpenAI. |
+| `OPENROUTER_API_KEY` | Language model | Optional | — | Key for OpenRouter. |
+| `ANTHROPIC_API_KEY` | Language model | Optional | — | Key for Anthropic. |
+| `GEMINI_API_KEY` | Language model | Optional | — | Key for Google Gemini. |
+| `GROQ_API_KEY` | Language model | Optional | — | Key for Groq. |
+| `MISTRAL_API_KEY` | Language model | Optional | — | Key for Mistral. |
+| `LLM_BASE_URL` | Language model | Optional | Provider's own API | Only applies to a language model configured in env: it is ignored when the API sends a language model from Server admin › Providers, so setting it then changes nothing (test: "LLM_BASE_URL only applies to an LLM configured in env"). |
+| `OPENROUTER_ZERO_DATA_RETENTION` | Language model | Optional | on | OpenRouter only: on unless set to `false` — every request then asks for endpoints that keep no data. |
+| `TTS_PROVIDER` | Voice | Optional | `elevenlabs` | `elevenlabs`, `cartesia`. |
+| `ELEVENLABS_API_KEY` | Voice | Optional | — | Key for ElevenLabs, the default voice provider. |
+| `CARTESIA_API_KEY` | Voice | Optional | — | Key for Cartesia. |
+| `OPENAI_REALTIME_API_KEY` | Realtime model | Optional | — | Key for the realtime model; its key switches it on (not `OPENAI_API_KEY`, which the language model may use). |
+
+Each stage needs a key for its provider: set the key for the provider you pick (or the default provider's key). The `*_PROVIDER` variable itself is only needed to pick a non-default provider.
+
 ## Ports
 
 With [LiveKit Cloud](#livekit-cloud) only the first row applies: the call ports are LiveKit's.
@@ -247,13 +275,13 @@ These rules are not saved across reboots (use `iptables-persistent` or your own 
 
 ## Memory and CPU
 
-Every service has a hard memory limit, a CPU limit, a restart policy and rotated logs (3 files of 10 MB), so the stack cannot take more than its share of a machine it does not own. In all: 2.2 GB of memory and at most 2.35 CPUs, 3.2 GB with recording (egress).
+Every service has a hard memory limit, a CPU limit, a restart policy and rotated logs (3 files of 10 MB), so the stack cannot take more than its share of a machine it does not own. In all: 2.8 GB of memory and at most 2.35 CPUs, 3.8 GB with recording (egress). A limit is a cap, not a reservation.
 
 CPU is split in two. The call-audio services (LiveKit, the SIP bridge, the agent and egress) share one pinned core, `LINEDESK_VOICE_CPUSET` (default: core `1`, the second core; set `0` on a machine with one core). A CPU quota made the agent stall audio even when idle, a pinned core does not. After a resize to fewer cores, set `LINEDESK_VOICE_CPUSET` to cores the machine has and run `scripts/deploy.sh --no-build`: a container created for a core that is gone cannot start (it stays down after the reboot), and the deploy creates it again; a cpuset naming missing cores stops the deploy with a message. The other services have quotas that add up to 1.35 cores, most of it Electric's: a page's first load asks it for about 20 shapes at once, and at its old 0.2 it was throttled for several seconds of every such load. A quota only caps a burst; at rest these services use a few percent of a core.
 
 | Service                                | Memory limit | CPU        | Measured at rest                                                     |
 | -------------------------------------- | ------------ | ---------- | -------------------------------------------------------------------- |
-| agent                                  | 672 MB       | voice core | 480 to 495 MB (registered with LiveKit, one process kept warm)       |
+| agent                                  | 1280 MB      | voice core | 215 to 230 MB (registered with LiveKit, one process kept warm)       |
 | electric                               | 384 MB       | 1          | 230 MB                                                               |
 | postgres                               | 256 MB       | 0.1        | 45 to 55 MB                                                          |
 | api                                    | 256 MB       | 0.1        | 65 to 70 MB                                                          |
@@ -263,7 +291,16 @@ CPU is split in two. The call-audio services (LiveKit, the SIP bridge, the agent
 | redis (Valkey)                         | 48 MB        | 0.05       | 13 to 22 MB                                                          |
 | web (Caddy)                            | 48 MB        | 0.05       | 14 to 22 MB                                                          |
 
-Whole stack at rest: 880 MB to 1 GB, measured on three runs. Each call in progress adds memory in the agent, so the default is sized for one or two calls at a time; raise `LINEDESK_AGENT_MEM` for more. Every memory limit has a variable `LINEDESK_<SERVICE>_MEM`, every quota `LINEDESK_<SERVICE>_CPUS` (`POSTGRES`, `ELECTRIC`, `API`, `WEB`, `REDIS`, `LIVEKIT`, `SIP`, `AGENT`, `EGRESS`).
+Whole stack at rest: 880 MB to 1 GB, measured on three runs. Every limit has a variable `LINEDESK_<SERVICE>_MEM`, every quota `LINEDESK_<SERVICE>_CPUS` (`POSTGRES`, `ELECTRIC`, `API`, `WEB`, `REDIS`, `LIVEKIT`, `SIP`, `AGENT`, `EGRESS`).
+
+**The agent's memory grows with every call in progress.** Each call runs in its own process, so size `LINEDESK_AGENT_MEM` for the most calls you expect at the same moment:
+
+- about 250 MB for the worker with one warm process,
+- plus about 110 MB for each further warm process (`AGENT_IDLE_PROCESSES` above 1),
+- plus about 160 MB for each call in progress,
+- plus a fifth on top, so the peak stays below 80 % of the limit.
+
+The default 1280m holds 5 calls at once with one warm process (the calls a workspace includes; about 1 GB at the peak). 3 calls peak at about 700 MB and 10 at about 1.9 GB, so 10 calls need `LINEDESK_AGENT_MEM=2400m`. Measured with LiveKit Agents 1.11.1 and the three-stage voice (load test, 2026-12-13). When the limit is too small, the kernel kills a call's process: the caller hears silence or the call drops, and `docker compose exec agent cat /sys/fs/cgroup/memory.events` shows `oom_kill` above 0. Check a new size with the load test (docs/commands.md, "Load test"): it stops at a level where the agent lost a process to the memory limit or went above 90 % of it.
 
 One agent worker answers every call, however busy the machine is: the agent's CPU load is the whole machine's (a build, Postgres next to it), and a single worker that called itself full would leave calls unanswered ("no servers available" in the LiveKit log). Above 95% load the agent logs a warning instead, at most once a minute. `AGENT_LOAD_THRESHOLD` (between 0 and 1, e.g. `0.8`) makes a worker take no new call from that load on, and LiveKit (`agents.target_load`) gets the same value: only set this when more than one agent worker runs, so another worker takes the call.
 

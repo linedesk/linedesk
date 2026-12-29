@@ -49,7 +49,7 @@ type Input = { table: TableName; id?: string; callId?: string; after?: string; l
 
 export const recordHandlers: Record<string, Handler> = {
   'records.list': async ({ tx, actor }, input: Input) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     if (actor.oauthKey && !OAUTH_RECORD_TABLES.has(input.table))
       throw new Reject(`over OAuth only ${[...OAUTH_RECORD_TABLES].join(', ')}`)
     if (input.callId && !PER_CALL.has(input.table)) throw new Reject(`callId only narrows ${[...PER_CALL].join(', ')}`)

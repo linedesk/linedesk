@@ -27,7 +27,7 @@ function fillEmpty(contact: Contact, row: ImportRow) {
 export const contactImportHandlers: Record<string, Handler> = {
   'contact.import': async ({ tx, actor }, input: { rows: ImportRow[] }) => {
     const workspace_id = actor.workspaceId
-    if (!workspace_id) throw new Reject('no workspace')
+    if (!workspace_id) throw Reject.t('server.api.noWorkspace')
     const all = await tx.select().from(contacts).where(eq(contacts.workspace_id, workspace_id))
     const byId = new Map(all.map(c => [c.id, c]))
     const byPhone = new Map(all.map(c => [c.phone, c]))

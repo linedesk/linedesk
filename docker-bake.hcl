@@ -1,6 +1,6 @@
 # The four images that the maintainers' staging and production deploys build, in one
-# `depot bake -f docker-bake.hcl`: in parallel on one Depot builder, sharing their stages and the Depot project's layer
-# cache (one project each). The workflows set REGISTRY and TAG. Self-hosting and local builds don't use this file (docker-compose.yml).
+# `docker buildx bake -f docker-bake.hcl`: in parallel on one builder, sharing their stages; the workflows add a layer
+# cache per service in GHCR (linedesk-buildcache). The workflows set REGISTRY and TAG. Self-hosting and local builds don't use this file (docker-compose.yml).
 variable "REGISTRY" {
   default = "linedesk"
 }

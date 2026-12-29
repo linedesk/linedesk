@@ -32,7 +32,7 @@ import { type Handler, Reject } from './handler-context.ts'
 
 /** A person in a workspace, not the voice agent: only people see and close the checklist. */
 function memberOf(actor: Actor): { workspaceId: string; userId: string } {
-  if (!actor.workspaceId || actor.role === 'agent') throw new Reject('no workspace')
+  if (!actor.workspaceId || actor.role === 'agent') throw Reject.t('server.api.noWorkspace')
   return { workspaceId: actor.workspaceId, userId: actor.actorId }
 }
 

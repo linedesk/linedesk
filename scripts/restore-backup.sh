@@ -42,7 +42,7 @@ else
   mv "$work/$name" "$work/db.dump"
 fi
 
-image=$(docker compose config --images 2>/dev/null | grep -m1 '^postgres:' || echo postgres:17)
+image=$(grep -m1 '^postgres:' < <(docker compose config --images 2>/dev/null) || echo postgres:17)
 log "restoring into a throwaway $image"
 docker run -d --name "$container" --network none -e POSTGRES_PASSWORD=restore-check -e POSTGRES_USER=linedesk \
   -e POSTGRES_DB=linedesk "$image" >/dev/null

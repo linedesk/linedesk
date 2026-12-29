@@ -9,10 +9,17 @@ enum InboxView: String, CaseIterable, Identifiable, Hashable {
     /// Handled by the assistant.
     case ai
     case spam
+    /// Assigned to the signed-in member and still open (not done, not spam). Shown while the team has a second member.
+    case mine
+    /// Needs you and nobody has taken it.
+    case unassigned
     case reminders
     case done
 
     var id: String { rawValue }
+
+    /// The views that list calls by who has them; offered only once there is someone to assign to.
+    var byAssignee: Bool { self == .mine || self == .unassigned }
 
     var symbol: String {
         switch self {
@@ -20,6 +27,8 @@ enum InboxView: String, CaseIterable, Identifiable, Hashable {
         case .you: return "tray.full"
         case .ai: return "checkmark.circle"
         case .spam: return "xmark.bin"
+        case .mine: return "person.crop.circle"
+        case .unassigned: return "person.crop.circle.badge.questionmark"
         case .reminders: return "clock"
         case .done: return "checkmark.seal"
         }
@@ -32,6 +41,8 @@ enum InboxView: String, CaseIterable, Identifiable, Hashable {
         case .you: return L("inbox.view.you")
         case .ai: return L("inbox.view.ai", assistant)
         case .spam: return L("inbox.view.spam")
+        case .mine: return L("inbox.view.mine")
+        case .unassigned: return L("inbox.view.unassigned")
         case .reminders: return L("inbox.view.reminders")
         case .done: return L("inbox.view.done")
         }
@@ -43,6 +54,8 @@ enum InboxView: String, CaseIterable, Identifiable, Hashable {
         case .you: return L("inbox.empty.you")
         case .ai: return L("inbox.empty.ai", assistant)
         case .spam: return L("inbox.empty.spam")
+        case .mine: return L("inbox.empty.mine")
+        case .unassigned: return L("inbox.empty.unassigned")
         case .reminders: return L("inbox.empty.reminders")
         case .done: return L("inbox.empty.done")
         }
@@ -77,9 +90,25 @@ enum Inbox {
         view == .all ? (own == .you || own == .ai) : own == view
     }
 
-    /// The calls of a view: a live call on top, then newest first; Reminders by when they come back.
-    static func list(_ calls: [Call], _ view: InboxView, now: Date = Date()) -> [Call] {
-        let shown = calls.filter { $0.deletedAt == nil && Self.contains(view, self.view(of: $0, now: now)) }
+    /// Whether a view lists a call. Assigned to me cuts across the views: every call of `me` that is still open
+    /// (not done, not spam); Unassigned: Needs you calls nobody has (apps/web/src/inbox-model.ts listFor).
+    static func shows(_ view: InboxView, _ call: Call, me: String?, now: Date = Date()) -> Bool {
+        let own = self.view(of: call, now: now)
+        switch view {
+        case .mine:
+            guard let me, call.assigneeId == me else { return false }
+            return own != .done && own != .spam
+        case .unassigned:
+            return call.assigneeId == nil && own == .you
+        default:
+            return contains(view, own)
+        }
+    }
+
+    /// The calls of a view: a live call on top, then newest first; Reminders by when they come back. `me`: the
+    /// signed-in member's user id, for Assigned to me.
+    static func list(_ calls: [Call], _ view: InboxView, me: String? = nil, now: Date = Date()) -> [Call] {
+        let shown = calls.filter { $0.deletedAt == nil && Self.shows(view, $0, me: me, now: now) }
         if view == .reminders { return shown.sorted { ($0.reminderAt ?? now) < ($1.reminderAt ?? now) } }
         return shown.sorted { a, b in
             if a.isLive != b.isLive { return a.isLive }

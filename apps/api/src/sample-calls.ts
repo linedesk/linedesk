@@ -103,7 +103,7 @@ const sampleCallsOf = (workspace_id: string) => and(eq(calls.workspace_id, works
 
 export const sampleHandlers: Record<string, Handler> = {
   'sample.add': async ({ tx, actor }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspace_id = actor.workspaceId
     const [already] = await tx.select({ id: calls.id }).from(calls).where(sampleCallsOf(workspace_id)).limit(1)
     if (already) return { rows: {} }
@@ -135,7 +135,7 @@ export const sampleHandlers: Record<string, Handler> = {
 
   // Transcripts go with their calls (foreign key cascade). A sample caller with a booking stays.
   'sample.remove': async ({ tx, actor }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspace_id = actor.workspaceId
     const ids = (await tx.select({ id: calls.id }).from(calls).where(sampleCallsOf(workspace_id))).map(r => r.id)
     if (!ids.length) return { rows: {} }

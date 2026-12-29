@@ -116,7 +116,7 @@ export async function versionForCall(
 }
 
 const workspaceOf = (workspaceId: string | null) => {
-  if (!workspaceId) throw new Reject('no workspace')
+  if (!workspaceId) throw Reject.t('server.api.noWorkspace')
   return workspaceId
 }
 

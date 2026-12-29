@@ -623,6 +623,12 @@ export type BillingProvider = {
   customerContact(customerId: string): Promise<CustomerContact | null>
   /** The business's name, billing address and tax ID from Checkout; null when the customer is gone. */
   customerBusiness?(customerId: string): Promise<CustomerBusiness | null>
+  /**
+   * Whether the service answers that the customer was deleted (Stripe: `deleted: true`). Only that answer is true: an
+   * unknown customer (a 404, maybe a key of another account) throws like `customerPurchases`. The sign-up sweep asks it
+   * first, so a bill whose customer an earlier run already deleted is swept without asking about purchases again.
+   */
+  customerDeleted?(customerId: string): Promise<boolean>
   /** Deletes the customer (which cancels its subscriptions at once); a customer the service does not know is fine. */
   deleteCustomer(customerId: string): Promise<void>
   /**

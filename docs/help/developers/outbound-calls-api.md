@@ -3,7 +3,7 @@ title: Outbound calls API
 description: Have the assistant phone someone from your Linedesk number with call.dial, watch the call, steer it and try again when nobody answers.
 topic: dev-api
 order: 4
-updated: 2026-12-05
+updated: 2026-12-20
 ---
 
 `call.dial` makes the assistant phone a person now, from the workspace's Linedesk number, with a goal you give it. For example, confirm tomorrow's appointments from your own system or an AI agent.
@@ -12,7 +12,7 @@ updated: 2026-12-05
 
 - A workspace API key with **Admin** access, or a personal key of an owner or admin. Members and member keys cannot dial.
 - Over MCP the tool is `call_dial`. It is marked destructive, so the agent asks before it calls.
-- Outbound calls must be on for the workspace. They are off for every new workspace. A server admin turns them on in [Server admin › Workspaces](app:admin/workspaces) with **Outbound calls**. On Linedesk Cloud, ask the Linedesk team.
+- Outbound calls must be on for the workspace. They are off for every new workspace. A server admin turns them on in [Server admin › Workspaces](app:admin/workspaces) with **Outbound calls**. On an existing Linedesk Cloud workspace, ask the Linedesk team.
 - The workspace needs a phone number to call from.
 
 ## Start a call

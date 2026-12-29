@@ -46,7 +46,7 @@ const DEFAULT_TIME_ZONE = 'America/New_York'
 
 export const workspaceSettingsHandlers: Record<string, Handler> = {
   'workspace.getSettings': async ({ tx, actor }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const [row] = await tx
       .select()
       .from(workspace_settings)
@@ -101,13 +101,13 @@ export const workspaceSettingsHandlers: Record<string, Handler> = {
 
   /** The business name is the workspace's (organization) name. */
   'workspace.rename': async ({ tx, actor }, input: { name: string }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const [row] = await tx
       .update(organization)
       .set({ name: input.name })
       .where(eq(organization.id, actor.workspaceId))
       .returning({ id: organization.id, name: organization.name })
-    if (!row) throw new Reject('no workspace')
+    if (!row) throw Reject.t('server.api.noWorkspace')
     return { rows: {}, data: row }
   },
 
@@ -130,7 +130,7 @@ export const workspaceSettingsHandlers: Record<string, Handler> = {
       businessKind?: BusinessKind
     },
   ) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     if (input.country !== undefined) {
       const [current] = await tx
         .select({ country: workspace_settings.country })
@@ -220,7 +220,7 @@ export const workspaceSettingsHandlers: Record<string, Handler> = {
 
   // The weekly hours replace what was there: one list, saved as a whole from Settings › Assistant.
   'businessHours.set': async ({ tx, actor }, input: { hours: { weekday: number; start: string; end: string }[] }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspace_id = actor.workspaceId
     await tx.delete(availability_rules).where(eq(availability_rules.workspace_id, workspace_id))
     if (input.hours.length) {
@@ -239,7 +239,7 @@ export const workspaceSettingsHandlers: Record<string, Handler> = {
 
   // Holidays and closure days replace what was there, like the weekly hours.
   'closedDays.set': async ({ tx, actor }, input: { days: ClosedDay[] }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const workspace_id = actor.workspaceId
     const dates = new Set(input.days.map(d => d.date))
     if (dates.size !== input.days.length) throw new Reject('each date can be in the list once')

@@ -4,7 +4,7 @@ import { calls, golive_checklist_steps, mail_analyses, phone_numbers, setup_even
 import { eq } from 'drizzle-orm'
 import { expect, test } from 'vitest'
 import { db } from '../src/db.ts'
-import { act, addMember, agent, createWorkspace, randomNumber } from './helpers.ts'
+import { act, addMember, agent, createWorkspace, insertRandomNumber, randomNumber } from './helpers.ts'
 
 const checklist = async (who: Parameters<typeof act>[0]) => {
   const res = await act(who, 'onboarding.goLiveChecklist', {})
@@ -67,13 +67,7 @@ test('a milestone or a check from a previous number does not tick it for the new
   expect((await checklist(ws.owner)).forwardingVerified).toBe(true)
   await db.delete(phone_numbers).where(eq(phone_numbers.e164, ws.number))
   // Its replacement forwards too and was never checked.
-  await db.insert(phone_numbers).values({
-    id: `pn_${crypto.randomUUID().slice(0, 12)}`,
-    workspace_id: ws.id,
-    e164: randomNumber(),
-    provider: 'dev',
-    mode: 'forward_conditional',
-  })
+  await insertRandomNumber({ workspace_id: ws.id, provider: 'dev', mode: 'forward_conditional' })
   expect((await checklist(ws.owner)).forwardingVerified).toBe(false)
 })
 

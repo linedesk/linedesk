@@ -433,7 +433,7 @@ export async function sweepAppPushes(requeue: (pushId: string) => Promise<void>,
 export const appPushHandlers: Record<string, Handler> = {
   // The last pushes of the workspace's connection to the app, newest first, for the app's page.
   'app.pushes': async ({ tx, actor }, input: { app: AppId; limit: number }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const [connection] = await tx
       .select({ id: app_connections.id })
       .from(app_connections)

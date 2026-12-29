@@ -318,7 +318,7 @@ services:
       api: { condition: service_healthy }
       proxy: { condition: service_started }
       livekit: { condition: service_started }
-    mem_limit: ${LINEDESK_AGENT_MEM:-672m}
+    mem_limit: ${LINEDESK_AGENT_MEM:-1280m} # 5 calls at once (a workspace's included calls): docs/self-hosting.md, "Memory and CPU"
     cpuset: ${LINEDESK_VOICE_CPUSET:-1} # the voice core, shared by LiveKit, SIP, the agent and egress
 
   # Call recordings (optional): add `--profile recording`, or `pnpm recording:up` in development.

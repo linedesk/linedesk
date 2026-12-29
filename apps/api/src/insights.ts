@@ -278,7 +278,7 @@ export const insightsHandlers: Record<string, Handler> = {
     { tx, actor },
     input: { period?: InsightPeriod | 'custom'; from?: string; to?: string; days?: InsightRange },
   ) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const [settings] = await tx
       .select()
       .from(workspace_settings)

@@ -3,7 +3,7 @@
  * user-visible English is still written straight into the web app (the hardcoded-string ratchet).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { relative } from 'node:path'
+import { relative, sep } from 'node:path'
 import { parseSync } from 'oxc-parser'
 import { REPO_DIR } from './lib.ts'
 
@@ -26,7 +26,8 @@ export function sourceFiles(root: string): string[] {
     }
   }
   walk(`${REPO_DIR}${root}`)
-  return out.map(file => relative(REPO_DIR, file))
+  // Baseline keys and path exclusions use forward slashes on every platform.
+  return out.map(file => relative(REPO_DIR, file).split(sep).join('/'))
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: the parser's ESTree nodes, walked generically.

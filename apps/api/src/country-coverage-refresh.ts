@@ -9,14 +9,19 @@
 // the sign-up, the phone step, billing and the public GET /v1/countries read it. Without a row the file generated
 // into the code counts.
 //
-// A proposal is replaced when the next night reads something else, and dropped when the carrier goes back to the
-// prices in use. A discarded proposal is remembered by its fingerprint, so the same data is not proposed (or emailed)
-// again; different data is. When the carrier's answers fail, or the result shrinks much (shrinkProblem: a broken
+// Only what a business pays counts as a change (coverageCharges: the monthly price and inbound surcharge of every
+// number type it can order; Janik, 2026-12-08): a night that finds only other differences (stock, requirements, the
+// carrier's upfront price, which type is the country's own at the same prices) puts the new data in use by itself.
+// A proposal is replaced when the next night reads other prices, and dropped when the carrier goes back to the prices
+// in use. A discarded proposal is remembered by its prices' fingerprint, so the same prices are not proposed (or
+// emailed) again; different prices are. When the carrier's answers fail, or the result shrinks much (shrinkProblem: a broken
 // answer is far likelier than the carrier leaving a fifth of its countries), nothing is proposed and the admins get
 // an email.
 import {
+  changedChargeTypes,
   type CountryCoverageRow,
   COVERAGE_NUMBER_TYPES,
+  coverageCharges,
   COVERAGE_TIERS,
   coverageReadAt,
   INBOUND_INCLUDED_MILLICENTS_PER_MIN,
@@ -121,51 +126,59 @@ export function watchCountryCoverage() {
 
 export type RefreshResult =
   | { outcome: 'proposed'; changed: number; readAt: string }
+  | { outcome: 'updated'; readAt: string }
   | { outcome: 'unchanged' }
   | { outcome: 'skipped'; reason: string }
 
-/** A stable fingerprint of rows (code order), to know a proposal seen before. */
+/** A stable fingerprint of what businesses pay in `rows` (code and type order), to know prices seen before. */
 export const fingerprintOf = (rows: Record<string, CountryCoverageRow>) =>
   createHash('sha256')
     .update(
       JSON.stringify(
         Object.keys(rows)
           .sort()
-          .map(code => [code, rows[code]]),
+          .map(code => {
+            const charges = coverageCharges(rows[code])
+            return [code, COVERAGE_NUMBER_TYPES.map(type => charges[type] ?? null)]
+          }),
       ),
     )
     .digest('hex')
 
+/** Whether any country's row differs at all (prices or only information). */
+const rowsDiffer = (a: Record<string, CountryCoverageRow>, b: Record<string, CountryCoverageRow>) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].some(
+    code => JSON.stringify(a[code] ?? null) !== JSON.stringify(b[code] ?? null),
+  )
+
 /** One changed country of a proposal: the row in use and the proposed one (null: not in that data). */
 export type CoverageChange = { country: string; before: CountryCoverageRow | null; after: CountryCoverageRow | null }
 
-/** What a business pays for a country's number: the monthly price and the inbound surcharge, null when not sold. */
-const chargeOf = (row: CountryCoverageRow | null) =>
-  !row || row.tier === 'foreign' || row.monthlyCents === null || row.inboundMilliCentsPerMin === null
-    ? null
-    : {
-        monthlyCents: row.monthlyCents,
-        surchargeMilliCents: Math.max(0, row.inboundMilliCentsPerMin - INBOUND_INCLUDED_MILLICENTS_PER_MIN),
-      }
-
 /** How much a change moves what a business pays, for the order (biggest first): sold ↔ not sold counts most. */
 export function changeWeight(change: CoverageChange): number {
-  const a = chargeOf(change.before)
-  const b = chargeOf(change.after)
-  if (!a && !b) return 0
-  if (!a || !b) return 1000
+  const before = coverageCharges(change.before)
+  const after = coverageCharges(change.after)
   const rel = (x: number, y: number) => Math.abs(y - x) / Math.max(x, 1)
-  return rel(a.monthlyCents, b.monthlyCents) * 100 + Math.abs(b.surchargeMilliCents - a.surchargeMilliCents) / 10
+  let weight = 0
+  for (const type of changedChargeTypes(change.before, change.after)) {
+    const a = before[type]
+    const b = after[type]
+    weight +=
+      !a || !b
+        ? 1000
+        : rel(a.monthlyCents, b.monthlyCents) * 100 + Math.abs(b.surchargeMilliCents - a.surchargeMilliCents) / 10
+  }
+  return weight
 }
 
-/** The countries whose rows differ, biggest moves first, then in code order. */
+/** The countries where what a business pays differs, biggest moves first, then in code order. */
 export function coverageChanges(
   before: Record<string, CountryCoverageRow>,
   after: Record<string, CountryCoverageRow>,
 ): CoverageChange[] {
   const codes = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()
   return codes
-    .filter(code => JSON.stringify(before[code] ?? null) !== JSON.stringify(after[code] ?? null))
+    .filter(code => changedChargeTypes(before[code], after[code]).length > 0)
     .map(code => ({ country: code, before: before[code] ?? null, after: after[code] ?? null }))
     .sort((x, y) => changeWeight(y) - changeWeight(x))
 }
@@ -175,7 +188,9 @@ export async function pendingProposal(tx: Tx | Db = db) {
   const pending = await readStoredCoverage(tx, PENDING_KEY)
   if (!pending) return null
   const rows = pending.rows as Record<string, CountryCoverageRow>
-  return { readAt: pending.readAt, rows, changes: coverageChanges(currentRows(), rows) }
+  const changes = coverageChanges(currentRows(), rows)
+  // Prices that no longer differ (approved meanwhile, or a proposal made before only prices counted): nothing to decide.
+  return changes.length ? { readAt: pending.readAt, rows, changes } : null
 }
 
 /**
@@ -197,17 +212,29 @@ export async function refreshCountryCoverage(
   const problem = shrinkProblem(before, after)
   if (problem) throw new CoverageRefreshRefused(problem, summary(before, after))
   const found = coverageChanges(before, after)
+  const readAt = (options.now ?? new Date()).toISOString()
   if (!found.length) {
-    // The carrier is back at the prices in use: an open proposal is moot.
+    // The prices in use hold (the carrier is back at them, or only stock, requirements and such moved): an open
+    // proposal is moot, and new information goes into use without an admin.
     await dropSetting(db, PENDING_KEY)
-    return { outcome: 'unchanged' }
+    if (!rowsDiffer(before, after)) return { outcome: 'unchanged' }
+    await storeCountryCoverage(after, readAt)
+    console.log('country coverage: same prices, new carrier details put in use')
+    return { outcome: 'updated', readAt }
   }
   const fingerprint = fingerprintOf(after)
   if ((await readSetting(db, DISCARDED_KEY)) === fingerprint) return { outcome: 'unchanged' }
   const pending = await readStoredCoverage(db, PENDING_KEY)
-  if (pending && fingerprintOf(pending.rows as Record<string, CountryCoverageRow>) === fingerprint)
+  if (pending && fingerprintOf(pending.rows as Record<string, CountryCoverageRow>) === fingerprint) {
+    // The same prices as the open proposal: keep its readAt (the one an admin may be looking at), no new email.
+    await writeSetting(
+      db,
+      PENDING_KEY,
+      JSON.stringify({ readAt: pending.readAt, rows: after } satisfies StoredCoverage),
+      BY,
+    )
     return { outcome: 'unchanged' }
-  const readAt = (options.now ?? new Date()).toISOString()
+  }
   await writeSetting(db, PENDING_KEY, JSON.stringify({ readAt, rows: after } satisfies StoredCoverage), BY)
   console.log(`country coverage: proposed, ${found.length} ${found.length === 1 ? 'country' : 'countries'} changed`)
   await alertInstanceAdmins(

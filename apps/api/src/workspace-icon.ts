@@ -38,7 +38,7 @@ async function iconVersion(tx: Tx, workspaceId: string) {
 
 export const workspaceIconHandlers: Record<string, Handler> = {
   'workspace.setIcon': async ({ tx, actor, now }, input: { icon: string }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     const png = decodeLogo(input.icon, 'The icon').toString('base64')
     let version = crypto.randomUUID().slice(0, 8)
     // A new address every time, also when the same short id came up again.
@@ -52,7 +52,7 @@ export const workspaceIconHandlers: Record<string, Handler> = {
   },
 
   'workspace.removeIcon': async ({ tx, actor }) => {
-    if (!actor.workspaceId) throw new Reject('no workspace')
+    if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
     await tx.delete(workspace_icons).where(eq(workspace_icons.workspace_id, actor.workspaceId))
     return { rows: {}, data: { iconUrl: null } satisfies WorkspaceIconData }
   },

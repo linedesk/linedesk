@@ -54,6 +54,28 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(Inbox.view(of: call(["reminder_at": .string(later)]), now: now), .reminders)
     }
 
+    func testAssigneeViews() {
+        let now = Date()
+        let mineOpen = call(["id": .string("a"), "assignee_id": .string("u_me"), "outcome": .string("booked")])
+        let mineDone = call(["id": .string("b"), "assignee_id": .string("u_me"), "inbox_state": .string("done")])
+        let mineSpam = call(["id": .string("c"), "assignee_id": .string("u_me"), "outcome": .string("spam")])
+        let theirs = call(["id": .string("d"), "assignee_id": .string("u_sam"), "outcome": .string("callback")])
+        let nobodyNeedsYou = call(["id": .string("e"), "outcome": .string("callback")])
+        let nobodyHandled = call(["id": .string("f"), "outcome": .string("booked")])
+        let deleted = call(["id": .string("g"), "outcome": .string("callback"), "deleted_at": .string("2026-12-03 10:00:00+00")])
+        let calls = [mineOpen, mineDone, mineSpam, theirs, nobodyNeedsYou, nobodyHandled, deleted]
+        // Assigned to me: open calls of mine in any view (Handled too), never done or spam ones.
+        XCTAssertEqual(Inbox.list(calls, .mine, me: "u_me", now: now).map(\.id), ["a"])
+        XCTAssertTrue(Inbox.list(calls, .mine, me: nil, now: now).isEmpty)
+        // Unassigned: Needs you calls nobody has.
+        XCTAssertEqual(Inbox.list(calls, .unassigned, me: "u_me", now: now).map(\.id), ["e"])
+        // The other views do not look at the assignee.
+        XCTAssertEqual(Set(Inbox.list(calls, .you, me: "u_me", now: now).map(\.id)), ["d", "e"])
+        XCTAssertEqual(mineOpen.assigneeId, "u_me")
+        XCTAssertTrue(InboxView.mine.byAssignee)
+        XCTAssertFalse(InboxView.you.byAssignee)
+    }
+
     func testStatusAndCallBack() {
         let hangup = call(["outcome": .string("hangup")])
         XCTAssertEqual(Inbox.status(hangup), .missed)

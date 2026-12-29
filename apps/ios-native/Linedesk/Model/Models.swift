@@ -6,6 +6,8 @@ import Foundation
 struct ActionItem: Hashable {
     var text: String
     var done: Bool
+    /// `message`: a message the assistant took for the business; nil for any other next step.
+    var kind: String?
 }
 
 struct CallField: Hashable {
@@ -35,6 +37,9 @@ struct Call: Identifiable, Hashable {
     var summary: String?
     var actionItems: [ActionItem]
     var fields: [CallField]
+    /// What a message or call back lacks for the team to act on it (`reason`, `callback_number`); empty when nothing is
+    /// missing or the call is no message (the agent's after-call check).
+    var missingInfo: [String]
     /// `ai` or `human`.
     var answeredBy: String
     var recordingKey: String?
@@ -45,6 +50,8 @@ struct Call: Identifiable, Hashable {
     var unread: Bool
     var spamLikely: Bool
     var assistantId: String?
+    /// The member the call is assigned to (their user id), nil while nobody has it.
+    var assigneeId: String?
     var deletedAt: Date?
 
     var isLive: Bool { status == "live" }
@@ -76,12 +83,13 @@ extension Call {
         summary = row.string("summary")
         actionItems = (row.json("action_items")?.arrayValue ?? []).compactMap { item in
             guard let text = item["text"]?.stringValue else { return nil }
-            return ActionItem(text: text, done: item["done"]?.boolValue ?? false)
+            return ActionItem(text: text, done: item["done"]?.boolValue ?? false, kind: item["kind"]?.stringValue)
         }
         fields = (row.json("fields")?.arrayValue ?? []).compactMap { field in
             guard let label = field["label"]?.stringValue, let value = field["value"]?.stringValue else { return nil }
             return CallField(label: label, value: value)
         }
+        missingInfo = (row.json("missing_info")?.arrayValue ?? []).compactMap(\.stringValue)
         answeredBy = row.string("answered_by") ?? "ai"
         recordingKey = row.string("recording_key")
         inboxState = row.string("inbox_state") ?? "open"
@@ -90,6 +98,7 @@ extension Call {
         unread = row.bool("unread") ?? false
         spamLikely = row.bool("spam_likely") ?? false
         assistantId = row.string("assistant_id")
+        assigneeId = row.string("assignee_id")
         deletedAt = row.date("deleted_at")
     }
 }
@@ -126,6 +135,32 @@ extension Contact {
     }
 }
 
+/// A member of the workspace (workspace_members): who calls can be assigned to. No emails reach the app.
+struct Member: Identifiable, Hashable {
+    var id: String
+    var userId: String
+    var name: String
+    /// `owner`, `admin` or `member`.
+    var role: String
+    /// Disabled by an instance admin: still named on calls they had, never offered to assign.
+    var disabled: Bool
+
+    /// The name, else "A teammate" (apps/web/src/team/members.ts memberLabel).
+    var label: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? L("team.aTeammate") : trimmed
+    }
+}
+
+extension Member {
+    init?(row: Row) {
+        guard let id = row.string("id"), let userId = row.string("user_id") else { return nil }
+        self.init(
+            id: id, userId: userId, name: row.string("name") ?? "", role: row.string("role") ?? "member",
+            disabled: row.bool("disabled") ?? false)
+    }
+}
+
 /// One line of a transcript.
 struct Segment: Identifiable, Hashable {
     var id: String
@@ -150,8 +185,12 @@ struct Booking: Identifiable, Hashable {
     var callId: String?
     var contactId: String?
     var startAt: Date
+    var endAt: Date
     /// `confirmed`, `rescheduled` or `cancelled`.
     var status: String
+    /// The event's title ("Repair visit · Sam Patel") and the calendar's name, as they were when booked.
+    var title: String?
+    var calendarName: String?
 }
 
 extension Booking {
@@ -159,7 +198,32 @@ extension Booking {
         guard let id = row.string("id"), let start = row.date("start_at") else { return nil }
         self.init(
             id: id, callId: row.string("call_id"), contactId: row.string("contact_id"), startAt: start,
-            status: row.string("status") ?? "confirmed")
+            endAt: row.date("end_at") ?? start, status: row.string("status") ?? "confirmed", title: row.string("title"),
+            calendarName: row.string("calendar_name"))
+    }
+}
+
+/// A text the assistant sent (or tried to send) the caller on a call (text_messages). Written by the server only.
+struct TextMessage: Identifiable, Hashable {
+    var id: String
+    var callId: String
+    var toNumber: String
+    /// The text's name on the assistant ("Online booking") and the exact words that went out (or would have).
+    var templateName: String
+    var body: String
+    /// `pending`, `sent`, `failed`, `opted_out` or `limited`.
+    var status: String
+    var createdAt: Date
+}
+
+extension TextMessage {
+    init?(row: Row) {
+        guard let id = row.string("id"), let callId = row.string("call_id"), let body = row.string("body") else {
+            return nil
+        }
+        self.init(
+            id: id, callId: callId, toNumber: row.string("to_number") ?? "", templateName: row.string("template_name") ?? "",
+            body: body, status: row.string("status") ?? "pending", createdAt: row.date("created_at") ?? .distantPast)
     }
 }
 
@@ -180,4 +244,16 @@ struct Me: Codable, Equatable {
     var permissions: [String]
     var workspace: Current?
     var workspaces: [Workspace]
+}
+
+/// The member's own notifications in this workspace, as `notifications.get` reads them (packages/actions/src/
+/// notifications.ts): the fields the app shows and changes with `notifications.update`.
+struct NotificationSettings: Decodable, Equatable {
+    struct Push: Decodable, Equatable {
+        /// Push notifications say what the call was about (one line), not only who called.
+        var summary: Bool
+    }
+    var push: Push
+    /// Setup emails while the workspace gets set up; nil when the member is no owner or the server sends none.
+    var setupEmails: Bool?
 }
