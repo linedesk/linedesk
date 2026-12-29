@@ -93,6 +93,11 @@ const DAY_MS = 86_400_000
 /** Calendly answers available times for at most a week per request. */
 const CHUNK_MS = 7 * DAY_MS
 const E164 = /^\+[1-9]\d{6,14}$/
+/** Calendly reads Zoom/GoToMeeting locations as `zoom`/`gotomeeting` but expects `*_conference` when booking. */
+const LOCATION_KIND_BY_TYPE: Record<string, string> = {
+  zoom: 'zoom_conference',
+  gotomeeting: 'gotomeeting_conference',
+}
 
 const reasonOf = (body: Json) => cleanReason(body.message ?? body.title)
 function forbidden(body: Json): { kind: CalendarErrorKind; message?: string } {
@@ -261,7 +266,8 @@ export function createCalendlyCalendar(options: CalendlyOptions): CalendarProvid
     },
   ) {
     const type = await eventType(calendarId)
-    const location = details.location ?? locationFor(type, details.event)
+    const location =
+      type.poolingType === 'round_robin' ? undefined : (details.location ?? locationFor(type, details.event))
     const body = await request('book', {
       method: 'POST',
       url: api('invitees'),
@@ -369,7 +375,7 @@ export function createCalendlyCalendar(options: CalendlyOptions): CalendarProvid
       const old = await request('read the booking', { url: own(eventId, 'read the booking') })
       const location = old?.resource?.location?.type
         ? {
-            kind: old.resource.location.type,
+            kind: LOCATION_KIND_BY_TYPE[old.resource.location.type] ?? old.resource.location.type,
             ...(old.resource.location.location && { location: old.resource.location.location }),
           }
         : undefined
