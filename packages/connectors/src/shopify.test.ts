@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CrmFields } from './crm.ts'
-import { CONTACT_ID, CREATED_ID, describeCrmContract } from './crm-contract.ts'
+import { CONTACT_ID, CREATED_ID, describeCrmContract, LINEDESK_CALL_ID } from './crm-contract.ts'
 import {
   createShopifyCrm,
   createShopifyOAuth,
@@ -195,7 +195,7 @@ describeCrmContract('shopify', (fields, failureStatus) => {
   const crm = createShopifyCrm({ fetch: doFetch })
   const token = async () => withShop(SHOP, ACCESS_TOKEN)
   // Shopify stores a call as a note, without an id: the adapter builds one from the customer and the call.
-  const loggedCallId = `${CONTACT_ID}#call-1`
+  const loggedCallId = `${CONTACT_ID}#${LINEDESK_CALL_ID}`
 
   return { crm, token, loggedCallId }
 })

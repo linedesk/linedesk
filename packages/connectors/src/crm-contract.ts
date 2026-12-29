@@ -6,22 +6,24 @@ import { type AppId, AppError, type FinishedCall, type TokenSource } from './typ
 
 /** The contact a mocked CRM starts with. */
 export const CONTACT_ID = '77'
-/** A contact that was deleted in the CRM. */
+/** A contact that is gone from the CRM (deleted or merged away). */
 export const GONE_ID = '66'
 /** The contact a mocked CRM creates. */
 export const CREATED_ID = '78'
 /** The call a mocked CRM logs. */
 export const CALL_ID = '9001'
+/** The id Linedesk gives the call that is logged. */
+export const LINEDESK_CALL_ID = 'call-1'
 
 // No company: Shopify and Zoho keep it outside the contact, so their adapters do not write it.
-const dana = {
+const existingContact = {
   firstName: 'Dana',
   lastName: 'Whitfield',
   email: 'dana@brightwater.example',
   phone: '+15035550142',
   company: null,
 }
-const sam = {
+const newContact = {
   firstName: 'Sam',
   lastName: 'Patel',
   email: 'sam@brightwater.example',
@@ -30,21 +32,21 @@ const sam = {
 }
 
 const call: FinishedCall = {
-  callId: 'call-1',
+  callId: LINEDESK_CALL_ID,
   direction: 'in',
-  callerNumber: dana.phone,
+  callerNumber: existingContact.phone,
   businessNumber: '+15035550100',
   startedAt: '2026-11-16T15:00:00.000Z',
   durationSec: 125,
   title: 'Leaking water heater',
   summary: 'Water heater leaks in the basement.',
   nextSteps: ['Call back with a time'],
-  callUrl: 'https://app.example/#call/call-1',
+  callUrl: `https://app.example/#call/${LINEDESK_CALL_ID}`,
   caller: {
     name: 'Dana Whitfield',
-    email: dana.email,
+    email: existingContact.email,
     company: null,
-    phone: dana.phone,
+    phone: existingContact.phone,
   },
   linkedRecordId: null,
   urgent: false,
@@ -74,42 +76,42 @@ async function expectAuthError(request: Promise<unknown>, app: AppId, status: nu
 export function describeCrmContract(name: AppId, make: Make) {
   describe(`${name} CRM contract`, () => {
     it('reads a contact; one that is gone is null', async () => {
-      const { crm, token } = make(dana)
+      const { crm, token } = make(existingContact)
 
       const contact = await crm.getContact(token, CONTACT_ID)
       const goneContact = await crm.getContact(token, GONE_ID)
 
-      expect(contact).toEqual({ id: CONTACT_ID, ...dana })
+      expect(contact).toEqual({ id: CONTACT_ID, ...existingContact })
       expect(goneContact).toBeNull()
     })
 
     it('finds a contact by phone; an unknown phone is null', async () => {
-      const { crm, token } = make(dana)
+      const { crm, token } = make(existingContact)
 
-      const contact = await crm.findContactByPhone(token, dana.phone)
-      const unknownContact = await crm.findContactByPhone(token, sam.phone)
+      const contact = await crm.findContactByPhone(token, existingContact.phone)
+      const unknownContact = await crm.findContactByPhone(token, newContact.phone)
 
-      expect(contact).toEqual({ id: CONTACT_ID, ...dana })
+      expect(contact).toEqual({ id: CONTACT_ID, ...existingContact })
       expect(unknownContact).toBeNull()
     })
 
     it('finds a contact by email; an unknown email is null', async () => {
-      const { crm, token } = make(dana)
+      const { crm, token } = make(existingContact)
 
-      const contact = await crm.findContactByEmail(token, dana.email)
-      const unknownContact = await crm.findContactByEmail(token, sam.email)
+      const contact = await crm.findContactByEmail(token, existingContact.email)
+      const unknownContact = await crm.findContactByEmail(token, newContact.email)
 
-      expect(contact).toEqual({ id: CONTACT_ID, ...dana })
+      expect(contact).toEqual({ id: CONTACT_ID, ...existingContact })
       expect(unknownContact).toBeNull()
     })
 
     it('creates a contact, which is then found', async () => {
-      const { crm, token } = make(dana)
+      const { crm, token } = make(existingContact)
 
-      const createdContact = await crm.createContact(token, sam)
-      const foundContact = await crm.findContactByPhone(token, sam.phone)
+      const createdContact = await crm.createContact(token, newContact)
+      const foundContact = await crm.findContactByPhone(token, newContact.phone)
 
-      expect(createdContact).toEqual({ id: CREATED_ID, ...sam })
+      expect(createdContact).toEqual({ id: CREATED_ID, ...newContact })
       expect(foundContact).toEqual(createdContact)
     })
 
@@ -121,8 +123,8 @@ export function describeCrmContract(name: AppId, make: Make) {
           lastName: null,
         },
         given: {
-          firstName: dana.firstName,
-          lastName: dana.lastName,
+          firstName: existingContact.firstName,
+          lastName: existingContact.lastName,
         },
       },
       {
@@ -131,7 +133,7 @@ export function describeCrmContract(name: AppId, make: Make) {
           email: null,
         },
         given: {
-          email: dana.email,
+          email: existingContact.email,
         },
       },
       {
@@ -140,20 +142,20 @@ export function describeCrmContract(name: AppId, make: Make) {
           phone: null,
         },
         given: {
-          phone: dana.phone,
+          phone: existingContact.phone,
         },
       },
     ])('fills the $field and leaves the other fields', async ({ empty, given }) => {
-      const { crm, token } = make({ ...dana, ...empty })
+      const { crm, token } = make({ ...existingContact, ...empty })
 
       await crm.fillContact(token, CONTACT_ID, given)
       const filledContact = await crm.getContact(token, CONTACT_ID)
 
-      expect(filledContact).toEqual({ id: CONTACT_ID, ...dana })
+      expect(filledContact).toEqual({ id: CONTACT_ID, ...existingContact })
     })
 
     it('logs a call on the contact and returns its id', async () => {
-      const { crm, token, loggedCallId } = make(dana)
+      const { crm, token, loggedCallId } = make(existingContact)
 
       const callId = await crm.logCall(token, CONTACT_ID, call)
 
@@ -161,13 +163,13 @@ export function describeCrmContract(name: AppId, make: Make) {
     })
 
     it.each([401, 403])('a %i is an auth error for every request', async status => {
-      const { crm, token } = make(dana, status)
+      const { crm, token } = make(existingContact, status)
 
       await expectAuthError(crm.getContact(token, CONTACT_ID), name, status)
-      await expectAuthError(crm.findContactByPhone(token, dana.phone), name, status)
-      await expectAuthError(crm.findContactByEmail(token, dana.email), name, status)
-      await expectAuthError(crm.createContact(token, sam), name, status)
-      await expectAuthError(crm.fillContact(token, CONTACT_ID, { email: dana.email }), name, status)
+      await expectAuthError(crm.findContactByPhone(token, existingContact.phone), name, status)
+      await expectAuthError(crm.findContactByEmail(token, existingContact.email), name, status)
+      await expectAuthError(crm.createContact(token, newContact), name, status)
+      await expectAuthError(crm.fillContact(token, CONTACT_ID, { email: existingContact.email }), name, status)
       await expectAuthError(crm.logCall(token, CONTACT_ID, call), name, status)
     })
   })
