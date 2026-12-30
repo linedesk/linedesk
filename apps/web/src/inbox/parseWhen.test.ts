@@ -35,6 +35,9 @@ describe('typed reminder times', () => {
     expect(at('in a week')).toBe('11/17 8:00')
     expect(at('in a month')).toBe('12/10 8:00')
   })
+  it('keeps the typed time when multiple months land in a shorter month', () => {
+    expect(parseWhen('in 2 months at 4pm', new Date(2026, 11, 31, 12))).toEqual(new Date(2027, 1, 28, 16))
+  })
   it('gives nothing for text it does not fully understand or for the past', () => {
     for (const text of [
       '',

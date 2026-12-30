@@ -30,6 +30,14 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const amount = (word: string) => NUMBER_WORDS[word] ?? Number(word)
 
+/** Keep the day of the month, or use the last day when the target month is shorter. */
+export function addCalendarMonths(date: Date, months: number, hour = 0): Date {
+  const year = date.getFullYear()
+  const month = date.getMonth() + months
+  const lastDay = new Date(year, month + 1, 0).getDate()
+  return new Date(year, month, Math.min(date.getDate(), lastDay), hour)
+}
+
 type State = { text: string; now: Date; day: Date | null; hour: number | null; minute: number }
 
 /** Removes the first match from the text and returns it. */
@@ -49,7 +57,7 @@ function relative(s: State): Date | null {
   const n = amount(m[1]!)
   const unit = m[2]!
   if (/^mo/.test(unit)) {
-    s.day = new Date(s.now.getFullYear(), s.now.getMonth() + n, s.now.getDate())
+    s.day = addCalendarMonths(s.now, n)
     return null
   }
   if (/^m/.test(unit)) return new Date(s.now.getTime() + n * 60_000)

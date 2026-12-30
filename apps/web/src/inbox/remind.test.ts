@@ -25,6 +25,12 @@ describe('reminder edge cases', () => {
     expect(at(new Date(2028, 0, 31, 10), 'In a month')).toEqual(new Date(2028, 1, 29, 8)) // leap year
     expect(at(new Date(2026, 11, 15, 10), 'In a month')).toEqual(new Date(2027, 0, 15, 8))
   })
+  it('uses the same date for typed "in a month" and the preset at month-end', () => {
+    for (const year of [2027, 2028]) {
+      const now = new Date(year, 0, 31, 10)
+      expect(typedReminder('in a month', now)?.at).toEqual(at(now, 'In a month'))
+    }
+  })
   it('does not offer "Later today" once that would be the evening (7 pm or later) or tomorrow', () => {
     expect(at(new Date(2026, 10, 10, 15, 59), 'Later today')).toEqual(new Date(2026, 10, 10, 18, 59))
     expect(at(new Date(2026, 10, 10, 16, 0), 'Later today')).toBeUndefined()
