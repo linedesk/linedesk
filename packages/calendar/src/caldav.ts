@@ -222,7 +222,7 @@ export function createCalDavCalendar({
     }
   }
 
-  async function busyIn(calendarId: string, window: Interval, budget: OccurrenceBudget): Promise<Interval[]> {
+  async function busyIn(calendarId: string, window: Interval, budget: OccurrenceBudget, excludeEventId?: string): Promise<Interval[]> {
     const range = `start="${icalUtc(window.start)}" end="${icalUtc(window.end)}"`
     const body =
       `<?xml version="1.0" encoding="utf-8"?><c:calendar-query ${NS}><d:prop><c:calendar-data><c:expand ${range}/></c:calendar-data></d:prop>` +
@@ -233,7 +233,10 @@ export function createCalDavCalendar({
       depth: '1',
       body,
     })
-    return responses.flatMap(r => busyOf(textOf(find(r.props, 'calendar-data')), window, timeZone, budget))
+    const excludedUrl = excludeEventId && eventUrl(calendarId, excludeEventId).href
+    return responses
+      .filter(r => r.url.href !== excludedUrl)
+      .flatMap(r => busyOf(textOf(find(r.props, 'calendar-data')), window, timeZone, budget))
   }
 
   return {
@@ -277,12 +280,14 @@ export function createCalDavCalendar({
       return calendars
     },
 
-    async busy(calendarIds, window) {
+    async busy(calendarIds, window, exclude) {
       if (!calendarIds.length) return []
       // One budget for the whole check: a calendar full of hostile repeating events fails it rather than the API.
       const budget: OccurrenceBudget = { left: MAX_OCCURRENCES_PER_CHECK }
       try {
-        const each = await Promise.all(calendarIds.map(id => busyIn(id, window, budget)))
+        const each = await Promise.all(
+          calendarIds.map(id => busyIn(id, window, budget, exclude?.calendarId === id ? exclude.eventId : undefined)),
+        )
         return mergeBusy(each.flat(), window)
       } catch (e) {
         if (e instanceof OccurrenceBudgetExceeded)

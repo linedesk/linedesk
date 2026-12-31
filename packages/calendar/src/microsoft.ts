@@ -59,18 +59,25 @@ export function createMicrosoftCalendar({ accessToken, timeZone = 'UTC', fetch: 
   const event = (eventId: string) => `${GRAPH}/me/events/${encodeURIComponent(eventId)}`
 
   /** One calendar's busy times: calendarView expands recurring events into their occurrences. */
-  async function busyOf(calendarId: string, window: Interval): Promise<Interval[]> {
-    const params = new URLSearchParams({ startDateTime: window.start, endDateTime: window.end, $select: 'start,end,showAs,isCancelled,isAllDay', $top: '100' })
+  async function busyOf(calendarId: string, window: Interval, excludeEventId?: string): Promise<Interval[]> {
+    const fields = 'start,end,showAs,isCancelled,isAllDay'
+    const params = new URLSearchParams({
+      startDateTime: window.start,
+      endDateTime: window.end,
+      $select: excludeEventId ? `id,${fields}` : fields,
+      $top: '100',
+    })
     let url: string | undefined = `${GRAPH}/me/calendars/${encodeURIComponent(calendarId)}/calendarView?${params}`
     const busy: Interval[] = []
     for (let page = 0; url && page < MAX_PAGES; page++) {
       const body = await request('check availability', { url, headers: UTC })
       for (const e of (body?.value ?? []) as Json[]) {
-        if (e.isCancelled || FREE.has(e.showAs)) continue
+        if ((excludeEventId && e.id === excludeEventId) || e.isCancelled || FREE.has(e.showAs)) continue
         busy.push(e.isAllDay ? { start: businessDay(e.start, timeZone), end: businessDay(e.end, timeZone) } : { start: utc(e.start), end: utc(e.end) })
       }
       url = body?.['@odata.nextLink']
     }
+    if (url && excludeEventId) throw new CalendarError('microsoft', 'unavailable', 'check availability returned too many pages')
     return busy
   }
 
@@ -87,8 +94,8 @@ export function createMicrosoftCalendar({ accessToken, timeZone = 'UTC', fetch: 
       }))
     },
 
-    async busy(calendarIds, window) {
-      const all = await Promise.all(calendarIds.map(id => busyOf(id, window)))
+    async busy(calendarIds, window, exclude) {
+      const all = await Promise.all(calendarIds.map(id => busyOf(id, window, exclude?.calendarId === id ? exclude.eventId : undefined)))
       return mergeBusy(all.flat(), window)
     },
 

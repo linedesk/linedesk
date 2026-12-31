@@ -74,7 +74,7 @@ export interface CalendarProvider {
   readonly name: CalendarProviderName
   listCalendars(): Promise<ProviderCalendar[]>
   /** Busy intervals of these calendars inside `window`, in one request where the provider allows it. */
-  busy(calendarIds: readonly string[], window: Interval): Promise<Interval[]>
+  busy(calendarIds: readonly string[], window: Interval, exclude?: { calendarId: string; eventId: string; interval: Interval }): Promise<Interval[]>
   createEvent(calendarId: string, event: CalendarEventInput): Promise<{ id: string }>
   /** A scheduling tool may give a moved booking a new id (Cal.com, Calendly): the caller keeps that one from then on. */
   // biome-ignore lint/suspicious/noConfusingVoidType: calendars change the event in place and return nothing

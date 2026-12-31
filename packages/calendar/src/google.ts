@@ -72,7 +72,7 @@ export function createGoogleCalendar({ accessToken, fetch: doFetch = fetch, time
       }))
     },
 
-    async busy(calendarIds, window) {
+    async busy(calendarIds, window, exclude) {
       if (!calendarIds.length) return []
       const body = await request('check availability', {
         method: 'POST',
@@ -85,7 +85,27 @@ export function createGoogleCalendar({ accessToken, fetch: doFetch = fetch, time
         const reason = (failed[1].errors as Json[])[0]?.reason
         throw new CalendarError('google', reason === 'notFound' ? 'not_found' : 'unavailable', `check availability failed: ${reason ?? 'calendar error'}`)
       }
-      return mergeBusy(Object.values(calendars).flatMap(c => (c.busy ?? []) as { start: string; end: string }[]), window)
+      const intervals = Object.values(calendars).flatMap(c => (c.busy ?? []) as { start: string; end: string }[])
+      const busy = mergeBusy(intervals, window)
+      if (!exclude || calendarIds.length !== 1 || calendarIds[0] !== exclude.calendarId) return busy
+
+      // FreeBusy has no event IDs. Only discard an exact clipped match after checking which events occupy it.
+      const [own] = mergeBusy([exclude.interval], window)
+      if (!own) return busy
+      const match = busy.find(span => span.start === own.start && span.end === own.end)
+      if (!match) return busy
+      const params = new URLSearchParams({
+        timeMin: own.start,
+        timeMax: own.end,
+        singleEvents: 'true',
+        fields: 'nextPageToken,items(id,status,transparency)',
+      })
+      const events = await request('identify busy events', { url: `${cal(exclude.calendarId)}?${params}` })
+      if (events?.nextPageToken) return busy
+      const blocking = ((events?.items ?? []) as Json[]).filter(
+        event => event.status !== 'cancelled' && event.transparency !== 'transparent',
+      )
+      return blocking.length === 1 && blocking[0]?.id === exclude.eventId ? busy.filter(span => span !== match) : busy
     },
 
     async createEvent(calendarId, event) {

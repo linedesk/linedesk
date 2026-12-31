@@ -821,11 +821,14 @@ async function moveBooking(
   const timeZone = await timeZoneOf(tx, workspaceId)
   const start = new Date(startAt).toISOString()
   const end = shift(start, type.duration_min * 60_000)
-  const own = { start: new Date(booking.start_at).toISOString(), end: new Date(booking.end_at).toISOString() }
+  const exclude = {
+    calendarId: at.calendar.external_id,
+    eventId: booking.external_event_id,
+    interval: { start: new Date(booking.start_at).toISOString(), end: new Date(booking.end_at).toISOString() },
+  }
   const provider: CalendarProvider = {
     ...at.provider,
-    busy: async (ids, window) =>
-      (await at.provider.busy(ids, window)).filter(b => b.start !== own.start || b.end !== own.end),
+    busy: (ids, window) => at.provider.busy(ids, window, exclude),
   }
   const free = await availableSlots(tx, workspaceId, timeZone, {
     type,
