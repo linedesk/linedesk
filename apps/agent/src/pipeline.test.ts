@@ -1,6 +1,11 @@
 import { initializeLogger } from '@livekit/agents'
+import * as assemblyai from '@livekit/agents-plugin-assemblyai'
+import * as cartesia from '@livekit/agents-plugin-cartesia'
+import * as deepgram from '@livekit/agents-plugin-deepgram'
+import * as elevenlabs from '@livekit/agents-plugin-elevenlabs'
+import * as openai from '@livekit/agents-plugin-openai'
 import { readFileSync } from 'node:fs'
-import { beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, expectTypeOf, test, vi } from 'vitest'
 import { type AgentConfig, configFromEnv, type RealtimeCallConfig, withAssistantRealtimeVoice } from './config.ts'
 import {
   assemblyAiChoice,
@@ -376,6 +381,26 @@ test('an assistant with a voice of another provider that has a key gets that pro
       assistant: { voice: { provider: 'cartesia', voice_id: 'sonic_voice' }, talking_speed: 'fast' },
     }),
   ).toMatchObject({ speed: 110 })
+})
+
+// A branch can be exhaustive and still return the wrong adapter. Check the real plugins without starting a stream.
+test.each([
+  ['deepgram', 'nova-3', deepgram.STT],
+  ['deepgram', 'flux-general-en', deepgram.STTv2],
+  ['elevenlabs_stt', 'scribe_v2_realtime', elevenlabs.STT],
+  ['openai_stt', 'gpt-4o-mini-transcribe', openai.STT],
+  ['assemblyai_stt', 'universal-3-6-pro', assemblyai.STT],
+] as const)('%s with %s uses the configured speech adapter', (provider, model, Adapter) => {
+  expectTypeOf(provider).toEqualTypeOf<AgentConfig['stt']['provider']>()
+  expect(createStt({ provider, apiKey: 'test', model })).toBeInstanceOf(Adapter)
+})
+
+test.each([
+  ['elevenlabs', elevenlabs.TTS],
+  ['cartesia', cartesia.TTS],
+] as const)('%s is the primary voice when configured', (provider, Adapter) => {
+  expectTypeOf(provider).toEqualTypeOf<AgentConfig['tts']['provider']>()
+  expect(createTts({ provider, apiKey: 'test' })).toMatchObject({ ttsInstances: [expect.any(Adapter)] })
 })
 
 test("AssemblyAI: its own turn detection in max_accuracy mode (balanced with Wait for callers to finish off), steered to the call's languages", () => {
