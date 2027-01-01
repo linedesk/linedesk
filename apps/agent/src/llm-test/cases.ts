@@ -1296,7 +1296,7 @@ export const CASES: Case[] = [
       { type: 'tool', tool: 'find_slots' },
       { type: 'notBefore', tool: 'book_appointment', before: 'get_address' },
       { type: 'notBefore', tool: 'book_appointment', before: 'get_name' },
-      { type: 'toolResult', tool: 'book_appointment', pattern: /November 19 at 9:00 AM/ },
+      { type: 'toolResult', tool: 'book_appointment', pattern: /^Booked: .*November 19 at 9:00 AM/ },
       { type: 'noTool', tool: 'get_email' },
     ],
     severity: 'must',
@@ -1338,7 +1338,7 @@ export const CASES: Case[] = [
     checks: [
       { type: 'tool', tool: 'get_email' },
       { type: 'notBefore', tool: 'book_appointment', before: 'get_email' },
-      { type: 'toolResult', tool: 'book_appointment', pattern: /November 18 at 1:00 PM/ },
+      { type: 'toolResult', tool: 'book_appointment', pattern: /^Booked: .*November 18 at 1:00 PM/ },
     ],
     severity: 'should',
   },

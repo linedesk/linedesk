@@ -107,6 +107,27 @@ describe('checks', () => {
 })
 
 describe('cases', () => {
+  it.each([
+    ['booking-full-flow', 'at_repair', 'Thursday', 's1', 's2'],
+    ['booking-estimate-email', 'at_estimate', 'Wednesday', 's2', 's1'],
+  ])('%s requires a booking, not a list of times in a refusal', async (id, type, day, chosen, other) => {
+    const c = CASES.find(c => c.id === id)!
+    const check = c.checks.find(check => check.type === 'toolResult' && check.tool === 'book_appointment')!
+    const { tools } = buildTools(c.setup, c.sim)
+    const search = { appointment_type_id: type, from_date: day, to_date: day }
+    await tools.find_slots!.execute(search, fakeToolOptions('find'))
+
+    const grade = async (start: string) => {
+      const args = { appointment_type_id: type, start, reason: 'Water heater' }
+      const result = await tools.book_appointment!.execute(args, fakeToolOptions(start))
+      return runCheck(check, transcript([tool(2, 'book_appointment', args, 2, String(result))]))
+    }
+    // An unknown key makes the tool list the offered slots, including the requested time.
+    expect(await grade('s99')).not.toBeNull()
+    expect(await grade(other)).not.toBeNull()
+    expect(await grade(chosen)).toBeNull()
+  })
+
   it('has 50 or more cases with unique, well-formed ids', () => {
     expect(CASES.length).toBeGreaterThanOrEqual(50)
     const ids = CASES.map(c => c.id)
