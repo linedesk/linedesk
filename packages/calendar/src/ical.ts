@@ -350,11 +350,43 @@ function recurrenceDates(
   return dates
 }
 
+/** A range change applies to later original occurrences, not to other explicitly specified instances. */
+type RangeChange = { from: number; shift: number; wallShift: boolean; lengthMs: number; busy: boolean }
+type RangeSeries = { changes: RangeChange[]; moved: Set<number> }
+
+const isRangeChange = (event: VEvent) =>
+  event.props.get('RECURRENCE-ID')?.params.RANGE?.toUpperCase() === 'THISANDFUTURE'
+
+const wallMs = (wall: Wall) => Date.parse(`${wall.date}T${wall.time ?? '00:00:00'}Z`)
+
+function rangeChangeOf(event: VEvent, original: Wall, from: number, timeZone: string): RangeChange | null {
+  const span = spanOf(event, timeZone)
+  const busy = takesTime(event)
+  if (!span) return busy ? null : { from, shift: 0, wallShift: false, lengthMs: 0, busy }
+  // In the same local calendar, moving an event by a day (or a few hours) keeps that wall-clock difference
+  // after a clock change. With different zones, use the difference between the named instants.
+  const wallShift =
+    original.zone !== 'utc' &&
+    original.zone === span.start.zone &&
+    (original.time === null) === (span.start.time === null)
+  const shift = wallShift ? wallMs(span.start) - wallMs(original) : span.startMs - from
+  return { from, shift, wallShift, lengthMs: span.lengthMs, busy }
+}
+
+function shiftedStart(wall: Wall, original: number, change: RangeChange, timeZone: string) {
+  if (!change.wallShift) return original + change.shift
+  const shifted = new Date(wallMs(wall) + change.shift).toISOString()
+  return instantOf(
+    { ...wall, date: shifted.slice(0, 10), time: wall.time === null ? null : shifted.slice(11, 19) },
+    timeZone,
+  )
+}
+
 /**
  * The times the events of one calendar object take inside `window`. A recurring event the server did not expand is
- * expanded here; RECURRENCE-ID instances replace the occurrence they move, EXDATE removes one. Events with dates that
- * cannot be read are left out. `budget` is shared by every call of one availability check: past it, the check fails
- * with OccurrenceBudgetExceeded instead of computing on.
+ * expanded here. RECURRENCE-ID replaces an original occurrence (and later ones for RANGE=THISANDFUTURE); EXDATE
+ * removes one. Events with dates that cannot be read are left out. `budget` is shared by every call of one availability
+ * check: past it, the check fails with OccurrenceBudgetExceeded instead of computing on.
  */
 export function busyOf(
   text: string,
@@ -372,11 +404,28 @@ export function busyOf(
   const windowLast = new Date(hi + 86_400_000).toISOString().slice(0, 10)
   const out: Interval[] = []
   const moved = new Set<number>()
+  // Range changes can affect a query long after their anchor, and their shifted dates can be far from the window.
+  const rangeSeries = new Map<string, RangeSeries>()
+  for (const event of events) {
+    const uid = event.props.get('UID')?.value
+    if (uid && isRangeChange(event) && !rangeSeries.has(uid)) rangeSeries.set(uid, { changes: [], moved: new Set() })
+  }
   for (const event of events) {
     spend(budget)
     const recurrenceId = event.props.get('RECURRENCE-ID')
     const wall = recurrenceId && wallOf(recurrenceId)
-    if (wall && near(wall.date, windowFrom, windowLast)) moved.add(instantOf(wall, timeZone))
+    if (!wall) continue
+    const uid = event.props.get('UID')?.value
+    const series = uid ? rangeSeries.get(uid) : undefined
+    if (series) {
+      const from = instantOf(wall, timeZone)
+      if (!Number.isFinite(from)) continue
+      series.moved.add(from)
+      if (isRangeChange(event)) {
+        const change = rangeChangeOf(event, wall, from, timeZone)
+        if (change) series.changes.push(change)
+      }
+    } else if (near(wall.date, windowFrom, windowLast)) moved.add(instantOf(wall, timeZone))
   }
   const add = (startMs: number, lengthMs: number) => {
     const endMs = startMs + Math.max(lengthMs, 0)
@@ -388,12 +437,19 @@ export function busyOf(
   for (const event of events) {
     spend(budget)
     const span = spanOf(event, timeZone)
-    if (!span || !takesTime(event)) continue
+    if (!span) continue
     const rrule = event.props.get('RRULE')
+    const busy = takesTime(event)
     if (!rrule || event.props.has('RECURRENCE-ID')) {
-      add(span.startMs, span.lengthMs)
+      if (busy) add(span.startMs, span.lengthMs)
       continue
     }
+    const uid = event.props.get('UID')?.value
+    const series = uid ? rangeSeries.get(uid) : undefined
+    const ranges = series?.changes ?? []
+    if (!busy && !ranges.length) continue
+    ranges.sort((a, b) => a.from - b.from)
+    const replaced = series?.moved ?? moved
     const rule = Object.fromEntries(
       rrule.value
         .split(';')
@@ -404,7 +460,7 @@ export function busyOf(
     const fromMs = lo - Math.min(span.lengthMs, MAX_SPAN_DAYS * 86_400_000) - 2 * 86_400_000
     const fromDate = new Date(Math.max(fromMs, Date.parse('0001-01-01T00:00:00Z'))).toISOString().slice(0, 10)
     const lastDate = new Date(hi + 86_400_000).toISOString().slice(0, 10)
-    // Excluded dates: at most MAX_EXDATES_PER_EVENT, each paid from the budget, only those near the window converted.
+    // Excluded dates: convert those near the window (or the original dates of a shifted series).
     const excluded = new Set<number>()
     let exdates = 0
     for (const p of event.exdates) {
@@ -412,13 +468,39 @@ export function busyOf(
         if (++exdates > MAX_EXDATES_PER_EVENT) throw new OccurrenceBudgetExceeded('too many excluded dates')
         spend(budget)
         const w = wallOf(p, v)
-        if (w && near(w.date, fromDate, lastDate)) excluded.add(instantOf(w, timeZone))
+        if (w && (ranges.length || near(w.date, fromDate, lastDate))) excluded.add(instantOf(w, timeZone))
       }
     }
-    for (const date of recurrenceDates(rule, span.start.date, fromDate, lastDate, budget)) {
-      const startMs = instantOf({ ...span.start, date }, timeZone)
-      if (excluded.has(startMs) || moved.has(startMs)) continue
-      add(startMs, span.lengthMs)
+    // Partition the original recurrence into ranges. Expand each only around the source dates that can reach the
+    // window after its shift; keep the original recurrence rule and COUNT, and do not stack multiple shifts.
+    for (let i = 0; i <= ranges.length; i++) {
+      const change = ranges[i - 1]
+      const first = change?.from ?? -Infinity
+      const last = ranges[i]?.from ?? Infinity
+      if (!(change?.busy ?? busy)) continue
+      const lengthMs = change?.lengthMs ?? span.lengthMs
+      const shift = change?.shift ?? 0
+      // Wall-clock shifts may differ at a clock change: the margins cover zones and the shift's offset change.
+      const from = ranges.length
+        ? new Date(
+            Math.max(
+              Date.parse('0001-01-01T00:00:00Z'),
+              lo - Math.min(lengthMs, MAX_SPAN_DAYS * 86_400_000) - shift - 2 * 86_400_000,
+              first - 2 * 86_400_000,
+            ),
+          )
+            .toISOString()
+            .slice(0, 10)
+        : fromDate
+      const until = ranges.length
+        ? new Date(Math.min(hi - shift + 2 * 86_400_000, last + 86_400_000)).toISOString().slice(0, 10)
+        : lastDate
+      for (const date of recurrenceDates(rule, span.start.date, from, until, budget)) {
+        const wall = { ...span.start, date }
+        const original = instantOf(wall, timeZone)
+        if (original < first || original >= last || excluded.has(original) || replaced.has(original)) continue
+        add(change ? shiftedStart(wall, original, change, timeZone) : original, lengthMs)
+      }
     }
   }
   return out
