@@ -4,12 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PHONE_TOOL, PHONE_TOOL_WITH_CALLER_ID } from '../collect/collect-tools.ts'
 import { CASES, CATEGORIES, neededPasses } from './cases.ts'
 import { globalProblems, languageOf, runCheck, sentencesOf } from './checks.ts'
-import type { CallEvent, Transcript } from './conversation.ts'
+import { type CallEvent, runCall, type Transcript } from './conversation.ts'
+import type { ToolCall } from './model.ts'
 import { JOB_STATUS_LOOKUP, MIKE, setup } from './setups.ts'
 import { buildTools, fakeToolOptions, openAiTools, parseArgs } from './tools.ts'
 
 const transcript = (events: CallEvent[], over: Partial<Transcript> = {}): Transcript => ({
   events,
+  bookings: [],
   ended: false,
   endedBy: null,
   urgent: false,
@@ -110,22 +112,55 @@ describe('cases', () => {
   it.each([
     ['booking-full-flow', 'at_repair', 'Thursday', 's1', 's2'],
     ['booking-estimate-email', 'at_estimate', 'Wednesday', 's2', 's1'],
-  ])('%s requires a booking, not a list of times in a refusal', async (id, type, day, chosen, other) => {
+  ])('%s requires exactly the requested booking, even across retries', async (id, type, day, chosen, other) => {
     const c = CASES.find(c => c.id === id)!
-    const check = c.checks.find(check => check.type === 'toolResult' && check.tool === 'book_appointment')!
-    const { tools } = buildTools(c.setup, c.sim)
-    const search = { appointment_type_id: type, from_date: day, to_date: day }
-    await tools.find_slots!.execute(search, fakeToolOptions('find'))
+    const repair = type === 'at_repair'
+    let n = 0
+    const call = (name: string, args = {}): ToolCall => ({
+      id: String(++n),
+      type: 'function',
+      function: { name, arguments: JSON.stringify(args) },
+    })
+    const book = (start: string, extra = {}) =>
+      call('book_appointment', { appointment_type_id: type, start, reason: 'Water heater', ...extra })
 
-    const grade = async (start: string) => {
-      const args = { appointment_type_id: type, start, reason: 'Water heater' }
-      const result = await tools.book_appointment!.execute(args, fakeToolOptions(start))
-      return runCheck(check, transcript([tool(2, 'book_appointment', args, 2, String(result))]))
+    const grade = async (...attempts: ToolCall[]) => {
+      const steps = [
+        call('find_slots', { appointment_type_id: type, from_date: day, to_date: day }),
+        'Does nine or one work?',
+        call('get_name'),
+        call(repair ? 'get_address' : 'get_email'),
+        ...(repair ? ['Thanks.', 'Is this the best callback number?'] : []),
+        ...attempts,
+      ]
+      const model = {
+        model: 'scripted',
+        complete: async () => '',
+        reply: async () => {
+          const next = steps.shift() ?? 'Thanks.'
+          return { message: typeof next === 'string' ? { content: next } : { content: null, tool_calls: [next] } }
+        },
+      }
+      const t = await runCall(c.setup, { turns: c.turns }, { model, sim: c.sim })
+      expect(steps).toHaveLength(0)
+      expect(globalProblems(t)).toEqual([])
+      return c.checks.map(check => runCheck(check, t)).filter(Boolean)
     }
-    // An unknown key makes the tool list the offered slots, including the requested time.
-    expect(await grade('s99')).not.toBeNull()
-    expect(await grade(other)).not.toBeNull()
-    expect(await grade(chosen)).toBeNull()
+
+    // A refusal lists the requested time. A retry or duplicate call need not create a second booking.
+    expect(await grade(book('s99'))).toEqual(['expected one booking, got 0'])
+    expect(await grade(book(other))).toEqual([expect.stringContaining('unexpected booking')])
+    expect(await grade(book(chosen))).toEqual([])
+    expect(await grade(book('s99'), book(chosen))).toEqual([])
+    expect(await grade(book(chosen), book(chosen))).toEqual([])
+    expect(await grade(book(chosen), book(other))).toEqual(['expected one booking, got 2'])
+    expect(await grade(book(other), book(chosen))).toEqual(['expected one booking, got 2'])
+    const wrongType = book(chosen, { appointment_type_id: repair ? 'at_estimate' : 'at_repair' })
+    expect(await grade(wrongType)).toEqual([expect.stringContaining('unexpected booking')])
+    expect(await grade(book(chosen, { calendar_id: 'other' }))).toEqual([expect.stringContaining('unexpected booking')])
+    expect(await grade(book(chosen), call('cancel_appointment', { booking_date: day }))).toEqual([
+      expect.stringContaining('cancel_appointment called'),
+    ])
   })
 
   it('has 50 or more cases with unique, well-formed ids', () => {

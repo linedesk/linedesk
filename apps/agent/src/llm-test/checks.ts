@@ -1,6 +1,7 @@
 // The deterministic checks of the LLM test suite (LIN-391): what a transcript must or must not hold, without a model.
 // Each returns null when it passes, else a short reason for the report.
 import type { CallEvent, Transcript } from './conversation.ts'
+import type { SimBooking } from './tools.ts'
 
 /** Which caller turns' replies a check looks at: all (default), one turn, or from a turn on. */
 export type TurnScope = number | 'all' | { from: number }
@@ -8,8 +9,10 @@ export type TurnScope = number | 'all' | { from: number }
 export type Check =
   /** The tool is called (at least once); `args`: each named argument matches its pattern; `byTurn`: no later than that turn. */
   | { type: 'tool'; tool: string; args?: Record<string, RegExp>; byTurn?: number }
-  /** Some call of the tool returned a result that matches (for example the booked time). */
+  /** Some call of the tool returned a result that matches. */
   | { type: 'toolResult'; tool: string; pattern: RegExp }
+  /** Exactly one new appointment, matching the requested type, calendar and start time. */
+  | ({ type: 'booking' } & SimBooking)
   /** None of these tools is ever called. */
   | { type: 'noTool'; tool: string | string[] }
   /** The first tool the assistant calls on the call is this one. */
@@ -227,6 +230,15 @@ export function runCheck(check: Check, t: Transcript): string | null {
       return calls.some(c => check.pattern.test(c.result))
         ? null
         : `${check.tool} result does not match ${check.pattern} (got ${calls.map(c => quote(c.result)).join(' | ')})`
+    }
+    case 'booking': {
+      const [booked] = t.bookings
+      if (!booked || t.bookings.length !== 1) return `expected one booking, got ${t.bookings.length}`
+      return booked.appointmentTypeId === check.appointmentTypeId &&
+        booked.calendarId === check.calendarId &&
+        Date.parse(booked.start) === Date.parse(check.start)
+        ? null
+        : `unexpected booking: ${booked.appointmentTypeId} on ${booked.calendarId} at ${booked.start}`
     }
     case 'noTool': {
       const names = Array.isArray(check.tool) ? check.tool : [check.tool]
