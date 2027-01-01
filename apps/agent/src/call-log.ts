@@ -2,6 +2,7 @@
 import type { VoiceStage } from '@linedesk/actions'
 import type { CallResult, CallSession, CallTimings, Speaker } from './call-session.ts'
 import { callerIdOf, hasCallbackNumber } from './callback-number.ts'
+import { isCallbackNumber } from './collect/collection.ts'
 import { type RetryOptions, withRetry } from './retry.ts'
 import {
   type CollectedDetail,
@@ -59,6 +60,8 @@ export class CallLog {
   confirmedAddress: string | undefined
   /** Phone numbers the caller confirmed with get_phone_number (E.164): the only ones the team gets besides caller ID. */
   readonly confirmedNumbers: string[] = []
+  /** The latest callback number confirmed on this call. Without it, the booking API uses caller ID. */
+  confirmedCallbackNumber: string | undefined
   /** What the collection steps got, confirmed or a best guess: the summary takes the team's next step from these. */
   readonly details: CollectedDetail[] = []
   /** The value a collection step is getting right now (its label); null between steps. A call that ends meanwhile still files a call back. */
@@ -83,6 +86,13 @@ export class CallLog {
   /** The team's language (callLanguageOf), which the lines on the transcript are written in, like the summary. */
   get words() {
     return teamWords(this.call.teamLanguage)
+  }
+
+  recordConfirmedNumber(label: string, value: string) {
+    this.confirmedNumbers.push(value)
+    // A phone step can also collect another number. Only a callback can override the call's own number.
+    if ((isCallbackNumber(label) && !/\bfax\b/i.test(label)) || /^(cell|mobile)$/i.test(label))
+      this.confirmedCallbackNumber = value
   }
 
   record(speaker: Speaker, text: string, tool?: string) {

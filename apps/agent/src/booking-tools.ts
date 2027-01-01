@@ -234,6 +234,7 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
           start,
           reason: args.reason,
           ...(args.caller_name?.trim() ? { callerName: args.caller_name.trim() } : {}),
+          ...(log.confirmedCallbackNumber ? { callerPhone: log.confirmedCallbackNumber } : {}),
           ...(log.confirmedAddress ? { address: log.confirmedAddress } : {}),
           ...(args.email?.trim() ? { callerEmail: args.email.trim() } : {}),
           callId,
