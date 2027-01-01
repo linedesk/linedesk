@@ -43,17 +43,24 @@ export function callNotesOf(log: NotesSource): string | null {
 
 /**
  * Keeps the notes in the instructions current: `refresh()` after a tool ran (or a caller line was written) rebuilds them
- * and calls `update` only when they changed. `current()`: the notes as last sent (null: none yet).
+ * and retries a failed update on the next refresh. The worker reads `current()` while building the instructions.
  */
 export function callNotesKeeper(log: NotesSource, update: (notes: string) => Promise<void> | void) {
-  let sent: string | null = null
+  let current: { notes: string; failed: boolean } | null = null
   return {
-    current: () => sent,
+    current: () => current?.notes ?? null,
     async refresh(): Promise<boolean> {
       const notes = callNotesOf(log)
-      if (!notes || notes === sent) return false
-      sent = notes
-      await update(notes)
+      if (!notes || (notes === current?.notes && !current.failed)) return false
+      // Refreshes can overlap. A late rejection should only mark its own attempt for retry.
+      const attempt = { notes, failed: false }
+      current = attempt
+      try {
+        await update(notes)
+      } catch (error) {
+        attempt.failed = true
+        throw error
+      }
       return true
     },
   }

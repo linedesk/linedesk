@@ -73,3 +73,38 @@ test('the keeper sends the notes only when a field changed', async () => {
   expect(sent).toHaveLength(2)
   expect(keeper.current()).toBe(sent[1])
 })
+
+test('the next refresh retries unchanged notes after an instruction update fails', async () => {
+  const log = emptyLog()
+  log.urgent = true
+  const attempts: string[] = []
+  const keeper = callNotesKeeper(log, async notes => {
+    attempts.push(notes)
+    if (attempts.length === 1) throw new Error('update failed')
+  })
+
+  await expect(keeper.refresh()).rejects.toThrow('update failed')
+  expect(keeper.current()).toBe(callNotesOf(log))
+  expect(await keeper.refresh()).toBe(true)
+  expect(await keeper.refresh()).toBe(false)
+  expect(attempts).toEqual([callNotesOf(log), callNotesOf(log)])
+})
+
+test('a late failure does not invalidate newer notes or duplicate an in-flight update', async () => {
+  const log = emptyLog()
+  log.messages.push('Call back')
+  let rejectFirst!: (error: Error) => void
+  const first = new Promise<void>((_, reject) => {
+    rejectFirst = reject
+  })
+  const keeper = callNotesKeeper(log, () => (log.urgent ? undefined : first))
+
+  const pending = keeper.refresh()
+  expect(await keeper.refresh()).toBe(false)
+  log.urgent = true
+  expect(await keeper.refresh()).toBe(true)
+  rejectFirst(new Error('late failure'))
+  await expect(pending).rejects.toThrow('late failure')
+  expect(keeper.current()).toBe(callNotesOf(log))
+  expect(await keeper.refresh()).toBe(false)
+})
