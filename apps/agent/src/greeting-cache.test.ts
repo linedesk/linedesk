@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -37,6 +37,37 @@ test('stores and reads back the audio; nothing stored is null', async () => {
     const audio = { sampleRate: 24_000, channels: 1, samples: Int16Array.from([0, 1, -1, 32767, -32768]) }
     await cache.put('k', audio)
     expect(await cache.get('k')).toEqual(audio)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('concurrent writes to one greeting leave a single complete recording', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'greetings-'))
+  try {
+    const cache = createGreetingCache(dir)
+    const recordings = [1, 2, 3, 4].map(n => ({
+      sampleRate: 24_000,
+      channels: 1,
+      samples: new Int16Array(n * 480).fill(n),
+    }))
+    const writes = await Promise.allSettled(recordings.map(audio => cache.put('same', audio)))
+    expect(writes.every(write => write.status === 'fulfilled')).toBe(true)
+    expect(recordings).toContainEqual(await cache.get('same'))
+    expect(await readdir(dir)).toEqual(['same.pcm'])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a failed rename leaves no temporary greeting behind', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'greetings-'))
+  try {
+    const cache = createGreetingCache(dir)
+    await mkdir(join(dir, 'blocked.pcm'))
+    const audio = { sampleRate: 24_000, channels: 1, samples: Int16Array.of(1) }
+    await expect(cache.put('blocked', audio)).rejects.toThrow()
+    expect(await readdir(dir)).toEqual(['blocked.pcm'])
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
