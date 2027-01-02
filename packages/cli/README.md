@@ -80,7 +80,7 @@ pnpm linedesk feedback.send --kind feature --text "Export calls as CSV." --conte
 pnpm linedesk contact.update --json '{"contactId":"ct_123","company":"Brightwater Plumbing"}' --name "Mike Brennan" --email mike@example.com
 ```
 
-The CLI flags `--workspace`, `--json`, `--yes`, `--help`, `--url`, and `--raw` control the CLI itself and are excluded from the action input.
+The CLI flags `--workspace`, `--json`, `--yes`, `--help`, `--url`, and `--raw` control the CLI itself and are excluded from the action input, except when an action declares a text field named `url`. For example, `knowledge.import --url` supplies the business website, while `login --url` selects the server.
 
 ## Destructive actions
 
