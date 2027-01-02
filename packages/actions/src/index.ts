@@ -304,6 +304,7 @@ const all = [
   calendar.calendarDisconnect,
   apps.appConnectStart,
   apps.appConnectFinish,
+  apps.appConnectWebhook,
   apps.appDisconnect,
   apps.appUpdateSettings,
   apps.appPushes,

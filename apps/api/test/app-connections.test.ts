@@ -12,11 +12,13 @@ import {
   PushSkipped,
 } from '@linedesk/connectors'
 import {
+  type AppConnection,
   app_connections,
   app_credentials,
   app_oauth_states,
   app_pushes,
   calls,
+  commands,
   crm_links,
   provider_settings,
   type Tx,
@@ -310,13 +312,13 @@ describe('connecting HubSpot', () => {
   test('integration.available lists only the apps set up on this server, for every member (LIN-946)', async () => {
     const { status, body } = await act(member, 'integration.available', {})
     expect(status).toBe(200)
-    // No app keys here: only Shopify, which offers the store's own app on request.
-    expect(body.data.apps).toEqual(['shopify'])
+    // No app keys here: only Shopify (offers the store's own app on request) and Teams (uses a webhook URL).
+    expect(body.data.apps).toEqual(['shopify', 'teams'])
     expect(Array.isArray(body.data.mail)).toBe(true)
     await inRollback(async tx => {
       const { services } = fakeHubSpot()
       const { data } = await run(tx, owner, services, 'integration.available', {})
-      expect((data as { apps: string[] }).apps).toEqual(['hubspot', 'slack', 'jobber', 'shopify', 'zoho'])
+      expect((data as { apps: string[] }).apps).toEqual(['hubspot', 'slack', 'jobber', 'shopify', 'zoho', 'teams'])
     })
   })
 })
@@ -1110,7 +1112,13 @@ describe('the grant changing while a push uses it', () => {
 
 describe('through the API', () => {
   test('members, and the agent, cannot connect, disconnect or read pushes', async () => {
-    for (const name of ['app.connectStart', 'app.connectFinish', 'app.disconnect', 'app.pushes']) {
+    for (const name of [
+      'app.connectStart',
+      'app.connectFinish',
+      'app.connectWebhook',
+      'app.disconnect',
+      'app.pushes',
+    ]) {
       expect(actions.get(name)!.permission, name).toBe('settings:write')
       expect((await act(member, name, {})).status, name).toBe(403)
       expect((await act(agent(ws.id), name, {})).status, name).toBe(403)
@@ -1165,5 +1173,96 @@ describe('through the API', () => {
     expect(await appCallback('salesforce', new URLSearchParams({ code: 'c', state: 's' }), headers, web)).toMatch(
       /#integrations\/\?app=error&reason=failed$/,
     )
+  })
+})
+
+describe('connecting Microsoft Teams (app.connectWebhook)', () => {
+  const URL_ONE = 'https://contoso.westus.logic.azure.com/workflows/abc123/triggers/manual/paths/invoke'
+  const URL_TWO =
+    'https://contoso.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/xyz789/triggers/manual/paths/invoke'
+
+  test('refuses a host that is not on the Teams/Power Automate allowlist', async () => {
+    const { services } = fakeHubSpot()
+    await inRollback(async tx => {
+      await expect(
+        run(tx, owner, services, 'app.connectWebhook', { app: 'teams', webhookUrl: 'https://evil.example/hook' }),
+      ).rejects.toMatchObject({ code: 'invalid_webhook' })
+      await expect(
+        run(tx, owner, services, 'app.connectWebhook', {
+          app: 'teams',
+          webhookUrl: 'http://contoso.westus.logic.azure.com/workflows/abc',
+        }),
+      ).rejects.toMatchObject({ code: 'invalid_webhook' })
+    })
+  })
+
+  test('refuses support access (impersonation)', async () => {
+    const { services } = fakeHubSpot()
+    await inRollback(async tx => {
+      const impersonated = {
+        ...owner,
+        impersonation: { by: 'admin', sessionId: 's', expiresAt: new Date(Date.now() + 60_000) },
+      }
+      await expect(
+        run(tx, impersonated, services, 'app.connectWebhook', { app: 'teams', webhookUrl: URL_ONE }),
+      ).rejects.toThrow(/another user/)
+    })
+  })
+
+  test('connects, reconnects over an existing connection, and keeps the URL out of the row', async () => {
+    const { services } = fakeHubSpot()
+    await inRollback(async tx => {
+      const first = await run(tx, owner, services, 'app.connectWebhook', { app: 'teams', webhookUrl: URL_ONE })
+      const firstRow = first.rows!.app_connections![0] as AppConnection
+      expect(firstRow).toMatchObject({
+        workspace_id: ws.id,
+        provider: 'teams',
+        account_id: 'webhook',
+        status: 'connected',
+      })
+      expect(JSON.stringify(firstRow)).not.toContain(URL_ONE)
+      const [firstCred] = await tx.select().from(app_credentials).where(eq(app_credentials.connection_id, firstRow.id))
+      expect(decryptSecret(firstCred!.webhook_url_encrypted!, appSlot(firstRow, 'webhook'))).toBe(URL_ONE)
+
+      await tx
+        .update(app_connections)
+        .set({ status: 'needs_attention', error_code: 'not_found', failures: 3 })
+        .where(eq(app_connections.id, firstRow.id))
+
+      const second = await run(tx, owner, services, 'app.connectWebhook', { app: 'teams', webhookUrl: URL_TWO })
+      const secondRow = second.rows!.app_connections![0] as AppConnection
+      expect(secondRow.id).toBe(firstRow.id)
+      expect(secondRow).toMatchObject({
+        account_id: 'webhook',
+        status: 'connected',
+        error_code: null,
+        failures: 0,
+      })
+      expect(JSON.stringify(secondRow)).not.toContain(URL_TWO)
+      const [secondCred] = await tx
+        .select()
+        .from(app_credentials)
+        .where(eq(app_credentials.connection_id, secondRow.id))
+      expect(decryptSecret(secondCred!.webhook_url_encrypted!, appSlot(secondRow, 'webhook'))).toBe(URL_TWO)
+    })
+  })
+
+  test('through the API: marks webhookUrl sensitive and keeps it out of the response row and command log', async () => {
+    expect(actions.get('app.connectWebhook')!.sensitive).toEqual(['webhookUrl'])
+    const secretUrl = 'https://contoso.westus.logic.azure.com/workflows/secret-tok-98765/triggers/manual/paths/invoke'
+    const res = await act(ws.owner, 'app.connectWebhook', { app: 'teams', webhookUrl: secretUrl })
+    try {
+      expect(res.status).toBe(200)
+      expect(JSON.stringify(res.body)).not.toContain(secretUrl)
+      expect(JSON.stringify(res.body)).not.toContain('secret-tok-98765')
+      const logged = await db.select().from(commands).where(eq(commands.action, 'app.connectWebhook'))
+      expect(logged.length).toBeGreaterThan(0)
+      expect(JSON.stringify(logged)).not.toContain(secretUrl)
+      expect(JSON.stringify(logged)).not.toContain('secret-tok-98765')
+    } finally {
+      await db
+        .delete(app_connections)
+        .where(and(eq(app_connections.workspace_id, ws.id), eq(app_connections.provider, 'teams')))
+    }
   })
 })

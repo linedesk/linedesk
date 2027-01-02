@@ -27,7 +27,7 @@ Each card shows its state: **Connected**, **Needs attention** (calls do not go t
 | Calendars and booking | Google Calendar, Microsoft Outlook, iCloud and CalDAV, Cal.com, Calendly | The assistant books appointments. These open [Assistant › Booking & calendar](app:assistant/booking). See [Connect your calendar](connect-calendar.md). |
 | CRM and field service | HubSpot, Zoho CRM, Jobber | Log every call on the caller's contact or client. See [CRM apps](crm-apps.md). ServiceTitan is coming soon. |
 | Online stores | Shopify | The assistant finds orders and products during the call. See [Shopify and Slack](shopify-and-slack.md). |
-| Team chat | Slack | Post every finished call to a channel. See [Shopify and Slack](shopify-and-slack.md). |
+| Team chat | Slack, Microsoft Teams | Post every finished call to a channel. See [Shopify and Slack](shopify-and-slack.md) and [Microsoft Teams](microsoft-teams.md). |
 | Email | Gmail, Outlook | Learn from your support mailbox, read only. See [Support mail](support-mail.md). |
 | Developers and AI agents | API keys, REST API, MCP server | Connect your own programs and AI agents. See [Connect an AI agent](connect-ai-agent.md) and [REST API](developers/api.md). |
 
@@ -46,4 +46,5 @@ Only owners and admins connect and disconnect integrations, create API keys and 
 - [Zapier, Make and n8n](zapier-make-n8n.md)
 - [CRM apps](crm-apps.md)
 - [Shopify and Slack](shopify-and-slack.md)
+- [Microsoft Teams](microsoft-teams.md)
 - [Support mail](support-mail.md)

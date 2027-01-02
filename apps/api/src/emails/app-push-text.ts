@@ -13,6 +13,7 @@ export function appPushText(locale: EmailLocale, caller: string, startedAt?: str
     openCall: t('email.appPush.openCall', { brand }),
     fallbackTitle: t('email.appPush.title', { brand, caller }),
     caller: t('email.appPush.caller'),
+    duration: t('email.appPush.duration'),
     number: t('email.appPush.number'),
     urgent: t('email.appPush.urgent'),
     // Slack shows the time in each reader's own zone; this is its fallback, in UTC.

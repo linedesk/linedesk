@@ -3,7 +3,7 @@
  * (docs/crm-sync.md). Every app has an OAuth side and a connector that does the work; vendor HTTP lives
  * only in the app's own file.
  */
-export const APP_IDS = ['hubspot', 'slack', 'jobber', 'shopify', 'zoho'] as const
+export const APP_IDS = ['hubspot', 'slack', 'jobber', 'shopify', 'zoho', 'teams'] as const
 export type AppId = (typeof APP_IDS)[number]
 
 export const APP_LABEL: Record<AppId, string> = {
@@ -12,6 +12,7 @@ export const APP_LABEL: Record<AppId, string> = {
   jobber: 'Jobber',
   shopify: 'Shopify',
   zoho: 'Zoho CRM',
+  teams: 'Microsoft Teams',
 }
 
 export const isAppId = (value: string): value is AppId => (APP_IDS as readonly string[]).includes(value)
@@ -167,7 +168,15 @@ export type FinishedCall = {
    * Linedesk's words around the call, in the workspace's language (apps/api/src/emails/app-push-text.ts). `when`:
    * the start, written out, for apps that cannot show a date in each reader's own zone and language.
    */
-  labels: { nextSteps: string; openCall: string; caller: string; number: string; urgent: string; when: string }
+  labels: {
+    nextSteps: string
+    openCall: string
+    caller: string
+    number: string
+    urgent: string
+    when: string
+    duration?: string
+  }
 }
 
 /** recordId: the app's record for the caller (stored as the link). activityId: the logged call. */

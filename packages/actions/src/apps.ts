@@ -6,7 +6,7 @@ import { defineAction } from './define.ts'
  * Connected apps (docs/crm-sync.md): business tools a workspace connects by OAuth, so every finished
  * phone call goes to them. Same list as APP_IDS in @linedesk/connectors (the API checks they match).
  */
-export const connectableApps = ['hubspot', 'slack', 'jobber', 'shopify', 'zoho'] as const
+export const connectableApps = ['hubspot', 'slack', 'jobber', 'shopify', 'zoho', 'teams'] as const
 export type ConnectableApp = (typeof connectableApps)[number]
 const app = z.enum(connectableApps)
 
@@ -29,6 +29,7 @@ export const appConnectErrors = [
   'verify',
   /** Shopify: the store needs its own app first (shopify.requestSetup), until the install's public app is approved. */
   'setup_needed',
+  'invalid_webhook',
   'failed',
 ] as const
 export type AppConnectError = (typeof appConnectErrors)[number]
@@ -77,6 +78,20 @@ export const appConnectFinish = defineAction({
   permission: 'settings:write',
   sensitive: ['code', 'state', 'params'],
 })
+
+export const appConnectWebhook = defineAction({
+  name: 'app.connectWebhook',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description: 'Connect a webhook-based app (Microsoft Teams) by saving its incoming webhook URL.',
+  input: z.object({
+    app: z.literal('teams'),
+    webhookUrl: z.string().trim().url().max(2000),
+  }),
+  permission: 'settings:write',
+  sensitive: ['webhookUrl'],
+})
+
+export type AppConnectWebhookData = { connected: true }
 
 export const appDisconnect = defineAction({
   name: 'app.disconnect',
@@ -128,6 +143,7 @@ export type AppSettingId = (typeof appSettingIds)[number]
 export const APP_SETTINGS: Record<ConnectableApp, readonly AppSettingId[]> = {
   hubspot: ['log_calls', 'create_contacts', 'fill_fields'],
   slack: ['log_calls', 'only_urgent'],
+  teams: ['log_calls', 'only_urgent'],
   jobber: ['log_calls', 'create_contacts', 'fill_fields'],
   zoho: ['log_calls', 'create_contacts', 'fill_fields'],
   shopify: [
