@@ -16,7 +16,7 @@ import {
   type VoiceLanguage,
 } from '@linedesk/actions'
 import { type MessageKey, msg } from '@linedesk/i18n'
-import { fmt, intlLocale } from '../i18n/format.ts'
+import { compareNames, fmt, intlLocale } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
 
 export type VoiceChoice = { provider: string; voice_id: string }
@@ -159,7 +159,7 @@ export const performsAll = (v: PickerVoice, main: string, others: readonly strin
 export const byLanguageFit =
   (main: string, others: readonly string[] = []) =>
   (a: PickerVoice, b: PickerVoice) =>
-    languageGap(a, main, others) - languageGap(b, main, others) || a.name.localeCompare(b.name)
+    languageGap(a, main, others) - languageGap(b, main, others) || compareNames(a.name, b.name)
 
 /**
  * One entry per voice (provider and id), with the languages of every entry. A catalog kept in the browser from before
@@ -443,7 +443,7 @@ export function voiceForLanguages(
   const best = oncePerVoice(voices)
     .filter(languagesKnown)
     .map(v => ({ v, r: rank(v) }))
-    .sort((a, b) => a.r.reduce((d, x, i) => d || x - b.r[i]!, 0) || a.v.name.localeCompare(b.v.name))[0]?.v
+    .sort((a, b) => a.r.reduce((d, x, i) => d || x - b.r[i]!, 0) || compareNames(a.v.name, b.v.name))[0]?.v
   return best && languageGap(best, main, others) < now ? best : null
 }
 
@@ -500,7 +500,7 @@ export function suggestedForLanguage(
     Number(v.provider !== activeProvider) * 4 +
     Number(!isCurated(v)) * 2 +
     Number(!madeForCalls(v))
-  return pool.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, limit)
+  return pool.sort((a, b) => rank(a) - rank(b) || compareNames(a.name, b.name)).slice(0, limit)
 }
 
 /**

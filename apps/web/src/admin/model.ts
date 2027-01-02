@@ -1,7 +1,7 @@
 // Pure helpers of the admin page: sorting, the usage grid, and a provider's keys (the status: providerStatus.ts).
 import { type ProviderCategory, phoneNumberProblem, providers as providerSpecs } from '@linedesk/actions'
 import type { ProviderField, ProviderStatus, UsageRow } from './api.ts'
-import { fmt } from '../i18n/format.ts'
+import { fmt, intlLocale } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
 
 export type SortDir = 'asc' | 'desc'
@@ -15,7 +15,7 @@ export function sortRows<T>(rows: readonly T[], value: (row: T) => Value, dir: S
     const [x, y] = [value(a), value(b)]
     if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1
     if (typeof x === 'number' && typeof y === 'number') return (x - y) * sign
-    return String(x).localeCompare(String(y), 'en', { sensitivity: 'base' }) * sign
+    return String(x).localeCompare(String(y), intlLocale(), { sensitivity: 'base' }) * sign
   })
 }
 
