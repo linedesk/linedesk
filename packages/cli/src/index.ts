@@ -71,7 +71,11 @@ async function request(config: Config, method: 'GET' | 'POST', path: string, bod
 }
 
 async function json(res: Response): Promise<unknown> {
-  const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+  if (res.status === 204 || res.status === 205) return null
+  const body = (await res.json().catch(() => {
+    if (res.ok) throw new Failure(`expected JSON from the server (HTTP ${res.status})`)
+    return null
+  })) as { error?: unknown } | null
   if (!res.ok) throw new Failure(typeof body?.error === 'string' ? body.error : `the server answered ${res.status}`)
   return body
 }
