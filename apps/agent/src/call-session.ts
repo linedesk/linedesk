@@ -159,7 +159,7 @@ export interface CallSession {
   /** The instance admin's wording for parts of the system prompt (Server admin › System prompt); missing: the defaults. */
   promptOverrides?: PromptOverrides
   append(speaker: Speaker, text: string, toolEvent?: ToolEvent): Promise<void>
-  /** `{ held: true }` (CallFinishData): the call's news waits for call.finalize (result.awaitTranscript, after-call transcription on). */
+  /** `{ held, named? }` (CallFinishData): `held` waits for call.finalize; `named` means call.finish named the contact so call.finalize may correct it. */
   finish(result: CallResult & { keySources?: KeySources }): Promise<unknown>
   /** The after-call transcript of a held call, made now (call.correctTranscript); missing on fakes. */
   correctTranscript?(): Promise<CorrectTranscriptData>
@@ -564,8 +564,9 @@ export async function startCall(api: ApiClient, origin: CallOrigin): Promise<Cal
     },
     async finish(result) {
       const done = await api.run(callFinish, { callId, ...result }, scope)
-      // An older API holds nothing.
-      return { held: (done.data as CallFinishData | undefined)?.held === true }
+      // An older API holds nothing and omits `named`.
+      const data = done.data as CallFinishData | undefined
+      return { held: data?.held === true, ...(data?.named === true ? { named: true } : {}) } satisfies CallFinishData
     },
     async correctTranscript() {
       const done = await api.run(callCorrectTranscript, { callId }, scope)
