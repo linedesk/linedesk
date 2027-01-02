@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { CrmFields } from './crm.ts'
+import { CONTACT_ID, CREATED_ID, describeCrmContract } from './crm-contract.ts'
 import {
   callNoteText,
   createJobberConnector,
+  createJobberCrm,
   createJobberOAuth,
   JOBBER_GRAPHQL_VERSION,
   phoneSearchTerms,
@@ -11,12 +14,14 @@ import { AppError, type FinishedCall, PushSkipped, type TokenSource } from './ty
 
 type Seen = { url: string; headers: Record<string, string>; body: any; op: string }
 type Reply = { status?: number; body?: unknown; text?: string; headers?: Record<string, string> }
+type Routes = Record<string, (req: Seen) => Reply>
 
 /**
  * A fake Jobber: the token endpoint answers from `token`, GraphQL from the route named after the operation
- * (`LinedeskFindClient`, ...). Every request is recorded.
+ * (`LinedeskFindClient`, ...). Every request is recorded. With `failureStatus`, every request fails
+ * with it.
  */
-function fakeJobber(routes: Record<string, (req: Seen) => Reply>) {
+function fakeJobber(routes: Routes, failureStatus?: number) {
   const seen: Seen[] = []
   const doFetch = (async (input: string | URL, init: RequestInit = {}) => {
     const url = String(input)
@@ -27,6 +32,15 @@ function fakeJobber(routes: Record<string, (req: Seen) => Reply>) {
     const op = isGraphql ? (/^(?:query|mutation) (\w+)/.exec(body.query)?.[1] ?? '?') : 'token'
     const req = { url, headers, body, op }
     seen.push(req)
+
+    if (failureStatus) {
+      const errorBody = {
+        message: 'request refused',
+      }
+
+      return Response.json(errorBody, { status: failureStatus })
+    }
+
     const route = routes[op]
     if (!route) return new Response(JSON.stringify({ errors: [{ message: `no route ${op}` }] }), { status: 200 })
     const reply = route(req)
@@ -81,6 +95,115 @@ const client = (id: string, row: Row = {}) => ({
 })
 const found = (...nodes: unknown[]) => ({ body: { data: { clients: { nodes } } } })
 const noteOk = () => ({ body: { data: { clientCreateNote: { clientNote: { id: 'note-1' }, userErrors: [] } } } })
+
+/** A Jobber account in memory with one client. */
+function jobberAccount({ firstName, lastName, email, phone }: CrmFields): Routes {
+  const phones = phone ? [phone] : []
+  const emails = email ? [email] : []
+  const savedClient = client(CONTACT_ID, {
+    firstName,
+    lastName,
+    phones,
+    emails,
+  })
+  const clients = [savedClient]
+  const clientNotFound = {
+    body: {
+      errors: [
+        {
+          message: 'no such client',
+        },
+      ],
+    },
+  }
+
+  function readClient({ body }: Seen): Reply {
+    const { id } = body.variables
+    const requestedClient = clients.find(candidate => candidate.id === id)
+
+    return {
+      body: {
+        data: {
+          client: requestedClient ?? null,
+        },
+      },
+    }
+  }
+
+  /** Jobber's search is fuzzy: every client comes back, the adapter picks the caller's. */
+  function findClients(): Reply {
+    return found(...clients)
+  }
+
+  function createClient({ body }: Seen): Reply {
+    const createdClient = {
+      id: CREATED_ID,
+      ...body.variables.input,
+    }
+    clients.push(createdClient)
+
+    return {
+      body: {
+        data: {
+          clientCreate: {
+            client: createdClient,
+            userErrors: [],
+          },
+        },
+      },
+    }
+  }
+
+  function fillClient({ body }: Seen): Reply {
+    const clientId = body.variables.id
+
+    if (clientId !== CONTACT_ID) {
+      return clientNotFound
+    }
+
+    const { phonesToAdd = [], emailsToAdd = [], ...names } = body.variables.input
+
+    Object.assign(savedClient, names)
+    savedClient.phones.push(...phonesToAdd)
+    savedClient.emails.push(...emailsToAdd)
+
+    return {
+      body: {
+        data: {
+          clientEdit: {
+            client: savedClient,
+            userErrors: [],
+          },
+        },
+      },
+    }
+  }
+
+  function logCall({ body }: Seen): Reply {
+    const clientId = body.variables.id
+
+    if (clientId !== CONTACT_ID) {
+      return clientNotFound
+    }
+
+    return noteOk()
+  }
+
+  return {
+    LinedeskClient: readClient,
+    LinedeskFindClient: findClients,
+    LinedeskCreateClient: createClient,
+    LinedeskFillClient: fillClient,
+    LinedeskNote: logCall,
+  }
+}
+
+describeCrmContract('jobber', (fields, failureStatus) => {
+  const { doFetch } = fakeJobber(jobberAccount(fields), failureStatus)
+  const crm = createJobberCrm({ fetch: doFetch })
+
+  return { crm, token: staticToken, loggedCallId: 'note-1' }
+})
 
 describe('Jobber OAuth', () => {
   const app = { clientId: 'cid', clientSecret: 'secret' }
