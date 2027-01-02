@@ -11,6 +11,8 @@ export const addDays = (iso: string, days: number) => {
   return new Date(Date.UTC(y!, m! - 1, d! + days, 12)).toISOString().slice(0, 10)
 }
 const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay()
+const daysAfterMonday = (weekday: number): number => (weekday + 6) % 7
+const mondayOfWeek = (iso: string): string => addDays(iso, -daysAfterMonday(weekdayOf(iso)))
 /** "Wednesday, November 18": how a date is said back to the caller. */
 export const dayLabel = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', {
@@ -27,8 +29,8 @@ export const todayIn = (timeZone: string, now = Date.now()) =>
 /**
  * The day `said` names, from `today` (YYYY-MM-DD): a date (YYYY-MM-DD, "November 17", "11/17"), "today",
  * "tomorrow", "the day after tomorrow", a weekday ("Wednesday", "this Wednesday": the coming one), "the 17th" (the
- * coming one), "this week" / "next week" (its Monday, or with `end` its Sunday). "next Wednesday" can mean this week's
- * or the following week's: then the caller is asked.
+ * coming one), "this week" / "next week" (its Monday, or with `end` its Sunday), "Wednesday next week". "next
+ * Wednesday" can mean this week's or the following week's: then the caller is asked.
  */
 export function resolveDay(said: string, today: string, { end = false } = {}): Day {
   const s = said
@@ -48,6 +50,14 @@ export function resolveDay(said: string, today: string, { end = false } = {}): D
     const inner = resolveDay(lead[2]!, today, { end })
     if ('date' in inner) {
       const named = lead[1]!
+      const isNamedWeek = lead[2] === 'this week' || lead[2] === 'next week'
+
+      if (isNamedWeek) {
+        const weekdayDate = addDays(mondayOfWeek(inner.date), daysAfterMonday(WEEKDAYS.indexOf(named)))
+
+        if (weekdayDate >= today) return { date: weekdayDate }
+      }
+
       if (WEEKDAYS[weekdayOf(inner.date)] === named) return inner
       return {
         ask: `${dayLabel(inner.date)} is not a ${named[0]!.toUpperCase()}${named.slice(1)}. Ask the caller which day they mean, then call this again with it.`,
@@ -60,7 +70,7 @@ export function resolveDay(said: string, today: string, { end = false } = {}): D
 
   const week = s.match(/^(this|next) week$/)
   if (week) {
-    const monday = addDays(today, -((weekdayOf(today) + 6) % 7) + (week[1] === 'next' ? 7 : 0))
+    const monday = addDays(mondayOfWeek(today), week[1] === 'next' ? 7 : 0)
     return { date: end ? addDays(monday, 6) : week[1] === 'this' && !end ? today : monday }
   }
 
