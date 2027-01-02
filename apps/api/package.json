@@ -23,7 +23,7 @@
     "email:preview": "node --env-file-if-exists=../../.env src/emails/preview-cli.ts"
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.32",
+    "@better-auth/passkey": "1.7.19",
     "@hono/node-server": "^2.2.0",
     "@linedesk/actions": "workspace:*",
     "@linedesk/billing": "workspace:*",
@@ -37,7 +37,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "@sentry/node": "11.29.0",
     "aws4fetch": "^1.0.20",
-    "better-auth": "^1.7.32",
+    "better-auth": "^1.7.30",
     "date-holidays": "3.39.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.24",
