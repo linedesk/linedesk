@@ -297,12 +297,24 @@ export function createStt(config: AgentConfig['stt'], languages: CallLanguages =
   const { provider, apiKey, model, fastTurnEnd } = sttForCall(config, languages)
   const multi = !englishOnly(languages)
   const { main } = languages
-  if (provider === 'elevenlabs_stt')
-    return new elevenlabs.STT({ apiKey, model, useRealtime: true, ...(multi ? {} : { languageCode: main }) })
-  if (provider === 'openai_stt')
-    return new openai.STT({ apiKey, model, useRealtime: true, detectLanguage: multi, language: main })
-  if (provider === 'assemblyai_stt')
-    return new assemblyai.STT({ apiKey, ...assemblyAiChoice(model, languages, fastTurnEnd) })
+  // One branch per provider of `stages.stt` (config.ts): a provider added there without a branch here is a type error.
+  switch (provider) {
+    case 'elevenlabs_stt':
+      return new elevenlabs.STT({ apiKey, model, useRealtime: true, ...(multi ? {} : { languageCode: main }) })
+    case 'openai_stt':
+      return new openai.STT({ apiKey, model, useRealtime: true, detectLanguage: multi, language: main })
+    case 'assemblyai_stt':
+      return new assemblyai.STT({ apiKey, ...assemblyAiChoice(model, languages, fastTurnEnd) })
+    case 'deepgram':
+      return deepgramStt(apiKey, model, languages)
+    default: {
+      const missing: never = provider
+      throw new Error(`speech recognition: no branch for provider "${String(missing)}" in createStt`)
+    }
+  }
+}
+
+function deepgramStt(apiKey: string, model: AgentConfig['stt']['model'], languages: CallLanguages) {
   const choice = deepgramChoice(model, languages)
   const { languageHint } = choice
   // Deepgram's Flux models speak a different protocol than Nova.
@@ -367,23 +379,31 @@ export function createTts(
 function providerTts({ voiceId, ...tts }: TtsConfig & { voiceId?: string }, language: Language, speedPct: number) {
   const spoken = language === 'en' ? {} : { language: providerLanguageCode(language, tts.provider) }
   const speed = speedPct !== TALKING_SPEED_PCT_DEFAULT ? speedPct / 100 : undefined
-  if (tts.provider === 'cartesia')
-    return new cartesia.TTS({
-      apiKey: tts.apiKey,
-      model: ttsModelOf(tts),
-      ...(voiceId ? { voice: voiceId } : {}),
-      ...spoken,
-      ...(speed ? { speed } : {}),
-    })
-  return new elevenlabs.TTS({
-    apiKey: tts.apiKey,
-    model: ttsModelOf(tts),
-    ...(voiceId ? { voiceId } : {}),
-    ...spoken,
-    voiceSettings: elevenLabsVoiceSettings(speedPct),
-    preferredAlignment: ELEVENLABS_ALIGNMENT,
-    applyTextNormalization: ELEVENLABS_NORMALIZATION,
-  })
+  // One branch per provider of `stages.tts` (config.ts): a provider added there without a branch here is a type error.
+  switch (tts.provider) {
+    case 'cartesia':
+      return new cartesia.TTS({
+        apiKey: tts.apiKey,
+        model: ttsModelOf(tts),
+        ...(voiceId ? { voice: voiceId } : {}),
+        ...spoken,
+        ...(speed ? { speed } : {}),
+      })
+    case 'elevenlabs':
+      return new elevenlabs.TTS({
+        apiKey: tts.apiKey,
+        model: ttsModelOf(tts),
+        ...(voiceId ? { voiceId } : {}),
+        ...spoken,
+        voiceSettings: elevenLabsVoiceSettings(speedPct),
+        preferredAlignment: ELEVENLABS_ALIGNMENT,
+        applyTextNormalization: ELEVENLABS_NORMALIZATION,
+      })
+    default: {
+      const missing: never = tts.provider
+      throw new Error(`voice: no branch for provider "${String(missing)}" in providerTts`)
+    }
+  }
 }
 
 /**
