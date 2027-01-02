@@ -40,6 +40,9 @@ export function resolveDay(said: string, today: string, { end = false } = {}): D
     // A time is not part of the day: "November 16 at 7 AM", "Monday 9am".
     .replace(/ (at|around|by) .*$/, '')
     .replace(/ \d{1,2}(:\d{2})? ?(am|pm)$/, '')
+    // Nor is a part of the day: "tomorrow morning", "Monday in the afternoon"; "this evening" is today, like "tonight".
+    .replace(/^this (?:(?:early|late) )?(?:morning|afternoon|evening)$/, 'today')
+    .replace(/ (?:in the )?(?:(?:early|late) )?(?:morning|afternoon|evening|night|noon|midday|lunchtime)$/, '')
     .trim()
 
   // "Monday, November 16th", "Monday the 16th": the date decides; a weekday that does not fit it is asked back.

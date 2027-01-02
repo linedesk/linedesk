@@ -53,3 +53,21 @@ test('a weekday in front of the date and a time after it are understood; a weekd
     ask: expect.stringContaining('Monday, November 16 is not a Tuesday'),
   })
 })
+
+test('a part of the day after the day is not part of it; "this morning" and "this afternoon" are today', () => {
+  expect(resolveDay('tomorrow morning', today)).toEqual({ date: '2026-11-13' })
+  expect(resolveDay('Monday afternoon', today)).toEqual({ date: '2026-11-16' })
+  expect(resolveDay('Friday evening', today)).toEqual({ date: '2026-11-13' })
+  expect(resolveDay('tomorrow in the morning', today)).toEqual({ date: '2026-11-13' })
+  expect(resolveDay('the 17th in the late afternoon', today)).toEqual({ date: '2026-11-17' })
+  expect(resolveDay('November 17 early morning', today)).toEqual({ date: '2026-11-17' })
+  expect(resolveDay('tomorrow morning at 9', today)).toEqual({ date: '2026-11-13' })
+  expect(resolveDay('tomorrow around noon', today)).toEqual({ date: '2026-11-13' })
+  expect(resolveDay('Monday lunchtime', today)).toEqual({ date: '2026-11-16' })
+  expect(resolveDay('this morning', today)).toEqual({ date: '2026-11-12' })
+  expect(resolveDay('this afternoon', today)).toEqual({ date: '2026-11-12' })
+  expect(resolveDay('this evening', today)).toEqual({ date: '2026-11-12' })
+  expect(resolveDay('next Tuesday afternoon', today)).toEqual({
+    ask: expect.stringContaining('Tuesday, November 17 or Tuesday, November 24'),
+  })
+})
