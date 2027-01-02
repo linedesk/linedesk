@@ -337,14 +337,65 @@ test('a time that is not free on reschedule never reads as moved, and is no fail
   const tools = bookingTools(api, call, log)
   await tools.findSlots(search)
   for (let i = 0; i < MAX_DESCRIBE_ATTEMPTS + 1; i++) {
-    const text = await tools.reschedule({ booking_date: '2026-11-17' }, 's2', {
-      appointment_type_id: 'at_1',
-      calendar_id: 'acal_office',
-    })
+    const text = await tools.reschedule({ booking_date: '2026-11-17' }, 's2', search)
     expect(text).toMatch(/^That time is not free any more\. Look for slots again/)
     expect(text).not.toMatch(/Moved/)
   }
   expect(api.sent).toHaveLength(MAX_DESCRIBE_ATTEMPTS + 2)
+})
+
+test('a slot keeps the calendar it was offered on across later searches', async () => {
+  const call = session()
+  const api = offering(() => ({ label: 'Tuesday' }))
+  const tools = bookingTools(api, call, new CallLog(call))
+  await tools.findSlots(search)
+  await tools.findSlots({ appointment_type_id: 'at_1' })
+  await tools.book({ appointment_type_id: 'at_1', calendar_id: null, start: '[S1]', reason: 'repair' })
+  await tools.book({ appointment_type_id: 'at_1', start: 's4', reason: 'repair' })
+  expect(api.sent.slice(2).map(([, input]) => input.calendarId)).toEqual(['acal_mike', 'acal_office'])
+})
+
+test('a key cannot be reused for a different calendar or appointment type', async () => {
+  const call = session()
+  const api = offering(() => ({ label: 'Tuesday' }))
+  const tools = bookingTools(api, call, new CallLog(call))
+  await tools.findSlots(search)
+  for (const change of [{ calendar_id: 'acal_office' }, { appointment_type_id: 'at_2' }]) {
+    expect(await tools.book({ ...search, ...change, start: 's1', reason: 'repair' })).toContain('find_slots')
+  }
+  expect(api.sent).toHaveLength(1)
+})
+
+test('a copied time can identify one offer but cannot silently pick between calendars', async () => {
+  const call = session()
+  const api = offering(() => ({ label: 'Tuesday' }))
+  const tools = bookingTools(api, call, new CallLog(call))
+  const visit = { appointment_type_id: 'at_1', reason: 'repair' }
+  await tools.findSlots(search)
+  await tools.findSlots(search)
+  await tools.book({ ...visit, start: slot('17', '17:00').start })
+  expect(api.sent.at(-1)?.[0]).toBe('appointment.book')
+  expect(api.sent.at(-1)?.[1]).toMatchObject({ calendarId: 'acal_mike', start: slot('17', '17:00').start })
+  await tools.findSlots(visit)
+  expect(await tools.book({ ...visit, start: '2026-11-19T14:00' })).toContain('find_slots')
+  expect(api.sent.at(-1)?.[0]).toBe('calendar.findSlots')
+  await tools.book({ ...visit, start: '2026-11-19T14:00', calendar_id: 'acal_office' })
+  expect(api.sent.at(-1)?.[1]).toMatchObject({ calendarId: 'acal_office', start: slot('19', '22:00').start })
+})
+
+test('rescheduling checks the original offer before sending the move', async () => {
+  const call = session()
+  const api = offering(() => ({ label: 'Tuesday' }))
+  const log = new CallLog(call)
+  log.confirmedName = 'Sam Patel'
+  const tools = bookingTools(api, call, log)
+  const which = { booking_date: '2026-11-16' }
+  await tools.findSlots(search)
+  expect(await tools.reschedule(which, 's1', { ...search, calendar_id: 'acal_office' })).toContain('find_slots')
+  expect(await tools.reschedule(which, 's1', { ...search, appointment_type_id: 'at_2' })).toContain('find_slots')
+  await tools.reschedule(which, 's1', { appointment_type_id: 'at_1' })
+  expect(api.sent).toHaveLength(2)
+  expect(api.sent[1]?.[1]).toMatchObject({ calendarId: 'acal_mike', appointmentTypeId: 'at_1' })
 })
 
 test('a start that find_slots never offered is not sent: the model gets the offered keys', async () => {

@@ -133,22 +133,34 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
    * The times find_slots offered on this call, by key ("s3"). Models wrote starts of their own (1:00 PM as 13:00 UTC,
    * five in the morning in Portland); a key they copy, and a start nobody offered is never sent.
    */
-  const offeredSlots = new Map<string, FindSlotsData['slots'][number]>()
+  type Offer = FindSlotsData['slots'][number] & { calendarId: string; appointmentTypeId: string; timeZone: string }
+  const offeredSlots = new Map<string, Offer>()
   /** What this call booked, by start. */
   const bookedHere = new Map<string, string>()
-  /** The zone find_slots read its times in: a start the model writes without a zone is a time of that zone. */
-  let offeredZone = call.booking?.timeZone ?? 'America/New_York'
-  const offeredStart = (given: string) => {
+  /** A key identifies one search result. A copied time must identify the same offer unambiguously. */
+  const resolveOffer = (given: string, search: FindSlotsArgs) => {
     const key = given
       .trim()
       .replace(/^\[|\]$/g, '')
       .toLowerCase()
-    const slot =
-      offeredSlots.get(key) ??
-      [...offeredSlots.values()].find(
-        s => s.start === key.toUpperCase() || sameStart(s.start, given.trim(), offeredZone),
-      )
-    return slot?.start ?? null
+    const keyed = offeredSlots.get(key)
+    const candidates = keyed
+      ? [keyed]
+      : [...offeredSlots.values()].filter(
+          s => s.start === key.toUpperCase() || sameStart(s.start, given.trim(), s.timeZone),
+        )
+    if (!candidates.length) return notOffered()
+    const calendarId = search.calendar_id?.trim()
+    const matches = candidates.filter(
+      s => s.appointmentTypeId === search.appointment_type_id && (!calendarId || s.calendarId === calendarId),
+    )
+    const first = matches[0]
+    if (
+      !first ||
+      matches.some(s => s.calendarId !== first.calendarId || s.start !== first.start || s.end !== first.end)
+    )
+      return 'Call find_slots again for the requested calendar and appointment type, then use the key for the time the caller confirms.'
+    return first
   }
   const notOffered = () =>
     `That is not a time find_slots offered. Use the key in brackets of one of these: ${
@@ -173,11 +185,12 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
     const unclear = notADay(from) ?? notADay(to)
     if (unclear) return unclear
     try {
+      const calendarId = calendarOf(args.calendar_id)
       const { data } = await api.run(
         calendarFindSlots,
         {
           appointmentTypeId: args.appointment_type_id,
-          calendarId: calendarOf(args.calendar_id),
+          calendarId,
           callId,
           limit: SEARCH_LIMIT,
           ...(from && 'date' in from ? { fromDate: from.date } : {}),
@@ -185,7 +198,7 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
         },
         call,
       )
-      offeredZone = (data as FindSlotsData).timeZone ?? offeredZone
+      const zone = (data as FindSlotsData).timeZone ?? call.booking?.timeZone
       const offered = spreadSlots((data as FindSlotsData).slots)
       log.record(
         'system',
@@ -198,10 +211,14 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
       }
       const listed = offered.map(slot => {
         const key = `s${offeredSlots.size + 1}`
-        offeredSlots.set(key, slot)
+        offeredSlots.set(key, {
+          ...slot,
+          calendarId,
+          appointmentTypeId: args.appointment_type_id,
+          timeZone: zone ?? 'America/New_York',
+        })
         return `- ${slot.label} [${key}]`
       })
-      const zone = (data as FindSlotsData).timeZone ?? call.booking?.timeZone
       const days = zone
         ? daysNote(today(), todayIn(zone, Date.parse(offered[0]!.start)), from && 'date' in from ? from.date : null)
         : ''
@@ -213,8 +230,9 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
   }
 
   async function book(args: BookArgs): Promise<string> {
-    const start = offeredStart(args.start)
-    if (!start) return notOffered()
+    const offer = resolveOffer(args.start, args)
+    if (typeof offer === 'string') return offer
+    const { start, calendarId, appointmentTypeId } = offer
     // Booked already on this call (the model sometimes books again after collecting more details).
     const again = bookedHere.get(start)
     if (again)
@@ -229,8 +247,8 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
       const { data } = await api.run(
         appointmentBook,
         {
-          appointmentTypeId: args.appointment_type_id,
-          calendarId: calendarOf(args.calendar_id),
+          appointmentTypeId,
+          calendarId,
           start,
           reason: args.reason,
           ...(args.caller_name?.trim() ? { callerName: args.caller_name.trim() } : {}),
@@ -242,7 +260,7 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
         call,
       )
       const booked = data as BookData
-      const what = `${typeName(args.appointment_type_id)}, ${booked.label}`
+      const what = `${typeName(appointmentTypeId)}, ${booked.label}`
       bookedHere.set(start, what)
       log.bookings.push(what)
       log.record(
@@ -321,16 +339,16 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
     const day = dayOf(said.booking_date)
     if (!day || !('date' in day)) return notADay(day) ?? 'Ask the caller which day the appointment is on.'
     const which = { booking_date: day.date }
-    const start = offeredStart(newStart)
-    if (!start) return notOffered()
+    const offer = resolveOffer(newStart, searched)
+    if (typeof offer === 'string') return offer
     try {
       const { data } = await api.run(
         appointmentReschedule,
         {
           ...described(which),
-          start,
-          appointmentTypeId: searched.appointment_type_id,
-          calendarId: calendarOf(searched.calendar_id),
+          start: offer.start,
+          appointmentTypeId: offer.appointmentTypeId,
+          calendarId: offer.calendarId,
         },
         call,
       )
