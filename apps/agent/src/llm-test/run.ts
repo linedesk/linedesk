@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { parseArgs as parseCli } from 'node:util'
 import { createDb } from '@linedesk/db'
 import { parseProviderSettings, resolveAgentConfig } from '../config.ts'
+import { runCounts } from './args.ts'
 import { CASES, CATEGORIES, type Case, neededPasses } from './cases.ts'
 import { describeCheck, globalProblems, runCheck } from './checks.ts'
 import { runCall, type Transcript } from './conversation.ts'
@@ -176,7 +177,7 @@ async function main() {
     return
   }
   if (!cases.length) throw new Error('no case matches --case / --category')
-  const runs = Math.max(1, Number(values.runs) || 3)
+  const { runs, concurrency } = runCounts(values, cases.length)
   const judgeProvider = values['judge-provider']
   // The install's LLM only when the assistant or the judge runs on it: with both providers given, no database.
   const install = values.provider && judgeProvider ? null : await installModel()
@@ -235,7 +236,7 @@ async function main() {
       return [c.id, result]
     }),
   )
-  const outcomes = await pool(jobs, Math.max(1, Number(values.concurrency) || 6))
+  const outcomes = await pool(jobs, concurrency)
 
   const results: CaseResult[] = cases.map(c => {
     const caseRuns = outcomes.filter(([id]) => id === c.id).map(([, r]) => r)
