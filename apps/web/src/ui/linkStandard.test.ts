@@ -2,7 +2,7 @@
 // app named inside text is an AppLink (ui/AppLink.tsx), an action inside text a LinkButton, and nothing else builds
 // the link look by hand, so there is one style and one way to open a place.
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { expect, test } from 'vitest'
 
 const SRC = join(import.meta.dirname, '..')
@@ -11,7 +11,9 @@ function sources(dir = SRC): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) return sources(path)
-    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [relative(SRC, path)] : []
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+      ? [relative(SRC, path).split(sep).join('/')]
+      : []
   })
 }
 const files = sources().map(path => ({ path, text: readFileSync(join(SRC, path), 'utf8') }))
@@ -20,7 +22,7 @@ function styleSheets(dir = SRC): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) return styleSheets(path)
-    return entry.name.endsWith('.css') ? [relative(SRC, path)] : []
+    return entry.name.endsWith('.css') ? [relative(SRC, path).split(sep).join('/')] : []
   })
 }
 const sheets = styleSheets().map(path => ({
