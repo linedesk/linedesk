@@ -28,7 +28,7 @@ import {
   tokenSource,
 } from '../src/calendar-connections.ts'
 import type { Actor } from '../src/context.ts'
-import { db } from '../src/db.ts'
+import { db, pool } from '../src/db.ts'
 import { Reject, runHandler, type Undo } from '../src/handlers.ts'
 import { decryptSecret } from '../src/secrets.ts'
 import { act, addMember, agent, createWorkspace, type User, type Workspace } from './helpers.ts'
@@ -750,6 +750,27 @@ describe('tokens', () => {
       const [connection] = await tx.select().from(calendar_connections).where(eq(calendar_connections.id, connectionId))
       await expect(tokenSource(tx, { calendars: services }, connection!)(true)).rejects.toMatchObject({ kind: 'auth' })
     })
+  })
+
+  test('a refused refresh marks the connection even when the main pool is full', async () => {
+    const { services } = fakeGoogle({ refreshFails: true })
+    const connectionId = await connect(db, services)
+    const [connection] = await db.select().from(calendar_connections).where(eq(calendar_connections.id, connectionId))
+    // Every other connection of the main pool is taken, as by bookings waiting for this one's calendar lock.
+    const busy = await Promise.all(Array.from({ length: (pool.options.max ?? 10) - 1 }, () => pool.connect()))
+    const refresh = db
+      .transaction(tx => tokenSource(tx, { calendars: services }, connection!)(true))
+      .then(
+        () => 'refreshed',
+        (e: unknown) => (e instanceof CalendarError ? e.kind : e),
+      )
+    const settled = await Promise.race([refresh, new Promise(done => setTimeout(() => done('still waiting'), 3_000))])
+    for (const client of busy) client.release()
+    await refresh
+    expect(settled).toBe('auth')
+    const [marked] = await db.select().from(calendar_connections).where(eq(calendar_connections.id, connectionId))
+    expect(marked).toMatchObject({ status: 'needs_reconnect', last_error: expect.stringContaining('revoked') })
+    await db.delete(calendar_connections).where(eq(calendar_connections.id, connectionId))
   })
 })
 
