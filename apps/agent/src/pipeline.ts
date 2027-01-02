@@ -25,6 +25,8 @@ import {
   ELEVENLABS_VOICE_SETTINGS,
   SILENCE_FIRST_GAP_DEFAULT_S,
   TALKING_SPEED_PCT_DEFAULT,
+  INTERRUPTIONS_DEFAULT,
+  type InterruptionLevel,
   type TalkingSpeed,
   talkingSpeedPctOf,
 } from '@linedesk/actions'
@@ -66,8 +68,6 @@ const WARM_UP_TIMEOUT_MS = 5000
 
 /** ElevenLabs' lowest-latency model, unless another is configured (DEFAULT_VOICE_MODELS). */
 export const ELEVENLABS_DEFAULT_MODEL = DEFAULT_VOICE_MODELS.elevenlabs!
-/** Flux decides when a turn ends; this only waits briefly for a last word on top. */
-const ENDPOINTING = { minDelay: 100, maxDelay: 1000 }
 /** Flux reports a likely end of turn this early, so the reply can be prepared while it confirms. */
 const EAGER_END_OF_TURN = 0.5
 
@@ -545,6 +545,42 @@ export const TTS_TEXT_TRANSFORMS: NonNullable<voice.AgentSessionOptions['ttsText
  */
 export const OUTBOUND_MIN_INTERRUPTION_WORDS = 2
 
+/**
+ * What each interruption level (`assistants.interruptions`, Settings › Assistant › Advanced) sets in LiveKit's turn
+ * handling. With `vad: null` the caller's words, not their sound, stop the assistant: every interim transcript with
+ * text pauses it (AgentActivity.onInterimTranscript) unless the turn so far has fewer than `minWords` words; LiveKit's
+ * `minDuration` and the adaptive `mode` only work with a VAD, so they are not used.
+ * - `minDelay`: after Flux (or Deepgram's endpointing) ends the caller's turn, the assistant waits this long before it
+ *   answers; when the caller speaks again within it, the turn goes on. `maxDelay` only counts with a turn-detector
+ *   model, which this pipeline does not use, so it stays as it was.
+ * - `minWords`: how many words of the caller stop the assistant while it talks (0: the first word). A shorter turn is
+ *   not lost: it goes to the assistant with the caller's next words. Outbound calls take at least
+ *   OUTBOUND_MIN_INTERRUPTION_WORDS on every level.
+ * `normal` is the behaviour from before the setting.
+ */
+export const INTERRUPTION_TURNS: Record<InterruptionLevel, { minDelay: number; maxDelay: number; minWords: number }> = {
+  patient: { minDelay: 500, maxDelay: 1000, minWords: 3 },
+  normal: { minDelay: 100, maxDelay: 1000, minWords: 0 },
+  quick: { minDelay: 0, maxDelay: 1000, minWords: 0 },
+}
+
+/** The turn handling of one call: the assistant's interruption level (an unknown one: `normal`), inbound or outbound. */
+export function turnHandlingFor(
+  level: InterruptionLevel | null | undefined,
+  outbound: boolean,
+  sttTurns: boolean,
+): NonNullable<voice.AgentSessionOptions['turnHandling']> {
+  const turns = INTERRUPTION_TURNS[level ?? INTERRUPTIONS_DEFAULT] ?? INTERRUPTION_TURNS[INTERRUPTIONS_DEFAULT]
+  const minWords = outbound ? Math.max(turns.minWords, OUTBOUND_MIN_INTERRUPTION_WORDS) : turns.minWords
+  return {
+    turnDetection: sttTurns ? 'stt' : undefined,
+    // Flux decides when a turn ends; this only waits for a last word on top.
+    endpointing: { minDelay: turns.minDelay, maxDelay: turns.maxDelay },
+    preemptiveGeneration: { enabled: true },
+    ...(minWords > 0 ? { interruption: { minWords } } : {}),
+  }
+}
+
 export function createPipeline(
   config: AgentConfig,
   assistantVoice?: AssistantVoice | null,
@@ -552,6 +588,7 @@ export function createPipeline(
   languages: CallLanguages = ENGLISH_CALL,
   speedPct = TALKING_SPEED_PCT_DEFAULT,
   outbound = false,
+  interruptions: InterruptionLevel | null = INTERRUPTIONS_DEFAULT,
 ): voice.AgentSessionOptions & { tts: CallVoice } {
   const sttTurns = sttDetectsTurns(config.stt, languages)
   return {
@@ -559,12 +596,7 @@ export function createPipeline(
     stt: createStt(config.stt, languages),
     llm: createLlm(config.llm),
     tts: createTts(config.tts, assistantVoice, languages.main, speedPct),
-    turnHandling: {
-      turnDetection: sttTurns ? 'stt' : undefined,
-      endpointing: ENDPOINTING,
-      preemptiveGeneration: { enabled: true },
-      ...(outbound ? { interruption: { minWords: OUTBOUND_MIN_INTERRUPTION_WORDS } } : {}),
-    },
+    turnHandling: turnHandlingFor(interruptions, outbound, sttTurns),
     // The caller counts as away after this much silence on both sides; the worker then asks whether they are still
     // there, and in the end says goodbye and hangs up (remindOnSilence in hang-up.ts).
     userAwayTimeout: silenceFirstGapS,

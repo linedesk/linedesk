@@ -178,3 +178,28 @@ test('a workspace starts with exactly one assistant', async () => {
   const fresh = await createWorkspace('One Assistant Co')
   expect(await db.select().from(assistants).where(eq(assistants.workspace_id, fresh.id))).toHaveLength(1)
 })
+
+describe('assistant.update: interruptions', () => {
+  test('a new assistant takes interruptions as before (normal); an owner sets patient or quick, saved as a version', async () => {
+    const own = await createWorkspace('Interruptions Co')
+    expect((await getAssistant(own.assistant.id))!.interruptions).toBe('normal')
+    expect(
+      (await act(own.owner, 'assistant.update', { assistantId: own.assistant.id, interruptions: 'patient' })).status,
+    ).toBe(200)
+    expect((await getAssistant(own.assistant.id))!.interruptions).toBe('patient')
+    const { body } = await act(own.owner, 'assistant.versions', { assistantId: own.assistant.id })
+    expect(body.data.versions[0].summary).toBe('Interruptions')
+    await act(own.owner, 'assistant.update', { assistantId: own.assistant.id, interruptions: 'quick' })
+    expect((await getAssistant(own.assistant.id))!.interruptions).toBe('quick')
+  })
+
+  test('a level that does not exist is refused; a member cannot change it', async () => {
+    expect(
+      (await act(ws.owner, 'assistant.update', { assistantId: ws.assistant.id, interruptions: 'never' })).status,
+    ).toBe(422)
+    expect(
+      (await act(member, 'assistant.update', { assistantId: ws.assistant.id, interruptions: 'quick' })).status,
+    ).toBe(403)
+    expect((await getAssistant(ws.assistant.id))!.interruptions).toBe('normal')
+  })
+})

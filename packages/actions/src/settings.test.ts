@@ -144,6 +144,21 @@ describe('assistant.update', () => {
     })
   })
 
+  it('takes the interruption level (patient, normal, quick) for settings writers; a version from before it is normal', () => {
+    const assistants = new Map([['as1', { id: 'as1', interruptions: 'normal' }]])
+    const parse = (interruptions: unknown) => assistantUpdate.input.parse({ assistantId: 'as1', interruptions })
+    for (const level of ['patient', 'quick', 'normal'] as const) {
+      applyLocally({ assistants } as unknown as LocalTables, assistantUpdate, parse(level), '2026-12-04T00:00:00Z')
+      expect(assistants.get('as1')).toMatchObject({ interruptions: level })
+    }
+    for (const bad of ['Patient', 'fast', '', 1, null]) expect(() => parse(bad)).toThrow()
+    expect(assistantUpdate.permission).toBe('settings:write')
+    expect(rolePermissions.admin).toContain(assistantUpdate.permission)
+    expect(rolePermissions.member).not.toContain(assistantUpdate.permission)
+    expect(storedSnapshot({ name: 'Maya', calendars: [] })).toMatchObject({ interruptions: 'normal' })
+    expect(storedSnapshot({ interruptions: 'quick', calendars: [] })).toMatchObject({ interruptions: 'quick' })
+  })
+
   it('says the talking speed in a few words', () => {
     expect([90, 100, 115].map(talkingSpeedLabel)).toEqual(['10% slower', 'Normal', '15% faster'])
     expect(talkingSpeedPctOf({ talking_speed: 'slow' })).toBe(90)
