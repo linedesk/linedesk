@@ -609,19 +609,23 @@ export function areaCodeNear(address: string | null | undefined, country: string
       .filter(([code]) => states.has(code))
       .map(([code, name]) => [name.toLowerCase(), code]),
   )
-  const stateOf = (part: string): string | null => {
+  const explicitState = (part: string): string | null => {
     const first = part.split(/\s+/)[0] ?? ''
-    if (/^[A-Z]{2}$/.test(first) && states.has(first)) return first
+    return /^[A-Z]{2}$/.test(first) && states.has(first) ? first : null
+  }
+  const namedState = (part: string): string | null => {
     // "Oregon 97214": the words before the postal code.
     const named = part.split(/\s+/)
     while (named.length && /^\d/.test(named[named.length - 1]!)) named.pop()
     return byName.get(named.join(' ').toLowerCase()) ?? null
   }
   const plain = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '')
-  // The state is never the first part (that is the street).
-  const at = parts.findIndex((p, i) => i > 0 && stateOf(p))
+  // The state is never the first part (that is the street). A part that starts with a two-letter state code
+  // ("Washington, DC 20500") wins over a city that is also a state's name ("Washington").
+  let at = parts.findIndex((p, i) => i > 0 && explicitState(p))
+  if (at < 0) at = parts.findIndex((p, i) => i > 0 && namedState(p))
   if (at > 0) {
-    const state = stateOf(parts[at]!)!
+    const state = (explicitState(parts[at]!) ?? namedState(parts[at]!))!
     const city = plain(parts[at - 1]!)
     const inState = list.filter(a => a.state === state)
     return (inState.find(a => plain(a.city) === city) ?? inState[0])?.code ?? ''
