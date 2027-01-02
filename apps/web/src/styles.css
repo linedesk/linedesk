@@ -334,7 +334,6 @@ button { font: inherit; }
 
 .ib-tabs { display: flex; gap: 2px; flex-wrap: wrap; }
 .ib-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: 13.5px; font-weight: 500; cursor: pointer; }
-.ib-tab:hover { color: var(--ink); }
 .ib-tab[aria-selected="true"] { color: var(--ink); background: var(--surface-hover); }
 .ib-tab .n { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); }
 .ib-right { margin-left: auto; display: flex; gap: 6px; }
@@ -990,7 +989,10 @@ body { font-size: 13px; }
 
 /* ---- Interaction states: one hover, one selected, everywhere ---- */
 .row:hover, .nav-item:hover,
-.k-btn-ghost:hover, .k-btn-secondary:hover, .ib-tab:hover { background: var(--surface-hover); }
+.k-btn-ghost:hover, .k-btn-secondary:hover { background: var(--surface-hover); }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .ib-tab:hover { color: var(--ink); background: var(--surface-hover); }
+}
 .row.is-cursor { background: var(--highlight); box-shadow: inset 2px 0 0 var(--action); }
 .nav-item[aria-current="page"], .ib-tab[aria-selected="true"], .k-cmd-item[aria-selected="true"] { background: var(--highlight); color: var(--highlight-ink); }
 .k-cmd-item[aria-selected="true"] .k-icon { color: var(--highlight-ink); }

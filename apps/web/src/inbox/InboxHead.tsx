@@ -79,7 +79,7 @@ function Tabs({ tab, setTab, counts }: Pick<InboxHeadProps, 'tab' | 'setTab' | '
               <span className="ib-tab-short">{info[id][2]}</span>
             </>
           ) : (
-            info[id][0]
+            <span className="ib-tab-label">{info[id][0]}</span>
           )}
           {counts[id] ? <span className="n">{counts[id]}</span> : null}
         </button>

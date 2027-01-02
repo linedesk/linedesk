@@ -273,7 +273,9 @@
     font-size: 14px;
     font-weight: 500;
     color: var(--ink);
-    background: transparent;
+  }
+  .cv > .ib-head .ib-tab + .ib-tab {
+    margin-inline-start: 6px;
   }
   .cv > .ib-head .ib-tab[aria-selected="true"] {
     background: var(--surface);
@@ -283,9 +285,70 @@
       0 3px 8px rgb(0 0 0 / 0.08),
       0 0 0 0.5px rgb(0 0 0 / 0.04);
   }
+  .cv > .ib-head .ib-tab-label,
+  .cv > .ib-head .ib-tab-short {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .cv > .ib-head .ib-tab .n {
     font-size: 12px;
     color: var(--ink-muted);
+  }
+
+  /* Keep the ellipsis unless the strip can hint at hidden views in both directions. */
+  @supports (container-type: inline-size) and (animation-timeline: scroll(nearest inline)) {
+    .cv > .ib-head .ib-tabs {
+      container-type: inline-size;
+      overflow-x: auto;
+      scroll-padding-inline: 18px;
+    }
+    .cv > .ib-head .ib-tab {
+      flex: 1 0 auto;
+    }
+    @container (width < 340px) {
+      .cv > .ib-head .ib-tab {
+        gap: 4px;
+        padding-inline: 4px;
+      }
+    }
+    /* With no overflow the timeline is inactive and both hints stay hidden. */
+    @keyframes ib-scroll-hint {
+      from {
+        opacity: 0;
+      }
+      1%,
+      to {
+        opacity: 1;
+      }
+    }
+    .cv > .ib-head .ib-tabs::before,
+    .cv > .ib-head .ib-tabs::after {
+      content: "›" / "";
+      position: sticky;
+      z-index: 1;
+      flex: 0 0 18px;
+      text-align: center;
+      font-size: 20px;
+      line-height: 32px;
+      color: var(--ink);
+      background: linear-gradient(to right, transparent, var(--phone-fill) 30%);
+      box-shadow: 2px 0 var(--phone-fill);
+      pointer-events: none;
+      opacity: 0;
+      animation: ib-scroll-hint linear both;
+      animation-timeline: scroll(nearest inline);
+    }
+    .cv > .ib-head .ib-tabs::before {
+      left: 0;
+      margin-right: -18px;
+      transform: scaleX(-1);
+    }
+    .cv > .ib-head .ib-tabs::after {
+      right: 0;
+      margin-left: -18px;
+      animation-direction: reverse;
+    }
   }
 
   /* ---- Lists: rows to tap, like Mail ---- */
