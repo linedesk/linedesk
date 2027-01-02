@@ -33,7 +33,7 @@ const RESET_PATH = '/email-otp/reset-password'
 
 async function accountByEmail(email: string) {
   const [row] = await db
-    .select({ id: user.id, disabledAt: user.disabledAt })
+    .select({ id: user.id, disabledAt: user.disabledAt, emailVerified: user.emailVerified })
     .from(user)
     .where(sql`lower(${user.email}) = ${email.trim().toLowerCase()}`)
     .limit(1)
@@ -172,44 +172,69 @@ export async function endSessionsAfterReset(ctx: Ctx) {
   if (target) await db.delete(session).where(eq(session.userId, target.id))
 }
 
+/** The audit line of a reset: the new password is set. */
+const recordReset = (userId: string, headers?: Headers | null) =>
+  recordAuthEvent({
+    event: 'password_changed',
+    userId,
+    method: 'email_code',
+    ipAddress: headers?.get(CLIENT_IP_HEADER) ?? null,
+    userAgent: headers?.get('user-agent') ?? null,
+  })
+
 /**
- * Better Auth `emailAndPassword.onPasswordReset`: the code was right and the new password is stored,
- * every session already ended (`revokeSessionsOnPasswordReset`). `resetUser` is the account as it was
- * before. The account's agent setup keys end too: they act as the admin, and the notice says "signed
- * out everywhere" (workspace API keys are integrations and stay). An address nobody had proven: the
- * code proves it now, so whatever got in before goes, except the password just set
- * (dropUnprovenAccessOf), before Better Auth marks the address verified. If that fails, the new
- * password is already set (Better Auth stored it first) but the address stays unverified with its
- * limits; the change still goes into the audit log, then the error goes on (a 500).
+ * Better Auth `user.update` before-hook. On `/email-otp/reset-password` a user is only updated to mark an address
+ * nobody had proven as verified: the code proves it now, so whatever got in before goes first, except the password
+ * just set (dropUnprovenAccessOf). Here and not in `onPasswordReset`: since 1.7.32 Better Auth marks the address
+ * verified before it calls that, so it no longer tells an unproven account from a proven one. If the cleanup fails,
+ * the new password is already set (Better Auth stored it first) but the address stays unverified with its limits, and
+ * the next reset cleans up; the change still goes into the audit log, then the error goes on (a 500).
  */
-export async function afterPasswordReset(
-  { user: resetUser }: { user: { id: string; email: string; emailVerified: boolean } },
-  request?: Request,
+export async function dropUnprovenAccessBeforeReset(
+  update: { emailVerified?: boolean },
+  ctx?: { path?: string; body?: unknown; headers?: Headers | null } | null,
 ) {
-  const record = () =>
-    recordAuthEvent({
-      event: 'password_changed',
-      userId: resetUser.id,
-      method: 'email_code',
-      ipAddress: request?.headers.get(CLIENT_IP_HEADER) ?? null,
-      userAgent: request?.headers.get('user-agent') ?? null,
-    })
+  if (ctx?.path !== RESET_PATH || !update.emailVerified) return
+  const email = (ctx.body as { email?: unknown } | undefined)?.email
+  const target = typeof email === 'string' ? await accountByEmail(email) : null
+  // Never mark an address verified without knowing whose access to clean up.
+  if (!target) throw new Error('password reset: no account for the address to verify')
+  if (target.emailVerified) return
   try {
-    await revokeSetupKeysOf(db, resetUser.id, 'password_reset')
-    if (!resetUser.emailVerified) {
-      const [credential] = await db
-        .select({ id: account.id })
-        .from(account)
-        .where(and(eq(account.userId, resetUser.id), eq(account.providerId, 'credential')))
-        .limit(1)
-      await dropUnprovenAccessOf(resetUser.id, credential?.id)
-    }
+    const [credential] = await db
+      .select({ id: account.id })
+      .from(account)
+      .where(and(eq(account.userId, target.id), eq(account.providerId, 'credential')))
+      .limit(1)
+    await dropUnprovenAccessOf(target.id, credential?.id)
   } catch (err) {
     console.error('password reset: cleanup failed after the new password was set', err)
-    await record()
+    await recordReset(target.id, ctx.headers)
     throw err
   }
-  await record()
+}
+
+export const passwordResetHooks = { user: { update: { before: dropUnprovenAccessBeforeReset } } }
+
+/**
+ * Better Auth `emailAndPassword.onPasswordReset`: the code was right, the new password is stored, every session
+ * already ended (`revokeSessionsOnPasswordReset`) and the address is verified (dropUnprovenAccessBeforeReset cleaned
+ * up first). The account's agent setup keys end too: they act as the admin, and the notice says "signed out
+ * everywhere" (workspace API keys are integrations and stay). If that fails, the change still goes into the audit
+ * log, then the error goes on (a 500).
+ */
+export async function afterPasswordReset(
+  { user: resetUser }: { user: { id: string; email: string } },
+  request?: Request,
+) {
+  try {
+    await revokeSetupKeysOf(db, resetUser.id, 'password_reset')
+  } catch (err) {
+    console.error('password reset: cleanup failed after the new password was set', err)
+    await recordReset(resetUser.id, request?.headers)
+    throw err
+  }
+  await recordReset(resetUser.id, request?.headers)
   // Not awaited: the password is changed; a slow or broken mail server must not fail it.
   void emailSender
     .send({ to: resetUser.email, ...passwordChangedEmail(undefined, await localeForEmail(db, resetUser.email)) })

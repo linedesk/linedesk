@@ -221,9 +221,7 @@ describe('resetting a password with an emailed code', () => {
       throw new Error('database gone')
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    await expect(
-      afterPasswordReset({ user: { id: who.userId, email: who.email, emailVerified: true } }),
-    ).rejects.toThrow('database gone')
+    await expect(afterPasswordReset({ user: { id: who.userId, email: who.email } })).rejects.toThrow('database gone')
     const events = await db
       .select()
       .from(auth_events)
@@ -544,6 +542,36 @@ describe('accounts the reset must not open further', () => {
     expect(await db.select().from(passkey).where(eq(passkey.id, key))).toHaveLength(0)
     const [revoked] = await db.select().from(api_keys).where(eq(api_keys.id, keyId))
     expect(revoked?.revoked_at).not.toBeNull()
+  })
+
+  test('an address nobody had proven: when the cleanup fails it stays unproven, and the next reset cleans up', async () => {
+    const { codeFor } = mailbox()
+    const email = address('squatted-retry')
+    const squatter = await signUp(email)
+    const key = await addPasskeyRow(squatter.userId)
+    await requestReset(email)
+    const code = await codeFor(email)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const broken = vi.spyOn(db, 'transaction').mockImplementationOnce(() => {
+      throw new Error('database gone')
+    })
+    expect((await reset(email, code)).status).toBe(500)
+    expect(broken).toHaveBeenCalled()
+    broken.mockRestore()
+    expect(await accountOf(email)).toMatchObject({ emailVerified: false })
+    expect(await isSignedIn(squatter)).toBe(false)
+    const events = await db
+      .select()
+      .from(auth_events)
+      .where(and(eq(auth_events.user_id, squatter.userId), eq(auth_events.event, 'password_changed')))
+    expect(events).toHaveLength(1)
+
+    await db.delete(verification).where(like(verification.identifier, `%${email}%`))
+    vi.mocked(emailSender.send).mockClear()
+    await requestReset(email)
+    expect((await reset(email, await codeFor(email))).status).toBe(200)
+    expect(await accountOf(email)).toMatchObject({ emailVerified: true })
+    expect(await db.select().from(passkey).where(eq(passkey.id, key))).toHaveLength(0)
   })
 
   test('an account with a passkey: passkeys stay, and the new sign-in still cannot change them (H1)', async () => {

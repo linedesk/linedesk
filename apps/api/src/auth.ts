@@ -35,6 +35,7 @@ import {
 import {
   ALLOWED_TRIES,
   afterPasswordReset,
+  passwordResetHooks,
   endSessionsAfterReset,
   endSetupLinksAfterSessionChange,
   setupLinkSessionHooks,
@@ -303,6 +304,7 @@ export const auth = betterAuth({
     userLocaleHooks,
     instanceAdminHooks,
     accountLinkingHooks,
+    passwordResetHooks,
     auditHooks,
     starOnGrantHooks,
     adminAlertHooks,
