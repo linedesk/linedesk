@@ -13,6 +13,7 @@ import {
 import { scrubPath } from '@linedesk/scrub'
 import { useSyncExternalStore } from 'react'
 import { errorsText, recentErrors } from './errorLog.ts'
+import { callAction } from '../settings/settings-api.ts'
 
 export type ReportKind = 'bug' | 'feature'
 
@@ -176,7 +177,6 @@ export function reportInput(report: OpenReport, text: string, include: Included)
 
 /** Sends the report; throws with the server's reason (a refusal, the hourly limit). */
 export async function sendFeedback(input: FeedbackInput): Promise<FeedbackSendData> {
-  const { callAction } = await import('../settings/settings-api.ts') // keeps this module light for the key handler
   return callAction<FeedbackSendData>('feedback.send', input)
 }
 

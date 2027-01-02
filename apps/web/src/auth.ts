@@ -15,6 +15,7 @@ import { brandName } from './brand.ts'
 import { i18n } from './i18n/index.tsx'
 import { desktopApp, isDesktopApp } from './native/desktop/bridge.ts'
 import { isNativeApp } from './native/mobile/platform.ts'
+import { nativeProviderSignIn } from './native/sign-in/appSignIn.ts'
 
 export type { AuthMethods, LegalLinks, SsoMethod }
 
@@ -366,7 +367,6 @@ export async function startSso(
     const res = await auth.signIn.social({ provider: method.id, ...providerReturn() })
     return { error: res.error }
   }
-  const { nativeProviderSignIn } = await import('./native/sign-in/appSignIn.ts')
   const { error } = await nativeProviderSignIn(method.id)
   if (error === 'cancelled' || error === 'user_cancelled_authorize' || error === 'access_denied')
     return { error: null, cancelled: true }
