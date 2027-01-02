@@ -13,6 +13,11 @@ test('today, tomorrow and dates come out as the date', () => {
   expect(resolveDay('11/17', today)).toEqual({ date: '2026-11-17' })
 })
 
+test("a date without a year that is long past is next year's", () => {
+  expect(resolveDay('January 5', '2026-12-23')).toEqual({ date: '2027-01-05' })
+  expect(resolveDay('December 20', '2026-12-23')).toEqual({ date: '2026-12-20' })
+})
+
 test('a weekday is the coming one; "this" on the same day is today', () => {
   expect(resolveDay('Wednesday', today)).toEqual({ date: '2026-11-18' })
   expect(resolveDay('on Friday', today)).toEqual({ date: '2026-11-13' })
