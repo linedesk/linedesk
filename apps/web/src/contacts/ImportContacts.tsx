@@ -27,8 +27,8 @@ import {
   type ImportRow,
   MULTI_COLUMN_FIELDS,
   parseCsv,
-  planImport,
   planSummary,
+  planTable,
   tableOf,
 } from './csvImport.ts'
 import { fmt } from '../i18n/format.ts'
@@ -100,7 +100,7 @@ export function ImportContacts({ onClose, toast }: Props) {
   const fallbackCountry = useDefaultPhoneCountry()
   const country = useWorkspaceCountry()?.country ?? fallbackCountry
   const plan = useMemo(
-    () => (file ? planImport(file.data, columns, contacts, undefined, country) : null),
+    () => (file ? planTable(file, columns, contacts, country) : null),
     [file, columns, contacts, country],
   )
 

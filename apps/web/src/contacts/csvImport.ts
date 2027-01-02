@@ -94,10 +94,11 @@ function separatorOf(text: string): string {
 
 /**
  * RFC 4180: quotes doubled inside quoted fields, CRLF, LF or CR. Blank lines stay in as rows of one
- * empty cell, so a row's index + 1 is its row number in a spreadsheet.
+ * empty cell, so a row's index + 1 is its row number in a spreadsheet. Excel's `sep=;` first line is dropped: Excel
+ * reads it as a setting and shows no row for it.
  */
 export function parseCsv(text: string): string[][] {
-  const body = text.replace(/^﻿/, '')
+  const body = text.replace(/^﻿/, '').replace(/^sep=.(\r\n|\r|\n)/i, '')
   const sep = separatorOf(body)
   const rows: string[][] = []
   let row: string[] = []
@@ -311,6 +312,11 @@ export function planImport(
     else plan.added++
   })
   return plan
+}
+
+/** The plan of a picked file, its row numbers counted from where the header was found. */
+export function planTable(table: CsvTable, columns: ColumnMap, existing: Iterable<Contact>, country?: string) {
+  return planImport(table.data, columns, existing, table.firstRow, country)
 }
 
 /** "the US", "the United Kingdom" in English; the country's name in the active language otherwise. */

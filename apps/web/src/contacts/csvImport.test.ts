@@ -10,6 +10,7 @@ import {
   parseCsv,
   planImport,
   planSummary,
+  planTable,
   tableOf,
 } from './csvImport.ts'
 
@@ -175,6 +176,24 @@ describe('the example file', () => {
       },
       { phone: '+15035550144', name: 'Grace Kim', email: 'grace.kim@example.com' },
     ])
+  })
+})
+
+describe('planTable', () => {
+  const unreadable = (csv: string) => {
+    const table = tableOf(parseCsv(csv))
+    if ('problem' in table) throw new Error(table.problem)
+    return planTable(table, guessColumns(table.header), []).unreadable
+  }
+
+  it('names the spreadsheet row of a bad number, with or without lines above the header', () => {
+    expect(unreadable('Name,Phone\nDemo,12\n')).toEqual([{ row: 2, text: '12', problem: 'too_short' }])
+    expect(unreadable('Export\n\nName,Phone\nDemo,12\n')).toEqual([{ row: 4, text: '12', problem: 'too_short' }])
+  })
+
+  it('does not count the sep= line, which Excel hides', () => {
+    const csv = '\uFEFFsep=;\r\nName;Phone\r\nDemo;12\r\n'
+    expect(unreadable(csv)).toEqual([{ row: 2, text: '12', problem: 'too_short' }])
   })
 })
 
