@@ -28,7 +28,8 @@ export function measureLevels(channels: Float32Array[], count = LEVEL_COUNT): nu
     rms.push(Math.sqrt(sum / (to - from)))
   }
   const sorted = [...rms].sort((a, b) => a - b)
-  const top = sorted[Math.floor(sorted.length * 0.98)] ?? 0
+  // A mostly silent call can have a zero 98th percentile despite containing speech.
+  const top = sorted[Math.floor(sorted.length * 0.98)] || sorted[sorted.length - 1] || 0
   if (top <= 0) return rms.map(() => 0)
   return rms.map(v => Math.min(1, v / top))
 }

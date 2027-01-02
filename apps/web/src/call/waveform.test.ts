@@ -12,6 +12,14 @@ describe('recording waveform', () => {
     expect(levels[2]).toBe(0)
     expect(levels[3]).toBeCloseTo(0.5)
   })
+  it('keeps brief speech visible when most of the recording is silent', () => {
+    const samples = new Float32Array(6000)
+    samples.fill(0.5, 1000, 1050)
+    const levels = measureLevels([samples])
+    expect(levels.slice(100, 105)).toEqual([1, 1, 1, 1, 1])
+    expect(levels.filter(level => level > 0)).toHaveLength(5)
+    expect(measureLevels([new Float32Array(6000)])).toEqual(Array(600).fill(0))
+  })
   it('mixes the channels and gives nothing for no audio', () => {
     expect(measureLevels([new Float32Array([0.5, 0.5]), new Float32Array([0.5, 0.5])], 1)).toEqual([1])
     expect(measureLevels([], 10)).toEqual([])
