@@ -27,6 +27,12 @@
 #    signature. So neither the GitHub token nor a broken-into machine that can push or run workflows releases alone.
 #    The guard's own messages (the approval link, who approved) go only to deploy.log, never back to the caller: the
 #    deploy job's log is public.
+#    A 24-hour OK (the maintainer ticked "and the releases of the next 24 hours" on the guard's page) counts only
+#    forward: the guard names the commits its open 24-hour OKs approved (grant-bases), and this release must contain
+#    one, and its files must come from a main commit that contains the one the approved files came from (git
+#    merge-base --is-ancestor, checked here); a rollback needs a tap. Then the guard's root mails the release at
+#    once, holds it 12 minutes after the mail is out (End now stops it: refused) and signs it under that OK;
+#    the voice servers check both signatures.
 #    No guard installed (/usr/local/lib/linedesk-guard/guard and /etc/linedesk-guard/config.json): refused.
 # Tags are not signed today; once they are, add `git verify-tag` after step 2.
 # Anything else is refused (exit 2) and logged in deploy.log. Exit codes of scripts/deploy.sh pass through (75, 76).
@@ -223,6 +229,36 @@ release_summary() {
   fi
 }
 
+# Prints the commit on main with the same files as commit $2: the newest such commit ($1 = newest) or the oldest
+# ($1 = oldest); nothing when there is none. awk reads all of git log's output (see from_dev).
+dev_commit() {
+  local which=$1 tree
+  tree=$(git --git-dir="$GIT_DIR_RELEASE" rev-parse --verify --quiet "$2^{tree}") || return 0
+  git --git-dir="$GIT_DIR_RELEASE" log --format='%H %T' "refs/remotes/origin/$DEV_BRANCH" |
+    awk -v t="$tree" -v w="$which" '$2 == t { if (w == "oldest" || c == "") c = $1 } END { if (c != "") print c }'
+}
+
+# Prints the commit of an open 24-hour OK that the release commit $1 builds on (only forward), or nothing. The guard
+# reads the open OKs as root; each line must be a full commit id, else it is skipped. Forward twice: on production
+# the release commit contains the approved one, and on main the files of the release come from a commit that
+# contains the one the approved files came from. So a new commit on top of the approved one that brings back older
+# files from main (a rollback in disguise) needs a tap.
+grant_base() {
+  local commit=$1 base rel_dev base_dev
+  rel_dev=$(dev_commit newest "$commit")
+  [ -n "$rel_dev" ] || return 0
+  while read -r base; do
+    [[ "$base" =~ $SHA_PATTERN ]] || continue
+    git --git-dir="$GIT_DIR_RELEASE" merge-base --is-ancestor "$base" "$commit" 2>/dev/null || continue
+    base_dev=$(dev_commit oldest "$base")
+    [ -n "$base_dev" ] || continue
+    if git --git-dir="$GIT_DIR_RELEASE" merge-base --is-ancestor "$base_dev" "$rel_dev" 2>/dev/null; then
+      echo "$base"
+      return
+    fi
+  done < <("$GUARD" grant-bases 2>>"$LOG" || true)
+}
+
 # Step 5: a person's OK for this tag and commit, or refuse. The app server asks and waits; a voice server (its guard
 # config has "mode": "verify") checks the OK the deploy job brought from the app server.
 require_approval() {
@@ -236,8 +272,15 @@ require_approval() {
     log "$TAG has a passkey OK (checked here)"
     return
   fi
-  log "$TAG waits for a passkey OK (up to 30 minutes; mail to the maintainers)"
-  line=$({ release_summary "$commit" || true; } | "$GUARD" release-approval "$TAG" "$commit" 2>>"$LOG") ||
+  local base args=()
+  base=$(grant_base "$commit")
+  if [ -n "$base" ]; then
+    # Only into deploy.log: whether a 24-hour OK is open is the guard's business, not the public job log's.
+    echo "[release $(date -Is)] $TAG contains $base of an open 24-hour OK: mailed and held before it counts" >>"$LOG"
+    args=(--grant-base "$base")
+  fi
+  log "$TAG needs a passkey OK (it waits up to 30 minutes; mail to the maintainers)"
+  line=$({ release_summary "$commit" || true; } | "$GUARD" release-approval ${args[@]+"${args[@]}"} "$TAG" "$commit" 2>>"$LOG") ||
     refuse "no passkey OK for $TAG"
   [[ "$line" =~ ^LINEDESK-APPROVAL\ [A-Za-z0-9_-]+$ ]] || refuse "the guard gave no OK for $TAG"
   echo "$line" # for the deploy job: it passes it on to the voice servers
