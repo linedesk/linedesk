@@ -35,6 +35,13 @@ describe('typed reminder times', () => {
     expect(at('in a week')).toBe('11/17 8:00')
     expect(at('in a month')).toBe('12/10 8:00')
   })
+  it('reads months ahead from the end of a month as the last day of a shorter month, like the menu', () => {
+    const on = (text: string, day: Date) => parseWhen(text, day)?.toDateString()
+    expect(on('in a month', new Date(2027, 0, 31, 10))).toBe(new Date(2027, 1, 28).toDateString())
+    expect(on('in a month', new Date(2028, 0, 30, 10))).toBe(new Date(2028, 1, 29).toDateString())
+    expect(on('in 1 month', new Date(2027, 2, 31, 10))).toBe(new Date(2027, 3, 30).toDateString())
+    expect(on('in 2 months', new Date(2026, 11, 31, 10))).toBe(new Date(2027, 1, 28).toDateString())
+  })
   it('gives nothing for text it does not fully understand or for the past', () => {
     for (const text of [
       '',

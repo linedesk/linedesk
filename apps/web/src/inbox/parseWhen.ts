@@ -29,6 +29,10 @@ const FILLER = /\b(remind|me|on|at|the|this|in)\b/g
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const amount = (word: string) => NUMBER_WORDS[word] ?? Number(word)
+function addMonths(d: Date, n: number): Date {
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate()
+  return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), lastDay))
+}
 
 type State = { text: string; now: Date; day: Date | null; hour: number | null; minute: number }
 
@@ -49,7 +53,7 @@ function relative(s: State): Date | null {
   const n = amount(m[1]!)
   const unit = m[2]!
   if (/^mo/.test(unit)) {
-    s.day = new Date(s.now.getFullYear(), s.now.getMonth() + n, s.now.getDate())
+    s.day = addMonths(s.now, n)
     return null
   }
   if (/^m/.test(unit)) return new Date(s.now.getTime() + n * 60_000)
