@@ -2543,6 +2543,12 @@ export const billing_accounts = pgTable(
      * `account_used`, set at sign-up: the owner had a trial on another Cloud bill, so Checkout sells the plan.
      */
     trial_refused: text('trial_refused', { enum: TRIAL_REFUSALS }),
+    /**
+     * A partner bill's client workspaces put on it in the free trial: the drafts it had when the Checkout started the
+     * trial, plus every one added since. Never lowered by a release or a delete, so the trial's cap
+     * (`trialWorkspacesPartner`) counts workspaces ever added, not only the ones there now (security review of #2116).
+     */
+    trial_clients_added: integer('trial_clients_added').notNull().default(0),
     /** Radar's risk level of the trial's card check; anything but `normal` holds number purchase for review. */
     card_risk_level: text('card_risk_level'),
     /** The subscription ends at the trial or period end (`billing.cancel`; `billing.resume` undoes it until then). */

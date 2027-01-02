@@ -110,5 +110,16 @@ export const billingResume = defineAction({
   input: z.object(billTarget),
   permission: 'billing:manage',
 })
+export const billingEndTrial = defineAction({
+  name: 'billing.endTrial',
+  // i18n-ignore: API and MCP docs for agents and developers, not shown in the app
+  description:
+    'End the free trial now and start the paid plan: the saved card is charged the plan at once (its first period starts today), and the trial limits end. Declined: nothing changes, the trial goes on.',
+  input: z.object(billTarget),
+  permission: 'billing:manage',
+})
+/** `data` of `billing.endTrial`: the bill's status after it (`active` once the first invoice is paid). */
+export type EndTrialData = { status: string }
+
 /** `data` of `billing.cancel` and `billing.resume`. */
 export type CancelData = { cancelAtPeriodEnd: boolean; endsAt: string | null }

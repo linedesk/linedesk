@@ -439,6 +439,26 @@ describe('billing.overview', () => {
     const member = await addMember(b.ws.id, 'member')
     expect((await overview(admin)).bill.status).toBe('active')
     expect((await act(member, 'billing.overview', {})).status).toBe(403)
+    // In the trial "End trial now" is the owner's alone: what the subscription charges for its first month (every
+    // item: the seat and the extra calls bought on the activation step), nothing for an admin.
+    const sub = rid('sub')
+    await db
+      .update(billing_accounts)
+      .set({ status: 'trialing', stripe_subscription_id: sub })
+      .where(eq(billing_accounts.id, b.billId))
+    expect((await overview(b.owner)).bill.endTrialCents).toBeNull() // Stripe cannot say: no button
+    cloud.seats.set(sub, [
+      { lookupKey: 'ws_monthly', cents: 1100 },
+      { lookupKey: 'extra_calls_monthly', cents: 500, productId: 'linedesk_extra_calls' },
+    ])
+    expect((await overview(b.owner)).bill.endTrialCents).toBe(1600)
+    expect((await overview(admin)).bill.endTrialCents).toBeNull()
+    await db.update(billing_accounts).set({ cancel_at_period_end: true }).where(eq(billing_accounts.id, b.billId))
+    expect((await overview(b.owner)).bill.endTrialCents).toBeNull()
+    await db
+      .update(billing_accounts)
+      .set({ status: 'active', cancel_at_period_end: false })
+      .where(eq(billing_accounts.id, b.billId))
     // Handed over to the admin: the workspace's owner still manages it, its only workspace is theirs.
     await db.update(billing_accounts).set({ owner_user_id: admin.userId }).where(eq(billing_accounts.id, b.billId))
     expect((await overview(b.owner)).bill.status).toBe('active')

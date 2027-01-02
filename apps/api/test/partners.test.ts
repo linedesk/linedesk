@@ -859,16 +859,20 @@ describe('the partner bill (S2)', () => {
     await db.delete(instance_settings).where(eq(instance_settings.key, BILLING_ENABLED_KEY))
   })
 
-  test('client workspaces go on the running partner bill, also before approval, with no trial limit (2026-11-18)', async () => {
+  test('client workspaces go on the running partner bill, also before approval; a paid plan has no trial limit', async () => {
     const p = await billedPartner('Paid Partner', 'active')
     const first = await createClient(p, 'First Client')
     expect(await orgRow(first)).toMatchObject({ partnerId: p.id, billingAccountId: p.billId, billingState: 'active' })
-    // No free trial and so no trial limit: a third client right after paying.
+    // Paid: no trial limit, a fourth client right after paying.
     await createClient(p, 'Second Client')
     await createClient(p, 'Third Client')
     expect((await act(p.owner, 'partner.get', { partnerId: p.id })).body.data.bill).toEqual({
       status: 'active',
       mine: true,
+      trialDays: null,
+      trialClientLimit: 3,
+      trialClientsAdded: 0,
+      trialEndsAt: null,
       // What White-label Cloud and each client workspace cost a month at the bill's interval (the Activate note).
       price: { interval: 'month', planCents: expect.any(Number), seatCents: expect.any(Number) },
       // The plan card's prices (ui/PlanCard.tsx): per client workspace the included number, minutes and calls at the
@@ -889,6 +893,26 @@ describe('the partner bill (S2)', () => {
       status: 200,
     })
     expect((await act(admin, 'partner.get', { partnerId: p.id })).body.data.bill).toMatchObject({ mine: false })
+  })
+
+  test("in the free trial (LIN-932): client workspaces up to the sign-up rules' limit, then refused", async () => {
+    const p = await billedPartner('Trial Partner', 'trialing')
+    const ends = new Date(Date.now() + 10 * 86_400_000).toISOString()
+    await db.update(billing_accounts).set({ trial_ends_at: ends }).where(eq(billing_accounts.id, p.billId))
+    for (const name of ['One', 'Two', 'Three']) await createClient(p, name)
+    const fourth = await act(p.owner, 'workspace.createForClient', { partnerId: p.id, name: 'Four' })
+    expect(fourth.status).toBe(409)
+    expect(JSON.stringify(fourth.body)).toContain('trial_client_limit')
+    expect((await act(p.owner, 'partner.get', { partnerId: p.id })).body.data.bill).toMatchObject({
+      status: 'trialing',
+      trialDays: null,
+      trialClientLimit: 3,
+      trialClientsAdded: 3,
+      trialEndsAt: expect.any(String),
+    })
+    // Once the plan runs, more follow.
+    await setBill(p.billId, 'active')
+    await createClient(p, 'Four')
   })
 
   test("Server admin › Partners shows each partner bill's status", async () => {

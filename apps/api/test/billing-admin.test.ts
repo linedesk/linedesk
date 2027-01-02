@@ -275,6 +275,7 @@ function fakeStripe(invoices: Map<string, BillingInvoice>, blockers: string[] = 
     checkoutSession: async () => null,
     cancelSubscription: async () => null,
     resumeSubscription: async () => null,
+    endTrial: async () => ({ outcome: 'not_trialing' as const, subscription: null }),
     addInvoiceItem: async () => {
       throw new Error('not used')
     },

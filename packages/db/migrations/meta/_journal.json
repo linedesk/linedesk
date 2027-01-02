@@ -1401,6 +1401,13 @@
       "when": 1796480373254,
       "tag": "0200_sync_deletes",
       "breakpoints": true
+    },
+    {
+      "idx": 200,
+      "version": "7",
+      "when": 1796496633296,
+      "tag": "0201_partner_trial_clients",
+      "breakpoints": true
     }
   ]
 }

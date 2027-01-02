@@ -15,6 +15,7 @@ import type {
   BillingUsageRow,
   CancelData,
   CheckoutStartData,
+  EndTrialData,
   ExtraCallsData,
   IntervalData,
   PortalData,
@@ -494,6 +495,7 @@ function BillPlan({
   const [switching, setSwitching] = useState(false)
   const intervalSwitch = !bill.cancelAtPeriodEnd ? (bill.intervalSwitch ?? null) : null
   const [resuming, setResuming] = useState(false)
+  const [endingTrial, setEndingTrial] = useState(false)
   const portal = usePortal(toast)
   const supportEmail = useLegalLinks()?.supportEmail ?? null
   const date = useBillDate(bill.timeZone)
@@ -620,8 +622,17 @@ function BillPlan({
             : t('settings.billing.plan.trialLinkPlan')}
         </Note>
       )}
-      {(canCancel(bill) || canResume(bill) || toYearly) && (
+      {(canCancel(bill) || canResume(bill) || toYearly || bill.endTrialCents != null) && (
         <div className="billing-actions">
+          {bill.endTrialCents != null && (
+            <Button
+              variant="secondary"
+              title={t('settings.billing.endTrial.buttonTip')}
+              onClick={() => setEndingTrial(true)}
+            >
+              {t('settings.billing.endTrial.button')}
+            </Button>
+          )}
           {toYearly && (
             <Button
               variant="secondary"
@@ -648,6 +659,14 @@ function BillPlan({
         </div>
       )}
       {cancelOpen && <CancelDialog bill={bill} onClose={() => setCancelOpen(false)} toast={toast} />}
+      {endingTrial && bill.endTrialCents != null && (
+        <EndTrialDialog
+          bill={bill}
+          amountCents={bill.endTrialCents}
+          onClose={() => setEndingTrial(false)}
+          toast={toast}
+        />
+      )}
       {switching && intervalSwitch && (
         <IntervalDialog bill={bill} to={intervalSwitch} onClose={() => setSwitching(false)} toast={toast} />
       )}
@@ -880,6 +899,54 @@ export function CancelDialog({
         }
         void calls.reload()
         toast(t('settings.billing.cancel.done'))
+        onClose()
+      }}
+      onClose={onClose}
+    />
+  )
+}
+
+/**
+ * "End trial now" (`billing.endTrial`, the bill's owner): the paid plan starts today, the first period charged at once
+ * (the amount on the button). Declined or 3D Secure: the dialog says so and the trial goes on. Started: the page is
+ * read again before the dialog closes, so it shows the running plan at once.
+ */
+function EndTrialDialog({
+  bill,
+  amountCents,
+  onClose,
+  toast,
+}: {
+  bill: BillingOverviewBill
+  amountCents: number
+  onClose: () => void
+  toast: (text: string) => void
+}) {
+  const t = useT()
+  const calls = useBillCalls()
+  const { money } = usePrice()
+  const date = useBillDate(bill.timeZone)
+  const amount = money(amountCents)
+  const values = { amount, date: bill.trialEndsAt ? date(bill.trialEndsAt) : '' }
+  return (
+    <DangerConfirmDialog
+      confirm={{
+        text: t(
+          bill.interval === 'year' ? 'settings.billing.endTrial.textYear' : 'settings.billing.endTrial.textMonth',
+          values,
+        ),
+        action: t('settings.billing.endTrial.confirm', { amount }),
+        busyAction: t('settings.billing.endTrial.busy'),
+        variant: 'primary',
+      }}
+      run={async () => {
+        try {
+          await calls.write<EndTrialData>('billing.endTrial')
+        } catch (err) {
+          throw new Error(errorMessage(err))
+        }
+        await calls.reload()
+        toast(t('settings.billing.endTrial.done'))
         onClose()
       }}
       onClose={onClose}

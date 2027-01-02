@@ -3,7 +3,7 @@
 // Its subscription has the partner base fee and one seat per client workspace; every client workspace is on it, and
 // all their usage comes from its one balance. Here: which partner bill a caller may manage, whether a new client
 // workspace may go on it, and the seats that follow the client workspaces in Stripe after a change committed.
-import { UNPAID_PARTNER_CLIENTS } from '@linedesk/actions'
+import { draftClientLimit } from '@linedesk/actions'
 import type { BillingProvider } from '@linedesk/billing'
 import { billing_accounts, organization, partner_members, partners, type Tx } from '@linedesk/db'
 import { msg } from '@linedesk/i18n'
@@ -20,6 +20,7 @@ import { Forbidden, Reject, type Said } from './handler-context.ts'
 import { queueSeatSync } from './jobs.ts'
 import { lockBalance } from './ledger.ts'
 import { refusePartner } from './partner-refusals.ts'
+import { signupRules } from './self-serve.ts'
 
 type Bill = typeof billing_accounts.$inferSelect
 
@@ -64,11 +65,11 @@ export async function workspacesOnBillCount(tx: Tx | typeof db, billId: string):
 /**
  * The partner bill a new client workspace goes on (its balance row locked), or null where billing is off and the
  * partner has no bill (self-host, dev: S1's ceiling applies instead). Refused: a billed install without a partner bill
- * (a partner a server admin made by hand), a bill before its Checkout, and a bill that does not run. No trial and so no
- * trial limit: the partner plan is paid from its Checkout.
+ * (a partner a server admin made by hand), a bill before its Checkout, a bill that does not run, and in the free trial
+ * more client workspaces than the sign-up rules allow (`trialWorkspacesPartner`, LIN-932).
  *
  * `draft`: a new client workspace the partner prepares (workspace.createForClient). Before the Checkout the partner sets
- * up first (setup before payment, 2026-11-18): at most UNPAID_PARTNER_CLIENTS of them go on the bill waiting for its
+ * up first (setup before payment, 2026-11-18): at most `draftClientLimit` of them go on the bill waiting for its
  * Checkout, cost nothing until it is paid (the Checkout then sells their seats with the base fee) and wait for it like a
  * Cloud sign-up's workspace (`pending_payment`: no number, no calls, no invitations, self-serve.ts). The caller holds
  * the partner row's lock, so two creations cannot both pass the cap.
@@ -87,10 +88,21 @@ export async function billForNewClient(
   if (!bill) throw refusePartner('client_needs_bill')
   if (bill.status === 'pending_payment') {
     if (!draft) throw refusePartner('bill_not_started')
-    if ((await workspacesOnBillCount(tx, bill.id)) >= UNPAID_PARTNER_CLIENTS) throw refusePartner('unpaid_client_limit')
+    const limit = draftClientLimit((await signupRules(tx)).trialWorkspacesPartner)
+    if ((await workspacesOnBillCount(tx, bill.id)) >= limit) throw refusePartner('unpaid_client_limit')
     return bill
   }
   if (!TAKES_CLIENTS.includes(bill.status)) throw refusePartner('bill_inactive')
+  if (bill.status === 'trialing') {
+    // Every client added in the trial counts, also one released or deleted since (security review of #2116): else a
+    // partner deletes and adds clients, each with its trial numbers. The balance lock above serializes the count.
+    const rules = await signupRules(tx)
+    if (bill.trial_clients_added >= rules.trialWorkspacesPartner) throw refusePartner('trial_client_limit')
+    await tx
+      .update(billing_accounts)
+      .set({ trial_clients_added: sql`${billing_accounts.trial_clients_added} + 1` })
+      .where(eq(billing_accounts.id, bill.id))
+  }
   return bill
 }
 

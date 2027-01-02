@@ -201,12 +201,15 @@ const refusedText = (reason: Refusal, t: ReturnType<typeof useT>) =>
 function ResultBody({
   outcome,
   trialTitle,
+  trialText,
   planTitle,
   planText,
   refusedNext,
 }: {
   outcome: ConfirmOutcome | null
   trialTitle: string
+  /** Under the trial's heading: what is (not) charged, and for a partner what its clients can do now. */
+  trialText?: string
   planTitle: string
   planText: string
   /** After "no free trial with this card": what happens next. */
@@ -218,7 +221,7 @@ function ResultBody({
     return (
       <>
         <h1>{trialTitle}</h1>
-        <p className="ob-lede">{t('auth.checkout.trialText')}</p>
+        <p className="ob-lede">{trialText ?? t('auth.checkout.trialText')}</p>
       </>
     )
   if (outcome.status === 'active')
@@ -367,6 +370,7 @@ function PartnerResult({
         <ResultBody
           outcome={outcome}
           trialTitle={t('auth.checkout.trialTitle')}
+          trialText={t('auth.checkout.partnerTrialText')}
           planTitle={t('auth.checkout.partnerPlanTitle')}
           planText={t('auth.checkout.partnerPlanText')}
           refusedNext={t('auth.checkout.refusedNothingCharged')}
