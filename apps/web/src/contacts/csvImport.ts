@@ -163,6 +163,8 @@ const HEADER_WORDS: Record<ImportField, RegExp> = {
 /** Checked in this order: "Phone number" is a phone, "Email name" an email, "Business address" an address. */
 const GUESS_ORDER = ['phone', 'email', 'address', 'company', 'note', 'name'] as const
 const NOT_A_FIELD = /fax|phonetic|yomi|prefix|suffix|nick|file as|user ?name/i
+// A label such as "Work" can precede the address in "E-mail 1 - Value".
+const EMAIL_LABEL = /^e-?mail\s+\d+\s*-\s*(label|type)$/i
 /** First, middle and last name columns are joined; a full-name column is used alone. */
 const NAME_PART = /first|given|vor|middle|additional|last|family|sur|nach/i
 
@@ -171,7 +173,8 @@ export function guessColumns(header: string[]): ColumnMap {
   const taken = new Set<ImportField>()
   const columns: ColumnMap = header.map(title => {
     // A column's kind comes from its header alone: a second email column ("E-mail 2 Address") is skipped, not an address.
-    const field = NOT_A_FIELD.test(title) ? undefined : GUESS_ORDER.find(f => HEADER_WORDS[f].test(title))
+    if (NOT_A_FIELD.test(title) || EMAIL_LABEL.test(title)) return 'skip'
+    const field = GUESS_ORDER.find(f => HEADER_WORDS[f].test(title))
     if (!field || taken.has(field)) return 'skip'
     if (!MULTI_COLUMN_FIELDS.includes(field)) taken.add(field)
     return field
