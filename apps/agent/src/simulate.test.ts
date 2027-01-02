@@ -1,7 +1,10 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { ActionError, createApiClient } from './api-client.ts'
-import { simScripts } from './sim-scripts.ts'
-import { defaultNumber, explain, parseArgs, playScript } from './simulate.ts'
+import { type SimScript, simScripts } from './sim-scripts.ts'
+import { defaultNumber, explain, loadSimScript, parseArgs, parseSimScript, playScript } from './simulate.ts'
 
 type Sent = { action: string; body: any; headers: Record<string, string> }
 
@@ -22,6 +25,36 @@ function fakeApi(sent: Sent[]) {
   }
   return createApiClient({ baseUrl: 'http://api.test', token: 'secret', fetch: fakeFetch })
 }
+
+const exampleLine = { speaker: 'caller', text: 'Can I leave a message?' } as const
+const exampleScript: SimScript = {
+  from: '+15035550191',
+  lines: [exampleLine],
+  result: { outcome: 'message' },
+}
+
+test('parses a valid JSON call script', () => {
+  expect(parseSimScript(JSON.stringify(exampleScript))).toEqual(exampleScript)
+})
+
+test('reports which line has an invalid speaker', () => {
+  const json = JSON.stringify({ ...exampleScript, lines: [{ ...exampleLine, speaker: 'robot' }] })
+
+  expect(() => parseSimScript(json)).toThrow('lines[0].speaker')
+})
+
+test('loads a script from a file and rejects malformed JSON', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'linedesk-simulate-'))
+  const path = join(dir, 'call.json')
+  try {
+    await writeFile(path, JSON.stringify(exampleScript))
+    await expect(loadSimScript(path)).resolves.toEqual(exampleScript)
+    await writeFile(path, '{')
+    await expect(loadSimScript(path)).rejects.toThrow('Invalid JSON in the call script.')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
 
 test('plays a script as start, transcript segments, finish', async () => {
   const sent: Sent[] = []
@@ -73,6 +106,18 @@ test('--to takes the number in either form and is never read as the script', () 
   expect(parseArgs(['--list'])).toEqual({ to: undefined, fast: false, help: false, list: true, name: 'leak' })
   expect(() => parseArgs(['--to'])).toThrow('--to needs a number')
   expect(() => parseArgs(['--bogus'])).toThrow('unknown flag "--bogus"')
+})
+
+test('--file takes a path as the only script source', () => {
+  expect(parseArgs(['--file', './example call.json', '--to', '+15550100000', '--fast'])).toEqual({
+    file: './example call.json',
+    to: '+15550100000',
+    fast: true,
+    help: false,
+    list: false,
+  })
+  expect(() => parseArgs(['--file', '--fast'])).toThrow('--file needs a path')
+  expect(() => parseArgs(['leak', '--file', './example.json'])).toThrow('Use either a script name or --file')
 })
 
 const listing = (numbers: string[]) =>
