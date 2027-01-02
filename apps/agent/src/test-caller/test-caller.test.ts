@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import type { CallTestFinding } from '@linedesk/actions'
 import { createLatencyLog, createOnsetDetector, isRinging, rms } from './latency.ts'
@@ -5,6 +8,7 @@ import { isGoodbye } from './caller.ts'
 import { waitForFinishedCall } from './wait.ts'
 import { describeMetrics } from '../turn-metrics.ts'
 import {
+  buildJsonReport,
   evaluateCall,
   formatAgentSetup,
   formatCallerLatency,
@@ -12,6 +16,7 @@ import {
   greetingCheck,
   latencyOf,
   percentile,
+  writeJsonReport,
 } from './report.ts'
 import {
   callerInstructions,
@@ -91,36 +96,42 @@ test('the call-test command line: the scenario comes first or after flags, the p
     persona: undefined,
     pipeline: undefined,
     realtimeModel: undefined,
+    jsonPath: undefined,
   })
   expect(parseCallTestArgs(['silence-closing', '--phone'])).toEqual({
     name: 'silence-closing',
     persona: undefined,
     pipeline: undefined,
     realtimeModel: undefined,
+    jsonPath: undefined,
   })
   expect(parseCallTestArgs(['--phone', 'callback-message'])).toEqual({
     name: 'callback-message',
     persona: undefined,
     pipeline: undefined,
     realtimeModel: undefined,
+    jsonPath: undefined,
   })
   expect(parseCallTestArgs(['--persona', 'You are Pat.', 'booking'])).toEqual({
     name: 'booking',
     persona: 'You are Pat.',
     pipeline: undefined,
     realtimeModel: undefined,
+    jsonPath: undefined,
   })
   expect(parseCallTestArgs(['booking', '--persona', 'You are Pat.', '--phone'])).toEqual({
     name: 'booking',
     persona: 'You are Pat.',
     pipeline: undefined,
     realtimeModel: undefined,
+    jsonPath: undefined,
   })
   expect(parseCallTestArgs(['--pipeline', 'three_stage', 'booking'])).toEqual({
     name: 'booking',
     persona: undefined,
     pipeline: 'three_stage',
     realtimeModel: undefined,
+    jsonPath: undefined,
   })
   expect(parseCallTestArgs(['--realtime-model', 'gpt-realtime', 'booking', '--pipeline', 'realtime'])).toMatchObject({
     name: 'booking',
@@ -128,6 +139,54 @@ test('the call-test command line: the scenario comes first or after flags, the p
     realtimeModel: 'gpt-realtime',
   })
   expect(parseCallTestArgs([]).name).toBe('')
+})
+
+test('call-test accepts a JSON output path before or after the scenario', () => {
+  expect(parseCallTestArgs(['--json', 'callback-message', 'booking'])).toMatchObject({
+    name: 'booking',
+    jsonPath: 'callback-message',
+  })
+  expect(parseCallTestArgs(['booking', '--json', '/tmp/r.json']).jsonPath).toBe('/tmp/r.json')
+  expect(() => parseCallTestArgs(['booking', '--json'])).toThrow('--json takes an output file path')
+  expect(() => parseCallTestArgs(['booking', '--json', '--phone'])).toThrow('--json takes an output file path')
+})
+
+test('the call-test JSON report contains checks and measured timings', () => {
+  const checks = [{ ok: false, label: 'recording', detail: 'missing' }]
+  const callerLatency = { greetingMs: null, replyMs: [827, 1006] }
+  const agentSetup = { steps: { connected: 310, 'greeting audio': 925 }, greeting: 'cached' }
+  const report = buildJsonReport('callback-message', 'room', checks, callerLatency, agentSetup)
+  expect(JSON.parse(JSON.stringify(report))).toEqual({
+    scenario: 'callback-message',
+    mode: 'room',
+    checks,
+    callerLatency,
+    agentSetup,
+  })
+  expect(buildJsonReport('callback-message', 'phone', [], null, null)).toEqual({
+    scenario: 'callback-message',
+    mode: 'phone',
+    checks: [],
+    callerLatency: null,
+    agentSetup: null,
+  })
+})
+
+test('the call-test JSON writer creates a private report and does not overwrite it', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'call-test-report-'))
+  const path = join(directory, 'report.json')
+  try {
+    const report = buildJsonReport('callback-message', 'room', [], null, null)
+    await writeJsonReport(path, report)
+    const original = await readFile(path, 'utf8')
+    expect(JSON.parse(original)).toEqual(report)
+    if (process.platform !== 'win32') expect((await stat(path)).mode & 0o777).toBe(0o600)
+    const otherReport = buildJsonReport('booking', 'phone', [], null, null)
+    await expect(writeJsonReport(path, otherReport)).rejects.toThrow('JSON report already exists')
+    expect(await readFile(path, 'utf8')).toBe(original)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test("every speaking caller is told to end the call, never reveal the test, and today's date", () => {
