@@ -1,6 +1,7 @@
 import type { InsightDay } from '@linedesk/actions'
 import { jobValueCurrencies } from '@linedesk/actions'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
+import { activate } from '../i18n/index.tsx'
 import {
   busiestTime,
   currencyOptions,
@@ -192,6 +193,58 @@ test('JPY has no minor units: ¥5,000 is typed as 5000, stored as 5000 and shown
   // Text that is not a number stays not a value; empty clears it.
   for (const text of ['abc', 'kr', '12abc34', '1.2.3']) expect(parseMoney(text, 'SEK')).toBeUndefined()
   expect(parseMoney('  ', 'JPY')).toBeNull()
+})
+
+describe('decimal comma and decimal point', () => {
+  test('one or two digits after the separator are decimals', () => {
+    expect(parseMoney('12,50 €', 'EUR')).toBe(1_250)
+    expect(parseMoney('380,50 €', 'EUR')).toBe(38_050)
+    expect(parseMoney('380,5', 'EUR')).toBe(38_050)
+    expect(parseMoney('0,99', 'EUR')).toBe(99)
+    expect(parseMoney('12500,50', 'EUR')).toBe(1_250_050)
+    expect(parseMoney('1.250,50 €', 'EUR')).toBe(125_050)
+    expect(parseMoney('R$ 1.250,50', 'BRL')).toBe(125_050)
+    expect(parseMoney('1\u202f250,50\u00a0€', 'EUR')).toBe(125_050) // French spacing
+    expect(parseMoney('$1,250.50', 'USD')).toBe(125_050)
+  })
+  test('three digits after it are thousands', () => {
+    expect(parseMoney('1.250', 'EUR')).toBe(125_000)
+    expect(parseMoney('1,250', 'USD')).toBe(125_000)
+    expect(parseMoney('100.000,00', 'EUR')).toBe(10_000_000)
+    expect(parseMoney('1.250.000', 'COP')).toBe(125_000_000)
+    expect(parseMoney('₹1,50,000.50', 'INR')).toBe(15_000_050) // Indian grouping
+    expect(parseMoney('5.000', 'JPY')).toBe(5_000)
+  })
+  test('a half-typed "1," is 1', () => {
+    expect(parseMoney('1,', 'USD')).toBe(100)
+    expect(parseMoney('12,', 'EUR')).toBe(1_200)
+    expect(parseMoney('12.', 'EUR')).toBe(1_200)
+  })
+  test('unclear input is refused, not guessed', () => {
+    for (const text of ['1,250,50', '1.250.50', '1.250,500', '1250,500', '0,125', '1,2,3', ',50', ','])
+      expect(parseMoney(text, 'EUR'), text).toBeUndefined()
+    // Yen has no decimals.
+    for (const text of ['5000,5', '5000,50', '5.000,50']) expect(parseMoney(text, 'JPY'), text).toBeUndefined()
+  })
+})
+
+describe('the amount in the field', () => {
+  afterEach(() => activate('en', { remember: false }))
+  test('uses the separator of the language and reads back as the same amount', async () => {
+    for (const [locale, text] of [
+      ['en', '1250.5'],
+      ['de', '1250,5'],
+      ['fr', '1250,5'],
+      ['es', '1250,5'],
+      ['pt-BR', '1250,5'],
+      ['ja', '1250.5'],
+    ] as const) {
+      await activate(locale, { remember: false })
+      expect(moneyText(125_050, 'EUR'), locale).toBe(text)
+      for (const cents of [1, 1_250, 38_050, 125_000, 100_000_000])
+        expect(parseMoney(moneyText(cents, 'EUR'), 'EUR'), locale).toBe(cents)
+    }
+  })
 })
 
 test('the typed amount stays when the currency changes: 350 is $350 in cents and ¥350 in yen', () => {
