@@ -66,6 +66,10 @@ export const contactImportHandlers: Record<string, Handler> = {
       written.set(contact.id, contact)
       byId.set(contact.id, contact)
       byPhone.set(contact.phone, contact)
+
+      const email = emailKey(contact.email)
+      const listedUnderThisEmail = email !== null && byEmail.get(email)?.id === contact.id
+      if (listedUnderThisEmail) byEmail.set(email, contact)
     }
     return { rows: { contacts: [...written.values()] }, data: counts }
   },
