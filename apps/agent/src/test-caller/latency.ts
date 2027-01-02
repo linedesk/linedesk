@@ -93,9 +93,13 @@ function onPickup(ctx: JobContext, counterpart: RemoteParticipant, pickedUp: (at
 /** Measures on the counterpart's audio and publishes the numbers on every change. */
 export function measureLatency(ctx: JobContext, counterpart: RemoteParticipant, session: voice.AgentSession | null) {
   // Over the phone the greeting is timed from pickup, not from when the call started ringing.
-  const ringing = isRinging(counterpart.attributes)
+  let ringing = isRinging(counterpart.attributes)
   const log = createLatencyLog(ringing ? null : Date.now())
-  if (ringing) onPickup(ctx, counterpart, log.pickedUp)
+  if (ringing)
+    onPickup(ctx, counterpart, atMs => {
+      log.pickedUp(atMs)
+      ringing = false
+    })
   const publish = () =>
     void ctx.room.localParticipant?.setAttributes({ [LATENCY_ATTRIBUTE]: JSON.stringify(log.sample) }).catch(() => {})
   session?.on(voice.AgentSessionEventTypes.AgentStateChanged, ({ oldState }) => {
@@ -104,6 +108,9 @@ export function measureLatency(ctx: JobContext, counterpart: RemoteParticipant, 
   const listen = async (stream: AsyncIterable<AudioFrame>) => {
     const onset = createOnsetDetector()
     for await (const frame of stream) {
+      // Ignore ringback before it reaches the onset detector: otherwise it may still be
+      // marked as speaking when the greeting begins shortly after pickup.
+      if (ringing) continue
       const now = Date.now()
       if (onset(rms(frame.data), now)) {
         log.businessStarted(now)
