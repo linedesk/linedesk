@@ -138,6 +138,8 @@ const INSTANCE_WIDE_FILES = [
   // Switches calendar tools on and off for the install (instance_settings).
   'test/calendar-connections.test.ts',
   'test/calendar-tools.test.ts',
+  // The sync reads the upcoming bookings of every workspace, and the file empties bookings.
+  'test/booking-sync.test.ts',
   // Counts public demo tokens and live demo calls across the install (demo-call.ts).
   'test/demo-call.test.ts',
   // Makes a server admin.

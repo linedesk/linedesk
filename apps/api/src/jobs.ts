@@ -90,6 +90,9 @@ export const CALL_ASSIGNED = 'call.assigned'
 const ASSIGNED_DELAY_SECONDS = 10
 /** The confirmation email to a caller who booked. */
 export const BOOKING_CONFIRM = 'booking.confirm'
+/** Every 15 minutes: upcoming bookings follow their calendar events (booking-sync.ts). */
+const BOOKINGS_SYNC = 'bookings.sync'
+const BOOKINGS_SYNC_CRON = '*/15 * * * *'
 /** How the assistant handled a finished call, judged by the language model (evaluations.ts). */
 export const CALL_EVALUATE = 'call.evaluate'
 export const MAIL_ANALYZE = 'mail.analyze'
@@ -305,6 +308,13 @@ async function runJobs(instance: PgBoss, env: Env) {
   await instance.work<{ bookingId: string }>(BOOKING_CONFIRM, async ([job]) =>
     sendBookingConfirmation(db, emailSender, job!.data.bookingId),
   )
+  await instance.schedule(BOOKINGS_SYNC, BOOKINGS_SYNC_CRON)
+  await instance.work(BOOKINGS_SYNC, async () => {
+    const result = await (await import('./booking-sync.ts')).syncBookings()
+    if (result.moved || result.cancelled)
+      console.log(`bookings: ${result.moved} moved and ${result.cancelled} cancelled in the calendar`)
+    return result
+  })
   // No language model set up: nothing to do, and no retry. A failed request (provider down) is retried.
   await instance.work<{ callId: string }>(CALL_EVALUATE, async ([job]) =>
     evaluateCall(db, job!.data.callId, await evaluationModel(db)),
@@ -605,6 +615,7 @@ async function startQueue(instance: PgBoss, env: Env): Promise<PgBoss> {
   await createSeatSyncQueues(instance)
   await instance.createQueue(WORKSPACE_DELETED_EMAIL, { retryLimit: 6, retryDelay: 60, retryBackoff: true })
   await instance.createQueue(BOOKING_CONFIRM, { retryLimit: 4, retryDelay: 60, retryBackoff: true })
+  await instance.createQueue(BOOKINGS_SYNC, { retryLimit: 0, expireInSeconds: 840 })
   await instance.createQueue(CALL_EVALUATE, { retryLimit: 2, retryDelay: 120, retryBackoff: true })
   await instance.createQueue(MAIL_ANALYZE, { retryLimit: 0, expireInSeconds: 1800 })
   await instance.createQueue(CALL_TRANSCRIBE, {
