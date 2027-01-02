@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import type { AdminWorkspace, UsageRow } from './api.ts'
 import { monthLabel, recentMonths } from './model.ts'
-import { Usage } from './Usage.tsx'
+import { Usage, UsageCard } from './Usage.tsx'
 
 const [month] = recentMonths(1)
 const workspaces = [{ id: 'a', name: 'Brightwater Plumbing & Heating' }] as AdminWorkspace[]
@@ -35,4 +35,24 @@ test('months on a time axis: the oldest on the left, the current month on the ve
   expect(at.every(i => i > 0)).toBe(true)
   expect(at[2]!).toBeLessThan(at[1]!)
   expect(at[1]!).toBeLessThan(at[0]!)
+})
+
+test('a failed usage request says so with Try again in the Usage card, not on the whole page', () => {
+  const failed = renderToStaticMarkup(
+    <UsageCard workspaces={workspaces} usage={null} error="Usage took too long" onRetry={() => {}} />,
+  )
+  expect(failed).toContain('role="alert"')
+  expect(failed).toContain('Usage by month could not be loaded.')
+  expect(failed).toContain('Usage took too long')
+  expect(failed).toContain('Try again')
+  const loaded = renderToStaticMarkup(
+    <UsageCard
+      workspaces={workspaces}
+      usage={{ usage: [row('a', null)], usageMonths: 12 }}
+      error={null}
+      onRetry={() => {}}
+    />,
+  )
+  expect(loaded).toContain('adm-usage')
+  expect(loaded).not.toContain('role="alert"')
 })
