@@ -170,7 +170,7 @@ const describeArgs = (args: Record<string, unknown>) =>
     .join(', ') || null
 
 /** Whether a step's label is a phone number the team calls back on (phoneCollector's default label, or one like it). */
-const isCallbackNumber = (label: string) =>
+export const isCallbackNumber = (label: string) =>
   /\b(phone|callback|call-back|number)\b/i.test(label) && !/account|zip|member|policy|order/i.test(label)
 
 /**

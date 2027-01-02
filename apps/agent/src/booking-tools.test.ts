@@ -601,3 +601,39 @@ test('a confirmed address goes with the booking also when the model leaves it ou
   await tools.book({ ...search, start: 's1', caller_name: 'Pat Lee', reason: 'Gas smell', address: null })
   expect(api.sent[1]![1]).toMatchObject({ address: '88 Northeast Fremont Street, Portland, OR' })
 })
+
+/** The agent supplies only a confirmed callback. Without one the API decides from caller ID. */
+async function bookingInput(log: CallLog, call: CallSession) {
+  const api = offering(() => ({ label: 'Tuesday', calendarName: 'Mike' }))
+  const tools = bookingTools(api, call, log)
+  await tools.findSlots(search)
+  expect(await tools.book({ ...search, start: 's1', reason: 'Water heater' })).toMatch(/^Booked:/)
+  return api.sent[1]![1]
+}
+
+test('withheld caller ID: the booking carries the number the caller confirmed', async () => {
+  const call = session()
+  const log = new CallLog(call)
+  log.recordConfirmedNumber('callback number', '+15035550177')
+  expect(await bookingInput(log, call)).toHaveProperty('callerPhone', '+15035550177')
+})
+
+test('the last callback correction wins, without changing caller ID or using an unrelated number', async () => {
+  const call = session()
+  call.contact = { ...call.contact!, phone: '+15035550142' }
+  const log = new CallLog(call)
+  log.recordConfirmedNumber('callback number', '+15035550177')
+  log.recordConfirmedNumber('mobile', '+15035550185')
+  log.recordConfirmedNumber('fax number', '+15035550198')
+  expect(await bookingInput(log, call)).toHaveProperty('callerPhone', '+15035550185')
+  expect(call.contact.phone).toBe('+15035550142')
+  expect(log.confirmedNumbers).toEqual(['+15035550177', '+15035550185', '+15035550198'])
+})
+
+test('an unrelated number and an unconfirmed guess do not replace the caller ID fallback', async () => {
+  const call = session()
+  const log = new CallLog(call)
+  log.recordConfirmedNumber('order number', '+15035550142')
+  log.details.push({ label: 'callback number', value: '+15035550177', confirmed: false })
+  expect(await bookingInput(log, call)).not.toHaveProperty('callerPhone')
+})
