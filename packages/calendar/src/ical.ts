@@ -118,22 +118,18 @@ function instantOf(wall: Wall, timeZone: string): number {
   }
 }
 
-/** An ISO 8601 duration as ms (P1D, PT1H30M, -PT15M; weeks too). */
-function durationMs(value: string): number | null {
+/** RFC 5545 3.3.6: add weeks and days on the local calendar before adding elapsed hours, minutes and seconds. */
+function durationOf(value: string) {
   const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(value.trim())
-  if (!m) return null
-  const [, sign, w, d, h, min, s] = m
-  const ms =
-    ((Number(w ?? 0) * 7 + Number(d ?? 0)) * 24 * 3600 +
-      Number(h ?? 0) * 3600 +
-      Number(min ?? 0) * 60 +
-      Number(s ?? 0)) *
-    1000
-  return sign === '-' ? -ms : ms
+  if (!m || m[1] === '-') return null
+  const [, , w, d, h, min, s] = m
+  const days = Number(w ?? 0) * 7 + Number(d ?? 0)
+  const ms = (Number(h ?? 0) * 3600 + Number(min ?? 0) * 60 + Number(s ?? 0)) * 1000
+  return { days, ms }
 }
 
 /** An event's own span: DTEND, else DURATION, else a day for an all-day event and nothing for a timed one. */
-function spanOf(event: VEvent, timeZone: string): { start: Wall; startMs: number; lengthMs: number } | null {
+function spanOf(event: VEvent, timeZone: string) {
   const dtstart = event.props.get('DTSTART')
   const start = dtstart && wallOf(dtstart)
   if (!start) return null
@@ -141,15 +137,23 @@ function spanOf(event: VEvent, timeZone: string): { start: Wall; startMs: number
   const dtend = event.props.get('DTEND')
   const end = dtend && wallOf(dtend)
   const duration = event.props.get('DURATION')
-  const lengthMs = end
-    ? instantOf(end, timeZone) - startMs
+  if (!Number.isFinite(startMs)) return null
+  // A DTEND fixes the elapsed length for the series. A DURATION can vary per occurrence (RFC 5545 3.8.5.3).
+  const span = end
+    ? { days: 0, ms: instantOf(end, timeZone) - startMs }
     : duration
-      ? (durationMs(duration.value) ?? 0)
-      : start.time
-        ? 0
-        : 86_400_000
-  if (!Number.isFinite(startMs) || !Number.isFinite(lengthMs)) return null
-  return { start, startMs, lengthMs: Math.max(0, lengthMs) }
+      ? durationOf(duration.value)
+      : { days: start.time ? 0 : 1, ms: 0 }
+  if (!span || !Number.isFinite(span.ms)) return null
+  const lengthOn = (date: string, instant: number) => {
+    if (!span.days) return Math.max(0, span.ms)
+    // Do not pass an unbounded DURATION to addDays or go beyond iCalendar's four-digit years.
+    if (span.days > daysBetween(date, '9999-12-31')) return Number.NaN
+    const end = instantOf({ ...start, date: addDays(date, span.days) }, timeZone)
+    return end - instant + span.ms
+  }
+  const lengthMs = lengthOn(start.date, startMs)
+  return Number.isFinite(lengthMs) ? { start, startMs, lengthMs, lengthOn } : null
 }
 
 /** Free time (TRANSP:TRANSPARENT) and cancelled events take no time. */
@@ -418,7 +422,7 @@ export function busyOf(
     for (const date of recurrenceDates(rule, span.start.date, fromDate, lastDate, budget)) {
       const startMs = instantOf({ ...span.start, date }, timeZone)
       if (excluded.has(startMs) || moved.has(startMs)) continue
-      add(startMs, span.lengthMs)
+      add(startMs, span.lengthOn(date, startMs))
     }
   }
   return out
