@@ -64,7 +64,9 @@ A test-caller agent calls the business; transcript, summary, pass/fail and laten
 
 On a live server, test with the three stages (`--pipeline three_stage`; over the phone, set the test business's assistant to three stages). OpenAI realtime models are costly: run `--pipeline realtime` only when you need to test them.
 
-`pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording]`
+`pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--json <file>]`
+
+- `--json <file>`: also save the scenario, mode, checks, caller latency and agent setup timings as JSON. Use a new output file, for example `pnpm --filter @linedesk/agent call-test callback-message --json report.json`. An existing path stops the command before it starts the call.
 
 - Default: both agents in one LiveKit room, no phone (cheap).
 - `--phone`: a real call over Telnyx from `CALL_TEST_FROM` to `CALL_TEST_TO` (run `setup-test-caller` once; a few cents).

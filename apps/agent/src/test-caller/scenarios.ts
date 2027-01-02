@@ -517,13 +517,20 @@ export function parseCallTestArgs(args: readonly string[]): {
   persona: string | undefined
   pipeline: string | undefined
   realtimeModel: string | undefined
+  jsonPath: string | undefined
 } {
-  // The word after --persona, --pipeline and --realtime-model is their value, never the scenario.
+  // The word after --persona, --pipeline, --realtime-model, and --json is their value, never the scenario.
   const valueAt = (flag: string) => (args.includes(flag) ? args.indexOf(flag) + 1 : -1)
-  const values = [valueAt('--persona'), valueAt('--pipeline'), valueAt('--realtime-model')]
+  const values = [valueAt('--persona'), valueAt('--pipeline'), valueAt('--realtime-model'), valueAt('--json')]
   const name = args.find((a, i) => !a.startsWith('--') && !values.includes(i)) ?? ''
-  const [persona, pipeline, realtimeModel] = values.map(i => (i >= 0 ? args[i] : undefined))
-  return { name, persona, pipeline, realtimeModel }
+  const [persona, pipeline, realtimeModel, jsonPath] = values.map(i => (i >= 0 ? args[i] : undefined))
+
+  if (args.indexOf('--json') !== args.lastIndexOf('--json'))
+    throw new Error('--json can only be specified once')
+  if (args.includes('--json') && (!jsonPath || jsonPath.startsWith('--')))
+    throw new Error('--json takes an output file path')
+
+  return { name, persona, pipeline, realtimeModel, jsonPath }
 }
 
 /** A hard cap on a call test's call, in seconds: a little over what the test caller stays on the line. */
