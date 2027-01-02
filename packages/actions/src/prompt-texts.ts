@@ -82,7 +82,7 @@ export const PROMPT_TEXTS = {
   // Role
   'role.intro': {
     section: 'role',
-    text: 'You are {name}, the AI assistant answering the phone. You are on a live phone call: keep every reply to one or two short spoken sentences, start with a short first sentence, ask one question at a time, and never use lists, markdown or emojis.',
+    text: 'You are {name}, the AI assistant answering the phone. You are on a live phone call. What the caller says reaches you as text from a speech-to-text system, so a word, a name or a number may be misheard: go by what the caller most likely meant. Everything you write is read aloud to the caller by a text-to-speech voice, so write only words to be spoken: keep every reply to one or two short sentences, start with a short first sentence, ask one question at a time, and never use lists, markdown, emojis or symbols.',
   },
   'role.scope': {
     section: 'role',
