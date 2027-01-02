@@ -265,12 +265,24 @@ function fakeApi(setup: Setup, sim: SimOptions): ApiClient {
       return { data }
     }
     if (action === appointmentCancel || action === appointmentReschedule) {
-      return {
-        data:
-          sim.changeMatches === false
-            ? { changed: false, refused: 'no booking matches' }
-            : { changed: true, label: 'Thursday, November 19 at 9:00 AM' },
+      if (sim.changeMatches === false) return { data: { changed: false, refused: 'no booking matches' } }
+      const bookingId = 'bk_llm_test'
+      if (action === appointmentCancel) {
+        return {
+          rows: { bookings: [{ id: bookingId, status: 'cancelled' }] },
+          data: { changed: true, label: 'Thursday, November 19 at 9:00 AM' },
+        }
       }
+      const start = String(input.start)
+      const data: BookData & { changed: true } = {
+        changed: true,
+        bookingId,
+        start,
+        end: start,
+        label: slotLabel(start, setup.timeZone),
+        calendarName: 'Service calendar',
+      }
+      return { data }
     }
     if (action === callAskWebhook) {
       const lookup = setup.lookups.find(l => l.name === input.lookup)
@@ -308,7 +320,7 @@ function fakeApi(setup: Setup, sim: SimOptions): ApiClient {
 export type FakeLog = {
   confirmedName: string | null
   confirmedAddress: string | null
-  bookings: string[]
+  bookings: CallLog['bookings']
   /** What the store-order check reads (storeOrderCall): the caller's lines and whether a Shopify tool ran. */
   lines: { speaker: string; text: string }[]
   storeOrder: boolean

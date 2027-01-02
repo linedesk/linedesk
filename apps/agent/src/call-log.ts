@@ -41,12 +41,21 @@ export function repeatFilter(now: () => number = Date.now) {
   }
 }
 
+export type ConfirmedBooking = {
+  bookingId: string
+  start: string
+  /** Unknown for an appointment made before this call. */
+  appointmentType?: string
+  /** As the assistant reads it ("Repair visit, Tuesday, November 17 at 9:00 AM"). */
+  description: string
+}
+
 export class CallLog {
   readonly lines: TranscriptLine[] = []
   readonly messages: string[] = []
   urgent = false
-  /** What the assistant booked on this call ("Repair visit, Tuesday, November 17 at 9:00 AM"). */
-  readonly bookings: string[] = []
+  /** The appointments booked or moved on this call that still stand. */
+  bookings: ConfirmedBooking[] = []
   /** The caller was put through to the on-call person (a warm transfer that connected). */
   transferred = false
   /** A transfer is ringing or the person is being briefed: the caller is on hold, so nobody asks them anything. */

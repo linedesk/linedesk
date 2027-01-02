@@ -134,8 +134,6 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
    * five in the morning in Portland); a key they copy, and a start nobody offered is never sent.
    */
   const offeredSlots = new Map<string, FindSlotsData['slots'][number]>()
-  /** What this call booked, by start. */
-  const bookedHere = new Map<string, string>()
   /** The zone find_slots read its times in: a start the model writes without a zone is a time of that zone. */
   let offeredZone = call.booking?.timeZone ?? 'America/New_York'
   const offeredStart = (given: string) => {
@@ -216,9 +214,9 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
     const start = offeredStart(args.start)
     if (!start) return notOffered()
     // Booked already on this call (the model sometimes books again after collecting more details).
-    const again = bookedHere.get(start)
+    const again = log.bookings.find(b => b.start === start)
     if (again)
-      return `That time is already booked on this call: ${again}. Do not book it again; tell the caller it is booked.`
+      return `That time is already booked on this call: ${again.description}. Do not book it again; tell the caller it is booked.`
     // A garbled spoken email made the whole booking fail: ask for it again, or book without it.
     // The address is the one the caller confirmed in the address step, never the model's: after a step paused for a
     // question, models booked a made-up one ("123 Maple Drive") and read it to the caller as booked (LIN-486).
@@ -242,9 +240,9 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
         call,
       )
       const booked = data as BookData
-      const what = `${typeName(args.appointment_type_id)}, ${booked.label}`
-      bookedHere.set(start, what)
-      log.bookings.push(what)
+      const appointmentType = typeName(args.appointment_type_id)
+      const what = `${appointmentType}, ${booked.label}`
+      log.bookings.push({ bookingId: booked.bookingId, start: booked.start, appointmentType, description: what })
       log.record(
         'system',
         log.words.t('call.event.booked', { what, calendar: booked.calendarName }),
@@ -295,11 +293,15 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
     if (!day || !('date' in day)) return notADay(day) ?? 'Ask the caller which day the appointment is on.'
     const which = { booking_date: day.date }
     try {
-      const { data } = await api.run(appointmentCancel, { ...described(which), readsRefusals: true }, call)
+      const { data, rows } = await api.run(appointmentCancel, { ...described(which), readsRefusals: true }, call)
       const no = declined(data)
       if (no) {
         log.record('system', log.words.t('call.event.cancelFailed'), appointmentCancel.name)
         return no
+      }
+      const cancelledBookingId = rows?.bookings?.[0]?.id
+      if (data?.changed === true && typeof cancelledBookingId === 'string') {
+        log.bookings = log.bookings.filter(booking => booking.bookingId !== cancelledBookingId)
       }
       log.record('system', log.words.t('call.event.cancelled'), appointmentCancel.name)
       const label = (data as { label?: string } | undefined)?.label
@@ -340,7 +342,12 @@ export function bookingTools(api: ApiClient, call: CallSession, log: CallLog) {
         return no
       }
       const moved = data as BookData
-      log.bookings.push(`moved to ${moved.label}`)
+      const appointmentType = log.bookings.find(b => b.bookingId === moved.bookingId)?.appointmentType
+      const description = appointmentType ? `${appointmentType}, ${moved.label}` : `moved to ${moved.label}`
+      log.bookings = [
+        ...log.bookings.filter(b => b.bookingId !== moved.bookingId),
+        { bookingId: moved.bookingId, start: moved.start, appointmentType, description },
+      ]
       log.record(
         'system',
         log.words.t('call.event.rescheduled', { when: moved.label, calendar: moved.calendarName }),
