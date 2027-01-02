@@ -21,7 +21,7 @@ import {
 } from '@linedesk/db'
 import type { UiLocale } from '@linedesk/i18n'
 import { localeForUser } from '@linedesk/i18n/server'
-import { and, asc, eq, gt, isNull } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, isNull, or } from 'drizzle-orm'
 import { isCallToken, verifyCallToken } from './agent-token.ts'
 import { actorForApiKey, isApiKey } from './api-keys.ts'
 import { actorForPersonalKey, isPersonalKey } from './personal-keys.ts'
@@ -34,6 +34,7 @@ import { impersonationEndsAt } from './impersonation-guard.ts'
 import {
   type AdminSecondFactor,
   adminSecondFactorGap,
+  adminSecondFactorRequired,
   passkeyConfirmed,
   passkeySignedIn,
 } from './admin-second-factor.ts'
@@ -331,7 +332,12 @@ export async function resolveCaller(
   // An instance admin gets instance:admin only in a session that passed the passkey check (admin-second-factor.ts).
   const secondFactorGap =
     !impersonation && isInstanceAdmin(account)
-      ? adminSecondFactorGap(account, session.session, await hasPasskey(account.id))
+      ? adminSecondFactorGap(
+          account,
+          session.session,
+          // Read only where the check is on: without it the answer changes nothing.
+          adminSecondFactorRequired() && (await hasPasskey(account.id)),
+        )
       : null
   // Ending their own agent setup links needs no passkey check (setupLink:end, agentSetup.revoke): taking access away is
   // never harder than granting it.
@@ -349,8 +355,7 @@ export async function resolveCaller(
   // A partner's owner also owns the partner bill: billing:manage in a client workspace on that bill, where they are an
   // admin (below, ownsBillOf), never account-wide (security review of #1109, M-1). Partner › Billing names the partner instead
   // (`partnerId`, run-action.ts), where partnerBillOf is the gate.
-  const partnerAccess = partnerHost ? null : await partnerCaller(account.id, account.email)
-  if (partnerAccess) extraPermissions.push('partner')
+  if (!partnerHost && (await hasPartnerAccess(account.id, account.email))) extraPermissions.push('partner')
   const extra = {
     sessionId: session.session.id,
     locale: localeForUser(account, headers.get('accept-language')),
@@ -377,8 +382,8 @@ export async function resolveCaller(
   // A person signed in as themselves manages their own account (personal keys); never while impersonating.
   const own: Permission[] = impersonation ? [] : ['account:own']
   // On a partner's address: only that partner's client workspaces, and nothing of the install's own address's.
-  const actor = partnerHost
-    ? await personActor(
+  const person = partnerHost
+    ? await personIn(
         account.id,
         session.session.activeOrganizationId ?? null,
         withoutMainOnlyPermissions(extraPermissions),
@@ -386,10 +391,12 @@ export async function resolveCaller(
         extra,
         partnerHost.partnerId,
       )
-    : await personActor(account.id, session.session.activeOrganizationId ?? null, extraPermissions, own, extra)
+    : await personIn(account.id, session.session.activeOrganizationId ?? null, extraPermissions, own, extra)
+  if (!person) return { missing: 'no_workspace' }
+  const { actor, billingAccountId } = person
   // Also while an admin is signed in as them: the bill's page as they see it; its writes follow the guard.
-  if (actor && (await ownsBillOf(actor))) actor.permissions = [...actor.permissions, 'billing:manage']
-  return actor ? { actor } : { missing: 'no_workspace' }
+  if (await ownsBillOf(actor, billingAccountId)) actor.permissions = [...actor.permissions, 'billing:manage']
+  return { actor }
 }
 
 /**
@@ -398,15 +405,15 @@ export async function resolveCaller(
  * who owns the bill reaches the billing actions, and each handler still asks managesBill. A session of theirs,
  * also an instance admin's support access (API keys, personal keys and setup links never come through here). A partner bill counts only
  * for the owner of that bill's partner (`partners.billing_account_id`), in a client workspace on that bill: nowhere
- * else, and never for the owner of another partner (security review of #1109, M-1; of #1235).
+ * else, and never for the owner of another partner (security review of #1109, M-1; of #1235). `billingAccountId` is the
+ * workspace's bill (null: on none, nothing to read).
  */
-async function ownsBillOf(actor: Actor): Promise<boolean> {
-  if (!actor.workspaceId || actor.workspaceDisabled || actor.permissions.includes('billing:manage')) return false
+async function ownsBillOf(actor: Actor, billingAccountId: string | null): Promise<boolean> {
+  if (!billingAccountId || actor.workspaceDisabled || actor.permissions.includes('billing:manage')) return false
   const [row] = await db
     .select({ id: billing_accounts.id, kind: billing_accounts.kind })
-    .from(organization)
-    .innerJoin(billing_accounts, eq(billing_accounts.id, organization.billingAccountId))
-    .where(and(eq(organization.id, actor.workspaceId), eq(billing_accounts.owner_user_id, actor.actorId)))
+    .from(billing_accounts)
+    .where(and(eq(billing_accounts.id, billingAccountId), eq(billing_accounts.owner_user_id, actor.actorId)))
   if (!row) return false
   if (row.kind !== 'partner') return true
   const [owner] = await db
@@ -424,18 +431,13 @@ async function ownsBillOf(actor: Actor): Promise<boolean> {
   return !!owner
 }
 
-/**
- * On a partner team (`owner` when they own any partner, else `member`), or holding an open invitation to one for their
- * address (`invited`); null otherwise.
- */
-async function partnerCaller(userId: string, email: string): Promise<'owner' | 'member' | 'invited' | null> {
-  const teams = await db
-    .select({ role: partner_members.role })
+/** Whether the person is on a partner team, or holds an open invitation to one for their address. One query. */
+async function hasPartnerAccess(userId: string, email: string): Promise<boolean> {
+  const onTeam = db
+    .select({ id: partner_members.partner_id })
     .from(partner_members)
     .where(eq(partner_members.user_id, userId))
-  if (teams.some(t => t.role === 'owner')) return 'owner'
-  if (teams.length) return 'member'
-  const [invited] = await db
+  const invited = db
     .select({ id: partner_invitations.id })
     .from(partner_invitations)
     .where(
@@ -446,8 +448,11 @@ async function partnerCaller(userId: string, email: string): Promise<'owner' | '
         gt(partner_invitations.expires_at, new Date().toISOString()),
       ),
     )
-    .limit(1)
-  return invited ? 'invited' : null
+  const [row] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.id, userId), or(exists(onTeam), exists(invited))))
+  return !!row
 }
 
 /**
@@ -456,7 +461,12 @@ async function partnerCaller(userId: string, email: string): Promise<'owner' | '
  * `extraPermissions` gives them something to do (an instance admin, an impersonation), else null. Sessions and
  * personal keys (personal-keys.ts) both come through here, so a key is exactly its maker.
  */
-export async function personActor(
+export async function personActor(...args: Parameters<typeof personIn>): Promise<Actor | null> {
+  return (await personIn(...args))?.actor ?? null
+}
+
+/** personActor, with the bill of the workspace they are in (null: on none, or in no workspace). */
+async function personIn(
   userId: string,
   preferred: string | null,
   extraPermissions: readonly Permission[],
@@ -464,40 +474,42 @@ export async function personActor(
   extra: Partial<Actor>,
   // Only this partner's client workspaces (a session on its own address, host-sessions.ts): none of them, no actor.
   onlyPartner?: string,
-): Promise<Actor | null> {
-  const memberships = onlyPartner
-    ? await db
-        .select({ organizationId: member.organizationId, role: member.role })
-        .from(member)
-        .innerJoin(organization, eq(organization.id, member.organizationId))
-        .where(and(eq(member.userId, userId), eq(organization.partnerId, onlyPartner)))
-        .orderBy(asc(member.createdAt))
-    : await db.select().from(member).where(eq(member.userId, userId)).orderBy(asc(member.createdAt))
+): Promise<{ actor: Actor; billingAccountId: string | null } | null> {
+  const memberships = await db
+    .select({
+      organizationId: member.organizationId,
+      role: member.role,
+      disabledAt: organization.disabledAt,
+      billingAccountId: organization.billingAccountId,
+    })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(and(eq(member.userId, userId), onlyPartner ? eq(organization.partnerId, onlyPartner) : undefined))
+    .orderBy(asc(member.createdAt))
   const m = memberships.find(x => x.organizationId === preferred) ?? memberships[0]
   if (!m && onlyPartner) return null
   // An instance admin can use the admin area before they belong to a workspace, and an impersonation can be ended; everyone else needs one.
-  if (!m)
-    return extraPermissions.length || extra.adminSecondFactor
-      ? { actorId: userId, role: 'member', workspaceId: null, permissions: [...extraPermissions, ...own], ...extra }
-      : null
-  const workspaceId = m.organizationId
+  if (!m) {
+    if (!extraPermissions.length && !extra.adminSecondFactor) return null
+    const permissions = [...extraPermissions, ...own]
+    return {
+      actor: { actorId: userId, role: 'member', workspaceId: null, permissions, ...extra },
+      billingAccountId: null,
+    }
+  }
+  const { organizationId: workspaceId, billingAccountId } = m
   // Only a team role maps to its permissions: a membership row with any other role ("agent", a typo) is a plain member.
   const role: Role = (teamRoles as readonly string[]).includes(m.role) ? (m.role as Role) : 'member'
-  const [workspace] = await db
-    .select({ disabledAt: organization.disabledAt })
-    .from(organization)
-    .where(eq(organization.id, workspaceId))
-  if (workspace?.disabledAt) {
-    const permissions = [...readOnly(rolePermissions[role]), ...extraPermissions, ...own]
-    return { actorId: userId, role, workspaceId, permissions, workspaceDisabled: true, ...extra }
-  }
-  return {
+  const granted = m.disabledAt ? readOnly(rolePermissions[role]) : rolePermissions[role]
+  const actor: Actor = {
     actorId: userId,
     role,
     workspaceId,
-    permissions: [...rolePermissions[role], ...extraPermissions, ...own],
+    permissions: [...granted, ...extraPermissions, ...own],
+    ...(m.disabledAt ? { workspaceDisabled: true as const } : {}),
     ...extra,
   }
+  return { actor, billingAccountId }
 }
 
 /**

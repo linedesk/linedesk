@@ -97,6 +97,11 @@ export async function billingState(tx: Tx, env: Env = serverEnv()): Promise<Bill
   return { on, inEffect: on && usable && guardsOk ? 'stripe' : 'none', connected: !!keys, mode, liveAllowed, guardsOk }
 }
 
+/** Whether this install bills its workspaces now. While the switch is off that is one query: no Stripe key is read. */
+export async function billingInEffect(tx: Tx): Promise<boolean> {
+  return (await billingSwitchOn(tx)) && (await billingState(tx)).inEffect === 'stripe'
+}
+
 /**
  * The billing provider in effect: `none` unless billing is on with usable Stripe keys. The Stripe SDK is loaded only
  * then (@linedesk/billing imports it lazily).
@@ -223,7 +228,8 @@ async function connectedAccount(tx: Tx): Promise<Binding> {
   } catch {
     throw new Reject('Stripe did not confirm the account. Test the keys under Providers › Billing, then try again.')
   }
-  if (!id) throw new Reject('Stripe did not confirm the account. Test the keys under Providers › Billing, then try again.')
+  if (!id)
+    throw new Reject('Stripe did not confirm the account. Test the keys under Providers › Billing, then try again.')
   return { id, mode }
 }
 

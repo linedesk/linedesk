@@ -30,7 +30,7 @@ import {
 } from '@linedesk/actions'
 import { instance_settings, phone_numbers, type Tx } from '@linedesk/db'
 import { TelephonyError, type OwnedNumber, type TelephonyProvider } from '@linedesk/telephony'
-import { and, eq, like, sql } from 'drizzle-orm'
+import { and, eq, inArray, like, sql } from 'drizzle-orm'
 import type { Handler } from './handler-context.ts'
 import { telephonyProvider } from './provider-settings.ts'
 
@@ -57,8 +57,12 @@ export const NUMBERS_BEING_SET_UP = english.t('server.api.numbersBeingSetUp')
 
 async function setting(tx: Reader): Promise<Setting> {
   const [row] = await tx.select().from(instance_settings).where(eq(instance_settings.key, KEY))
+  return parseSetting(row?.value)
+}
+
+function parseSetting(raw: string | undefined): Setting {
   try {
-    const value = row ? (JSON.parse(row.value) as Partial<Setting>) : {}
+    const value = raw ? (JSON.parse(raw) as Partial<Setting>) : {}
     const codes = Array.isArray(value.areaCodes) ? value.areaCodes.filter(c => /^[1-9]\d{1,4}$/.test(String(c))) : []
     return {
       on: value.on === true,
@@ -73,8 +77,12 @@ async function setting(tx: Reader): Promise<Setting> {
 
 async function foundArea(tx: Reader): Promise<Found | null> {
   const [row] = await tx.select().from(instance_settings).where(eq(instance_settings.key, AREA_KEY))
+  return parseFound(row?.value)
+}
+
+function parseFound(raw: string | undefined): Found | null {
   try {
-    const value = row ? (JSON.parse(row.value) as Partial<Found>) : null
+    const value = raw ? (JSON.parse(raw) as Partial<Found>) : null
     if (!value || typeof value.groupId !== 'string' || !/^[1-9]\d{1,4}$/.test(String(value.areaCode))) return null
     return { groupId: value.groupId, areaCode: String(value.areaCode), city: String(value.city ?? '') }
   } catch {
@@ -97,8 +105,7 @@ async function storeFoundArea(tx: Writer, found: Found | null, now: string) {
 }
 
 /** The area codes offered for a local number: the one of the group's address, else the saved ones. */
-async function offeredAreaCodes(tx: Reader, s: Setting): Promise<{ areaCodes: string[]; city: string | null }> {
-  const found = await foundArea(tx)
+function offeredAreaCodes(s: Setting, found: Found | null): { areaCodes: string[]; city: string | null } {
   if (found && s.requirementGroupId && found.groupId === s.requirementGroupId)
     return { areaCodes: [found.areaCode], city: found.city }
   return { areaCodes: s.areaCodes, city: null }
@@ -115,7 +122,7 @@ export async function heldNumbersCount(tx: Reader): Promise<number> {
 
 export async function germanNumbersData(tx: Reader): Promise<GermanNumbersData> {
   const s = await setting(tx)
-  const offered = await offeredAreaCodes(tx, s)
+  const offered = offeredAreaCodes(s, await foundArea(tx))
   return {
     ...s,
     areaCodes: offered.areaCodes,
@@ -279,14 +286,19 @@ export async function numberBuyOffers(
 ): Promise<BuyOffer[]> {
   const offers = [...BASE_BUY_OFFERS]
   if (account !== 'install') return offers
-  const s = await setting(tx)
+  const rows = await tx
+    .select()
+    .from(instance_settings)
+    .where(inArray(instance_settings.key, [KEY, AREA_KEY]))
+  const s = parseSetting(rows.find(r => r.key === KEY)?.value)
+  const found = parseFound(rows.find(r => r.key === AREA_KEY)?.value)
   const carrierCan = provider === 'telnyx' || provider === 'dev'
   return [
     ...offers,
     {
       country: 'DE',
       numberType: s.numberType,
-      areaCodes: s.numberType === 'local' ? (await offeredAreaCodes(tx, s)).areaCodes : [],
+      areaCodes: s.numberType === 'local' ? offeredAreaCodes(s, found).areaCodes : [],
       ready: s.on && carrierCan && !!s.requirementGroupId,
     },
   ]

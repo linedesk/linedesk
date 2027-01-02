@@ -153,15 +153,6 @@ async function partnerOfWorkspace(
   return row ?? null
 }
 
-/** Whether the workspace belongs to a partner (no Linedesk star prompt there, star-prompt.ts). */
-export async function hasPartner(workspaceId: string, tx: Tx | typeof db = db): Promise<boolean> {
-  const [row] = await tx
-    .select({ partnerId: organization.partnerId })
-    .from(organization)
-    .where(eq(organization.id, workspaceId))
-  return !!row?.partnerId
-}
-
 async function onTeam(tx: Tx | typeof db, partnerId: string, userId: string): Promise<boolean> {
   const [row] = await tx
     .select({ role: partner_members.role })

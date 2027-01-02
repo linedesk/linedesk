@@ -158,6 +158,9 @@ const activeKey = (category: ProviderCategory) => `active_provider.${category}`
 const isProvider = (name: string | undefined): name is ProviderName =>
   !!name && (providerNames as string[]).includes(name)
 const isOptional = (provider: ProviderName, field: string) => !!providerSpec(provider).fields[field]?.optional
+/** Whether a provider has every field it needs. */
+const isSetUp = (provider: ProviderName, config: ProviderConfig) =>
+  Object.keys(providerSpec(provider).fields).every(field => config[field] || isOptional(provider, field))
 
 const chosenFor = (category: ProviderCategory, value: string | undefined): ProviderName | null =>
   isProvider(value) && providerSpec(value).category === category ? value : null
@@ -207,24 +210,25 @@ const autoPicks = (category: ProviderCategory) => category !== 'recording'
  */
 export async function activeProvider(tx: Tx, category: ProviderCategory, env: Env = serverEnv()) {
   const named = (await chosenProvider(tx, category)) ?? providerFromEnv(category, env)
-  for (const provider of named ? [named] : autoPicks(category) ? providersIn(category) : []) {
-    const config = await resolveProvider(tx, provider, env)
-    if (Object.keys(providerSpec(provider).fields).every(field => config[field] || isOptional(provider, field))) {
-      return { provider, config }
-    }
+  if (named) {
+    const config = await resolveProvider(tx, named, env)
+    return isSetUp(named, config) ? { provider: named, config } : null
+  }
+  if (!autoPicks(category)) return null
+  const { rows, links } = await storedProviderValues(tx)
+  for (const provider of providersIn(category)) {
+    const config = configOf(provider, rows, links.get(provider) ?? null, env)
+    if (isSetUp(provider, config)) return { provider, config }
   }
   return null
 }
 
 /** Every provider of a category that has all its needed fields, with its config, in registry order. */
 export async function setUpProviders(tx: Tx, category: ProviderCategory, env: Env = serverEnv()) {
-  const ready: { provider: ProviderName; config: ProviderConfig }[] = []
-  for (const provider of providersIn(category)) {
-    const config = await resolveProvider(tx, provider, env)
-    if (Object.keys(providerSpec(provider).fields).every(field => config[field] || isOptional(provider, field)))
-      ready.push({ provider, config })
-  }
-  return ready
+  const { rows, links } = await storedProviderValues(tx)
+  return providersIn(category)
+    .map(provider => ({ provider, config: configOf(provider, rows, links.get(provider) ?? null, env) }))
+    .filter(({ provider, config }) => isSetUp(provider, config))
 }
 
 /**
