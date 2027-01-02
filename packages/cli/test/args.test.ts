@@ -31,6 +31,16 @@ describe('actionInput', () => {
     const { options } = parseArgs(['--phone', '5035550100', '--count', '3'])
     expect(actionInput(options, new Set(['phone']))).toEqual({ phone: '5035550100', count: 3 })
   })
+  it('keeps a field that takes text or null as text, and still reads null and a quoted string', () => {
+    const { options } = parseArgs(['--note', '12345', '--company', 'true', '--email', 'null', '--name', '"Mike"'])
+    const nullable = new Set(['note', 'company', 'email', 'name'])
+    expect(actionInput(options, new Set(), nullable)).toEqual({
+      note: '12345',
+      company: 'true',
+      email: null,
+      name: 'Mike',
+    })
+  })
   it('refuses field names that would reach the prototype', () => {
     expect(() => actionInput(parseArgs(['--__proto__.x', '1']).options)).toThrow(/not a field name/)
   })
