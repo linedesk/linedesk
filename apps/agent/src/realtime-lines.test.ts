@@ -72,10 +72,23 @@ test('after the last line of a call the replies stay off and nothing is answered
   expect(deps.answer).not.toHaveBeenCalled()
 })
 
-test('the replies come back on even when playing fails', async () => {
+test('a failed play restores replies without adding words the caller never heard', async () => {
   const { say, events } = speakerWith({ play: vi.fn(async () => Promise.reject(new Error('room closed'))) })
   await expect(say('Are you still there?')).rejects.toThrow('room closed')
-  expect(events.at(-1)).toEqual({ replies: true })
+  expect(events).toEqual([{ replies: false }, { replies: true }])
+})
+
+test('replies come back on even when sending the played line to the model fails', async () => {
+  const events: object[] = []
+  const model = {
+    sendEvent(event: object) {
+      if ('type' in event && event.type === 'conversation.item.create') throw new Error('item failed')
+      events.push(event)
+    },
+  }
+  const { say } = speakerWith({ model: () => model })
+  await expect(say('Are you still there?')).rejects.toThrow('item failed')
+  expect(events).toEqual([{ replies: false }, { replies: true }])
 })
 
 test('when the line cannot be made the model is asked to say it, as before', async () => {

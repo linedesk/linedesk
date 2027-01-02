@@ -86,8 +86,8 @@ export function realtimeLineSpeaker(deps: RealtimeLineDeps): SayFixedLine {
     const turnsBefore = deps.callerTurns()
     try {
       await deps.play(text, audio, allowInterruptions)
-    } finally {
       model.sendEvent(lineItemEvent(text))
+    } finally {
       if (!last) {
         model.sendEvent(deps.repliesEvent(true))
         if (deps.callerTurns() !== turnsBefore) deps.answer()
