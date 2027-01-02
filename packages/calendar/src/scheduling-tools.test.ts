@@ -172,7 +172,11 @@ function fakeCalCom(fault?: Fault) {
 const API = 'https://api.calendly.com'
 function fakeCalendly(
   fault?: Fault,
-  { requiredSelect = false, location = { kind: 'physical', location: '12 Oak St, Portland' } as Json } = {},
+  {
+    requiredSelect = false,
+    location = { kind: 'physical', location: '12 Oak St, Portland' } as Json,
+    poolingType = null as string | null,
+  } = {},
 ) {
   const events = new Map<
     string,
@@ -194,7 +198,7 @@ function fakeCalendly(
       name: 'Repair visit',
       duration: 60,
       active: true,
-      pooling_type: null,
+      pooling_type: poolingType,
       locations: location ? [location] : null,
       custom_questions: [
         { name: 'What do you need help with?', type: 'text', position: 0, enabled: true, required: true },
@@ -271,6 +275,17 @@ function fakeCalendly(
           q => q.required && !s.body.questions_and_answers?.some((a: Json) => a.question === q.name),
         )
         if (missing) return json({ title: 'Invalid Argument', message: `Missing answer: ${missing.name}` }, 400)
+        if (t.pooling_type === 'round_robin' && s.body.location)
+          return json({ title: 'Invalid Argument', message: 'Location is not allowed for round robin event types.' }, 400)
+        if (s.body.location && t.locations?.length && !t.locations.some(l => l.kind === s.body.location.kind))
+          return json(
+            { title: 'Invalid Argument', message: 'Specified location kind is not configured for this event type.' },
+            400,
+          )
+        const readType =
+          ({ zoom_conference: 'zoom', gotomeeting_conference: 'gotomeeting' } as Record<string, string>)[
+            s.body.location?.kind
+          ] ?? s.body.location?.kind
         const uuid = `EV${next++}`
         const ev = {
           uri: `${API}/scheduled_events/${uuid}`,
@@ -278,7 +293,7 @@ function fakeCalendly(
           start_time: s.body.start_time,
           end_time: new Date(Date.parse(s.body.start_time) + t.duration * 60_000).toISOString(),
           status: 'active',
-          location: s.body.location ? { type: s.body.location.kind, location: s.body.location.location } : null,
+          location: s.body.location ? { type: readType, location: s.body.location.location } : null,
           invitee: { ...s.body.invitee, questions_and_answers: s.body.questions_and_answers, status: 'active' },
         }
         events.set(ev.uri, ev)
@@ -616,6 +631,49 @@ describe('calendly specifics', () => {
       questions_and_answers: [{ question: 'What do you need help with?', answer: 'Leak', position: 0 }],
     })
     expect(events.get(moved!.id)!.location).toEqual({ type: 'physical', location: '12 Oak St, Portland' })
+    expect(events.get(id)!.status).toBe('canceled')
+  })
+
+  test('a move translates Zoom and GoToMeeting read location types back to booking kinds', async () => {
+    for (const [kind, readType] of [
+      ['zoom_conference', 'zoom'],
+      ['gotomeeting_conference', 'gotomeeting'],
+    ] as const) {
+      const { provider, events, typeUri, seen } = make({ location: { kind } })
+      const { id } = await provider.createEvent(typeUri, {
+        title: 'x',
+        description: 'Leak',
+        start: '2030-01-07T17:00:00.000Z',
+        end: '2030-01-07T18:00:00.000Z',
+        attendee: { name: 'Sam Patel', email: 'sam@brightwater.example' },
+      })
+      expect(events.get(id)!.location).toMatchObject({ type: readType })
+      const moved = await provider.updateEvent(typeUri, id, { start: '2030-01-09T17:00:00.000Z' })
+      const inviteePosts = seen.filter(s => s.method === 'POST' && s.url.pathname === '/invitees')
+      expect(inviteePosts.at(-1)!.body.location).toEqual({ kind })
+      expect(events.get(moved!.id)!.status).toBe('active')
+      expect(events.get(id)!.status).toBe('canceled')
+    }
+  })
+
+  test('a move on a round-robin event type omits location', async () => {
+    const { provider, events, typeUri, seen } = make({
+      poolingType: 'round_robin',
+      location: { kind: 'zoom_conference' },
+    })
+    const { id } = await provider.createEvent(typeUri, {
+      title: 'x',
+      description: 'Leak',
+      start: '2030-01-07T17:00:00.000Z',
+      end: '2030-01-07T18:00:00.000Z',
+      attendee: { name: 'Sam Patel', email: 'sam@brightwater.example' },
+    })
+    // Calendly assigns a location to the scheduled event even though POST /invitees omits it.
+    events.get(id)!.location = { type: 'zoom' }
+    const moved = await provider.updateEvent(typeUri, id, { start: '2030-01-09T17:00:00.000Z' })
+    const inviteePosts = seen.filter(s => s.method === 'POST' && s.url.pathname === '/invitees')
+    expect(inviteePosts.at(-1)!.body.location).toBeUndefined()
+    expect(events.get(moved!.id)!.status).toBe('active')
     expect(events.get(id)!.status).toBe('canceled')
   })
 
