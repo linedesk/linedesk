@@ -177,6 +177,7 @@ import {
   type Handler,
   type HandlerCtx,
   lockCall,
+  lockContactMergeShared,
   notFound,
   type Preparer,
   Forbidden,
@@ -758,18 +759,26 @@ async function liveBilledCallInRoom(tx: Tx, workspace_id: string, room: string) 
 
 /** The contact with this number: found (a merged one's survivor, a deleted one restored) or created. */
 async function callerContact(tx: Tx, workspace_id: string, phone: string, source: 'phone' | 'test' | 'simulated') {
+  await lockContactMergeShared(tx, workspace_id)
   let [contact] = await tx
     .select()
     .from(contacts)
     .where(and(eq(contacts.workspace_id, workspace_id), eq(contacts.phone, phone)))
-  // A number of a contact that was merged into another one belongs to that one now.
-  if (contact?.merged_into)
-    [contact] = await tx
+  // A number of a contact that was merged into another one belongs to the surviving contact.
+  const seen = new Set<string>()
+  while (contact?.merged_into) {
+    if (seen.has(contact.id)) {
+      contact = undefined
+      break
+    }
+    seen.add(contact.id)
+    ;[contact] = await tx
       .select()
       .from(contacts)
       .where(and(eq(contacts.workspace_id, workspace_id), eq(contacts.id, contact.merged_into)))
-  // A deleted contact who calls again is back in Contacts.
-  if (contact?.deleted_at)
+  }
+  // A deleted contact who calls again is back in Contacts (a merged contact is never revived).
+  if (contact?.deleted_at && !contact.merged_into)
     [contact] = await tx.update(contacts).set({ deleted_at: null }).where(eq(contacts.id, contact.id)).returning()
   if (contact) return { row: contact, isNew: false }
   const name = source === 'test' ? testCallContact.name : null
@@ -1472,6 +1481,7 @@ const handlers: Record<string, Handler> = {
 
   'contact.create': async ({ tx, actor }, input) => {
     if (!actor.workspaceId) throw Reject.t('server.api.noWorkspace')
+    await lockContactMergeShared(tx, actor.workspaceId)
     const [existing] = await tx
       .select()
       .from(contacts)

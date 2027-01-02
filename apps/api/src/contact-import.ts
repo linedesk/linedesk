@@ -8,7 +8,7 @@ import type { ContactImportData } from '@linedesk/actions'
 import { contacts } from '@linedesk/db'
 import type { Contact } from '@linedesk/db/types'
 import { eq } from 'drizzle-orm'
-import { type Handler, Reject } from './handler-context.ts'
+import { type Handler, lockContactMergeShared, Reject } from './handler-context.ts'
 
 type ImportRow = { phone: string; name?: string; company?: string; email?: string; address?: string; note?: string }
 const FIELDS = ['name', 'company', 'email', 'address', 'note'] as const
@@ -24,10 +24,22 @@ function fillEmpty(contact: Contact, row: ImportRow) {
   return fill
 }
 
+function resolveMerged(byId: Map<string, Contact>, contact: Contact | undefined): Contact | undefined {
+  const seen = new Set<string>()
+  let current = contact
+  while (current?.merged_into) {
+    if (seen.has(current.id)) return undefined
+    seen.add(current.id)
+    current = byId.get(current.merged_into)
+  }
+  return current
+}
+
 export const contactImportHandlers: Record<string, Handler> = {
   'contact.import': async ({ tx, actor }, input: { rows: ImportRow[] }) => {
     const workspace_id = actor.workspaceId
     if (!workspace_id) throw Reject.t('server.api.noWorkspace')
+    await lockContactMergeShared(tx, workspace_id)
     const all = await tx.select().from(contacts).where(eq(contacts.workspace_id, workspace_id))
     const byId = new Map(all.map(c => [c.id, c]))
     const byPhone = new Map(all.map(c => [c.phone, c]))
@@ -36,7 +48,7 @@ export const contactImportHandlers: Record<string, Handler> = {
     const written = new Map<string, Contact>()
     for (const row of input.rows) {
       const numbered = byPhone.get(row.phone)
-      const samePhone = numbered?.merged_into ? byId.get(numbered.merged_into) : numbered
+      const samePhone = resolveMerged(byId, numbered)
       if (samePhone?.deleted_at) {
         counts.skipped++
         continue
@@ -48,7 +60,11 @@ export const contactImportHandlers: Record<string, Handler> = {
           counts.unchanged++
           continue
         }
-        const [updated] = await tx.update(contacts).set({ ...fill, ...(fill.name && { name_source: 'member' as const }) }).where(eq(contacts.id, match.id)).returning()
+        const [updated] = await tx
+          .update(contacts)
+          .set({ ...fill, ...(fill.name && { name_source: 'member' as const }) })
+          .where(eq(contacts.id, match.id))
+          .returning()
         counts.updated++
         remember(updated!)
         continue

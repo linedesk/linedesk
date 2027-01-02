@@ -2,7 +2,7 @@
 // old number still leading to it.
 import { contacts } from '@linedesk/db'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { db } from '../src/db.ts'
+import { db, pool } from '../src/db.ts'
 import {
   act,
   addMember,
@@ -101,5 +101,208 @@ describe('contact.merge', () => {
       status: 409,
       body: { error: 'pick two different contacts' },
     })
+  })
+
+  test('concurrent overlapping merges never leave a multi-hop chain or revive a deleted contact', async () => {
+    for (let i = 0; i < 10; i++) {
+      const a = await newContact(ws, { name: `A-${i}` })
+      const b = await newContact(ws, { name: `B-${i}` })
+      const c = await newContact(ws, { name: `C-${i}` })
+      const callB = await act(agent(), 'call.start', { from: b.phone, to: ws.number })
+      const callC = await act(agent(), 'call.start', { from: c.phone, to: ws.number })
+
+      const [ab, bc] = await Promise.all([
+        act(ws.owner, 'contact.merge', { keepId: a.id, mergeId: b.id }),
+        act(ws.owner, 'contact.merge', { keepId: b.id, mergeId: c.id }),
+      ])
+
+      expect(ab.status).toBe(200)
+      expect([200, 409]).toContain(bc.status)
+
+      const aRow = await getContact(a.id)
+      const bRow = await getContact(b.id)
+      const cRow = await getContact(c.id)
+      expect(aRow).toMatchObject({ deleted_at: null, merged_into: null })
+      expect(bRow).toMatchObject({ merged_into: a.id, deleted_at: expect.any(String) })
+      expect((await getCall(callB.body.data.callId))!.contact_id).toBe(a.id)
+
+      if (bc.status === 200) {
+        expect(cRow).toMatchObject({ merged_into: a.id, deleted_at: expect.any(String) })
+        expect((await getCall(callC.body.data.callId))!.contact_id).toBe(a.id)
+        const nextCall = await act(agent(), 'call.start', { from: c.phone, to: ws.number })
+        expect(nextCall.body.data.contact.id).toBe(a.id)
+      } else {
+        expect(bc.body).toMatchObject({ ok: false, error: 'contact not found' })
+        expect(cRow).toMatchObject({ deleted_at: null, merged_into: null })
+        expect((await getCall(callC.body.data.callId))!.contact_id).toBe(c.id)
+        const nextCall = await act(agent(), 'call.start', { from: c.phone, to: ws.number })
+        expect(nextCall.body.data.contact.id).toBe(c.id)
+      }
+
+      // Deleted intermediate contact B must never be revived.
+      expect((await getContact(b.id))!.deleted_at).not.toBeNull()
+    }
+  })
+
+  test('concurrent opposite-direction merges keep one survivor and reject the other', async () => {
+    const a = await newContact(ws, { name: 'Alpha' })
+    const b = await newContact(ws, { name: 'Beta' })
+    const callA = await act(agent(), 'call.start', { from: a.phone, to: ws.number })
+    const callB = await act(agent(), 'call.start', { from: b.phone, to: ws.number })
+
+    const [ab, ba] = await Promise.all([
+      act(ws.owner, 'contact.merge', { keepId: a.id, mergeId: b.id }),
+      act(ws.owner, 'contact.merge', { keepId: b.id, mergeId: a.id }),
+    ])
+
+    const ok = [ab, ba].filter(r => r.status === 200)
+    const rejected = [ab, ba].filter(r => r.status === 409)
+    expect(ok).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0]!.body).toMatchObject({ ok: false, error: 'contact not found' })
+
+    const survivorId = ab.status === 200 ? a.id : b.id
+    const mergedId = ab.status === 200 ? b.id : a.id
+    expect(await getContact(survivorId)).toMatchObject({ deleted_at: null, merged_into: null })
+    expect(await getContact(mergedId)).toMatchObject({ merged_into: survivorId, deleted_at: expect.any(String) })
+    expect((await getCall(callA.body.data.callId))!.contact_id).toBe(survivorId)
+    expect((await getCall(callB.body.data.callId))!.contact_id).toBe(survivorId)
+  })
+
+  test('concurrent merges into the same survivor preserve blocked_at from both', async () => {
+    for (let i = 0; i < 5; i++) {
+      const a = await newContact(ws, { name: `Keep-${i}` })
+      const b = await newContact(ws, { name: `Blocked-${i}`, blocked_at: new Date().toISOString() })
+      const c = await newContact(ws, { name: `Other-${i}` })
+
+      const [ab, ac] = await Promise.all([
+        act(ws.owner, 'contact.merge', { keepId: a.id, mergeId: b.id }),
+        act(ws.owner, 'contact.merge', { keepId: a.id, mergeId: c.id }),
+      ])
+
+      expect(ab.status).toBe(200)
+      expect(ac.status).toBe(200)
+      expect((await getContact(a.id))!.blocked_at).not.toBeNull()
+      expect(await getContact(b.id)).toMatchObject({ merged_into: a.id, deleted_at: expect.any(String) })
+      expect(await getContact(c.id)).toMatchObject({ merged_into: a.id, deleted_at: expect.any(String) })
+    }
+  })
+
+  test('concurrent merge and incoming call never leaves a call on or revives the merged contact', async () => {
+    for (let i = 0; i < 5; i++) {
+      const a = await newContact(ws, { name: `KeepCall-${i}` })
+      const b = await newContact(ws, { name: `MergeCall-${i}` })
+      const c = await newContact(ws, { name: `PrevMerged-${i}` })
+      await act(ws.owner, 'contact.merge', { keepId: b.id, mergeId: c.id })
+
+      const [mergeRes, callBRes, callCRes] = await Promise.all([
+        act(ws.owner, 'contact.merge', { keepId: a.id, mergeId: b.id }),
+        act(agent(), 'call.start', { from: b.phone, to: ws.number }),
+        act(agent(), 'call.start', { from: c.phone, to: ws.number }),
+      ])
+
+      expect(mergeRes.status).toBe(200)
+      expect(callBRes.status).toBe(200)
+      expect(callCRes.status).toBe(200)
+      expect(await getContact(b.id)).toMatchObject({ merged_into: a.id, deleted_at: expect.any(String) })
+      expect(await getContact(c.id)).toMatchObject({ merged_into: a.id, deleted_at: expect.any(String) })
+      expect((await getCall(callBRes.body.data.callId))!.contact_id).toBe(a.id)
+      expect((await getCall(callCRes.body.data.callId))!.contact_id).toBe(a.id)
+    }
+  })
+
+  test('an incoming call resolves multi-hop merged_into chains without reviving intermediates', async () => {
+    const a = await newContact(ws, { name: 'Root Survivor' })
+    const b = await newContact(ws, {
+      name: 'Deleted Intermediate',
+      deleted_at: new Date().toISOString(),
+      merged_into: a.id,
+    })
+    const c = await newContact(ws, {
+      name: 'Chained Leaf',
+      deleted_at: new Date().toISOString(),
+      merged_into: b.id,
+    })
+
+    const call = await act(agent(), 'call.start', { from: c.phone, to: ws.number })
+    expect(call.status).toBe(200)
+    expect(call.body.data.contact.id).toBe(a.id)
+    expect((await getContact(b.id))!.deleted_at).not.toBeNull()
+    expect((await getContact(c.id))!.deleted_at).not.toBeNull()
+  })
+
+  test('contact.merge does not deadlock with call.finish naming a nameless caller', async () => {
+    const keep = await newContact(ws, { name: 'Keep Survivor' })
+    const merged = await newContact(ws) // nameless so call.finish runs nameCaller()
+    const started = await act(agent(), 'call.start', { from: merged.phone, to: ws.number })
+    const callId = started.body.data.callId as string
+
+    type BlockedRow = { pid: number; query: string }
+    const waitForBlockedBehind = async (
+      holderPid: number,
+      match: (rows: BlockedRow[]) => boolean,
+    ): Promise<BlockedRow[]> => {
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await pool.query<BlockedRow>(
+          `with recursive
+             blocked as (
+               select a.pid, a.query, pg_blocking_pids(a.pid) as blockers
+               from pg_stat_activity a
+               where a.datname = current_database()
+                 and a.pid <> pg_backend_pid()
+                 and a.state = 'active'
+                 and cardinality(pg_blocking_pids(a.pid)) > 0
+             ),
+             chain as (
+               select b.pid, b.query
+               from blocked b
+               where $1::int = any(b.blockers)
+               union
+               select b.pid, b.query
+               from blocked b
+               join chain c on c.pid = any(b.blockers)
+             )
+           select pid, query from chain`,
+          [holderPid],
+        )
+        if (match(rows)) return rows
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      throw new Error(`timed out waiting for requests blocked behind backend ${holderPid}`)
+    }
+
+    const held = await pool.connect()
+    let finishing: ReturnType<typeof act> | undefined
+    let merging: ReturnType<typeof act> | undefined
+    try {
+      await held.query('begin')
+      const { rows: heldRows } = await held.query<{ pid: number }>('select pg_backend_pid() as pid')
+      const holderPid = heldRows[0]!.pid
+      await held.query('select id from calls where id = $1 for update', [callId])
+
+      finishing = act(agent(ws.id), 'call.finish', { callId, outcome: 'answered', callerName: 'Sam Patel' })
+      const afterFinish = await waitForBlockedBehind(holderPid, rows =>
+        rows.some(r => r.query.includes('update "calls"') && r.query.includes('"status"')),
+      )
+      const finishPid = afterFinish.find(r => r.query.includes('update "calls"') && r.query.includes('"status"'))!.pid
+
+      merging = act(ws.owner, 'contact.merge', { keepId: keep.id, mergeId: merged.id })
+      await waitForBlockedBehind(
+        holderPid,
+        rows =>
+          rows.some(r => r.pid === finishPid) &&
+          rows.some(r => r.pid !== finishPid && r.query.includes('update "calls"') && r.query.includes('"contact_id"')),
+      )
+
+      await held.query('rollback')
+      const [finishRes, mergeRes] = await Promise.all([finishing, merging])
+      expect([finishRes.status, mergeRes.status]).toEqual([200, 200])
+      expect((await getCall(callId))!.contact_id).toBe(keep.id)
+      expect(await getContact(merged.id)).toMatchObject({ merged_into: keep.id, deleted_at: expect.any(String) })
+    } finally {
+      await held.query('rollback').catch(() => {})
+      held.release()
+      await Promise.allSettled([finishing, merging].filter(Boolean))
+    }
   })
 })
