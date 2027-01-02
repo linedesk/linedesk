@@ -34,6 +34,23 @@ describe('parseCsv', () => {
       ['Sam', '5035550142'],
     ])
   })
+  it.each([',', ';', '\t'])('ignores competing delimiters in quoted fields when detecting %j', sep => {
+    const header = ['Name', 'Phone', 'Note']
+    const note = 'Mon,Tue,Wed;Thu;Fri\tSat\tSun\n"Call, after; five"'
+    const row = ['Demo', '5035550142', '"' + note.replaceAll('"', '""') + '"']
+    expect(parseCsv([header.join(sep), row.join(sep)].join('\r\n'))).toEqual([header, ['Demo', '5035550142', note]])
+  })
+
+  it('keeps semicolon columns when a quoted note contains more commas than there are column separators', () => {
+    expect(parseCsv('Name;Phone;Note\nDemo;5035550142;"Mon,Tue,Wed,Thu,Fri,Sat"')).toEqual([
+      ['Name', 'Phone', 'Note'],
+      ['Demo', '5035550142', 'Mon,Tue,Wed,Thu,Fri,Sat'],
+    ])
+  })
+
+  it('leaves blank tab-only lines out of the delimiter count', () => {
+    expect(parseCsv('\t\t\t\t\nName,Phone\nDemo,5035550142').at(-1)).toEqual(['Demo', '5035550142'])
+  })
 })
 
 describe('guessColumns', () => {
