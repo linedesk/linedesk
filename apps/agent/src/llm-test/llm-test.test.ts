@@ -1,10 +1,12 @@
 // The LLM test suite's own tests (LIN-391), without a model: the deterministic checks, the case catalogue, and the
 // tools built from the real definitions.
+import { llmEndpoints } from '@linedesk/actions'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PHONE_TOOL, PHONE_TOOL_WITH_CALLER_ID } from '../collect/collect-tools.ts'
 import { CASES, CATEGORIES, neededPasses } from './cases.ts'
 import { globalProblems, languageOf, runCheck, sentencesOf } from './checks.ts'
 import type { CallEvent, Transcript } from './conversation.ts'
+import { PROVIDERS } from './model.ts'
 import { JOB_STATUS_LOOKUP, MIKE, setup } from './setups.ts'
 import { buildTools, fakeToolOptions, openAiTools, parseArgs } from './tools.ts'
 
@@ -144,6 +146,16 @@ describe('cases', () => {
         if (check.type === 'notBefore') expect(names, `${c.id}: ${check.before}`).toContain(check.before)
       }
     }
+  })
+})
+
+describe('providers', () => {
+  it('has every provider an install can use, with its base URL and key variable, and DeepSeek', () => {
+    const { deepseek, ...install } = PROVIDERS
+    expect(deepseek).toEqual({ baseUrl: 'https://api.deepseek.com/v1', keyEnv: 'DEEPSEEK_API_KEY' })
+    expect(Object.keys(install).sort()).toEqual(Object.keys(llmEndpoints).sort())
+    for (const [name, { baseUrl }] of Object.entries(llmEndpoints))
+      expect(PROVIDERS[name], name).toEqual({ baseUrl, keyEnv: `${name.toUpperCase()}_API_KEY` })
   })
 })
 
