@@ -141,7 +141,7 @@ jobs:
             -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -40
           echo "Uploaded $NATIVE_VERSION ($((2000 + NATIVE_BUILD_NUMBER))). It shows in TestFlight after Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: env.UPLOAD == 'true'
         with:
           node-version: 22
