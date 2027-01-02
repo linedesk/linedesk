@@ -57,7 +57,7 @@ export function parseArgs(args: string[]) {
   if (unknown) throw new Error(`unknown flag "${unknown}". See --help.`)
   const at = args.findIndex(a => a === '--to' || a.startsWith('--to='))
   const to = at < 0 ? undefined : args[at]!.startsWith('--to=') ? args[at]!.slice(5) : args[at + 1]
-  if (at >= 0 && !to) throw new Error('--to needs a number: --to <your Linedesk number>')
+  if (at >= 0 && (!to || to.startsWith('-'))) throw new Error('--to needs a number: --to <your Linedesk number>')
   const rest = at < 0 ? args : args.filter((_, i) => i !== at && !(args[at] === '--to' && i === at + 1))
   return {
     to,
