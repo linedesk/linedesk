@@ -18,6 +18,7 @@ import {
   type Tray,
   type WebContents,
 } from 'electron'
+import { windowsBadge } from './badge.ts'
 import { CHANNEL, type CallNotice, isCallNotice, isLabels, type Labels } from './bridge.ts'
 import { APP_ID, E2E_BUILD, SERVER } from './config.ts'
 import { linkInArgs, navigationTarget, newWindowTarget, PROTOCOL, pageForLink } from './links.ts'
@@ -250,9 +251,16 @@ ipcMain.handle(CHANNEL.setOpenAtLogin, (e, on: unknown) => {
   if (!fromServer(e) || typeof on !== 'boolean') throw new Error('refused')
   setOpenAtLogin(on)
 })
-ipcMain.on(CHANNEL.badge, (e, count: unknown) => {
+ipcMain.on(CHANNEL.badge, (e, count: unknown, description: unknown) => {
   if (!fromServer(e) || typeof count !== 'number' || !Number.isInteger(count) || count < 0) return
-  app.setBadgeCount(count)
+  if (process.platform !== 'win32') {
+    app.setBadgeCount(count)
+    return
+  }
+  const badge = windowsBadge(count, description, app.getName())
+  if (!badge) return
+  main?.setOverlayIcon(badge.icon ? nativeImage.createFromPath(staticFile(badge.icon)) : null, badge.description)
+  tray?.setToolTip(badge.tooltip)
 })
 
 app.whenReady().then(() => {

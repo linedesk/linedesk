@@ -7,6 +7,7 @@ import { AdminMode } from './admin/AdminMode.tsx'
 import { PasskeyStepUpHost } from './admin/PasskeyStepUp.tsx'
 import { SecondFactorPrompt } from './admin/SecondFactorPrompt.tsx'
 import { isInstanceAdmin, type Me, passkeySupported } from './auth.ts'
+import { desktopApp } from './native/desktop/bridge.ts'
 import { isNativeApp } from './native/mobile/platform.ts'
 import { workspaceBillingView } from './settings/billingModel.ts'
 import { PasskeyCard } from './AddPasskey.tsx'
@@ -174,6 +175,15 @@ export function Workspace({ me, onSignedOut, onSessionStale, notice = null, onRe
   const canReview = me.permissions.includes('settings:write')
   const reviewCount = useReviewCount(canReview)
   const view = useInboxView(nav, me.actorId, !!me.impersonation)
+  const desktop = desktopApp()
+  const unread = workspaceDisabled ? 0 : view.unreadNeedsYou
+  const badgeLabel = desktop?.platform === 'windows' && unread ? t('shell.nav.inboxUnreadTip', { count: unread }) : ''
+  useEffect(() => {
+    if (desktop?.platform === 'windows') desktop.setBadge(unread, badgeLabel)
+  }, [desktop, unread, badgeLabel])
+  useEffect(() => {
+    if (desktop?.platform === 'windows') return () => desktop.setBadge(0, '')
+  }, [desktop])
   // A notification when a call ends while this tab is in the background (Account settings, Notifications).
   useCallNotifications(call => callerName(call, call.contact_id ? view.contacts.get(call.contact_id) : undefined))
   const assistantName = useAssistantName()
