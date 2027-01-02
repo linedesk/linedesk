@@ -138,14 +138,16 @@ export type CsvTable = {
   firstRow: number
 }
 
-/** The header is the first row that names a phone column (some exports put a title line above it), else the first row. */
+/** Some exports put a single-cell title above the column names. Stop at the first structured row so contact data never overrides a custom header. */
 export function tableOf(rows: string[][]): CsvTable | { problem: string } {
   const candidates = rows
     .map((cells, index) => ({ cells, index }))
     .filter(r => hasText(r.cells))
     .slice(0, 10)
   if (!candidates.length) return { problem: i18n().t('contacts.import.empty') }
-  const header = candidates.find(r => guessColumns(r.cells).includes('phone')) ?? candidates[0]!
+  const header =
+    candidates.find(r => r.cells.filter(c => c.trim()).length > 1 || guessColumns(r.cells).includes('phone')) ??
+    candidates[0]!
   const data = rows.slice(header.index + 1)
   if (!data.some(hasText))
     return { problem: i18n().t('contacts.import.noRows') }
