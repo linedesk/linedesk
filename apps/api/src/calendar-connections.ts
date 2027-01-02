@@ -37,6 +37,7 @@ import {
   calendar_connections,
   calendar_credentials,
   calendar_oauth_states,
+  type AssistantCalendar,
   type CalendarConnection,
   type Tx,
 } from '@linedesk/db'
@@ -720,11 +721,19 @@ export const calendarConnectionHandlers: Record<string, Handler> = {
       )
     if (taken) throw Reject.t('server.api.calendar.alreadyAdded', { calendar: calendar.name })
     const existing = await tx
-      .select({ connection_id: assistant_calendars.connection_id, duration_min: assistant_calendars.duration_min })
+      .select({
+        connection_id: assistant_calendars.connection_id,
+        duration_min: assistant_calendars.duration_min,
+        enabled: assistant_calendars.enabled,
+        id: assistant_calendars.id,
+        is_default: assistant_calendars.is_default,
+      })
       .from(assistant_calendars)
       .where(eq(assistant_calendars.assistant_id, assistant.id))
-    refuseOtherBookingMode(existing, connection, Boolean(calendar.durationMin))
-    const first = existing[0]
+    // A row switched off is not used for booking: only the enabled ones hold the assistant's booking mode (LIN-355).
+    const enabled = existing.filter(r => r.enabled)
+    refuseOtherBookingMode(enabled, connection, Boolean(calendar.durationMin))
+    const becomesDefault = !enabled.length
     const rows = await tx
       .insert(assistant_calendars)
       .values({
@@ -735,20 +744,63 @@ export const calendarConnectionHandlers: Record<string, Handler> = {
         external_id: calendar.id,
         name: calendar.name,
         instruction: input.instruction ?? '',
-        is_default: !first,
+        is_default: becomesDefault,
         // A scheduling tool's event type brings its own length and rules: no Linedesk appointment type is needed for it.
         duration_min: calendar.durationMin ?? null,
       })
       .returning()
+    // A switched-off default of the other kind would keep bookingMode() (packages/actions) on the wrong side: the new
+    // default takes over, and the client is told about the rows that lost it.
+    const clearedDefaults = becomesDefault
+      ? await tx
+          .update(assistant_calendars)
+          .set({ is_default: false })
+          .where(
+            and(
+              eq(assistant_calendars.assistant_id, assistant.id),
+              eq(assistant_calendars.is_default, true),
+              ne(assistant_calendars.id, rows[0]!.id),
+            ),
+          )
+          .returning()
+      : []
     const types = calendar.durationMin ? [] : await ensureAppointmentType(tx, workspace_id)
     return {
-      rows: { assistant_calendars: rows, ...(types.length && { appointment_types: types }) },
+      rows: {
+        assistant_calendars: [...rows, ...clearedDefaults],
+        ...(types.length && { appointment_types: types }),
+      },
       data: { assistantCalendarId: rows[0]!.id },
     }
   },
 
+  'assistantCalendar.update': async (
+    { tx, actor },
+    input: { assistantCalendarId: string; instruction?: string; enabled?: boolean },
+  ) => {
+    const workspace_id = workspaceOf(actor)
+    const row = await loadAssistantCalendar(tx, workspace_id, input.assistantCalendarId)
+    // Switching a row on joins the assistant's booking mode: it must fit the other rows that are enabled.
+    if (input.enabled === true && !row.enabled) await refuseAgainstEnabledRows(tx, workspace_id, row)
+    const values = {
+      ...(input.instruction !== undefined && { instruction: input.instruction }),
+      ...(input.enabled !== undefined && { enabled: input.enabled }),
+    }
+    // Drizzle throws on an empty set: nothing to change returns the row as it is.
+    if (!Object.keys(values).length) return { rows: { assistant_calendars: [row] } }
+    const updated = await tx
+      .update(assistant_calendars)
+      .set(values)
+      .where(and(eq(assistant_calendars.id, row.id), eq(assistant_calendars.workspace_id, workspace_id)))
+      .returning()
+    return { rows: { assistant_calendars: updated } }
+  },
+
   'assistantCalendar.setDefault': async ({ tx, actor }, input: { assistantCalendarId: string }) => {
-    const chosen = await loadAssistantCalendar(tx, workspaceOf(actor), input.assistantCalendarId)
+    const workspace_id = workspaceOf(actor)
+    const chosen = await loadAssistantCalendar(tx, workspace_id, input.assistantCalendarId)
+    // It is switched on below: a disabled row must fit the other enabled rows first.
+    if (!chosen.enabled) await refuseAgainstEnabledRows(tx, workspace_id, chosen)
     const others = await tx
       .update(assistant_calendars)
       .set({ is_default: false })
@@ -797,7 +849,8 @@ export const calendarConnectionHandlers: Record<string, Handler> = {
 
 /**
  * An assistant books with the event types of one scheduling tool account or with plain calendars, never both
- * (LIN-355): a calendar of the other kind, or an event type of a second tool account, is refused.
+ * (LIN-355): a calendar of the other kind, or an event type of a second tool account, is refused. Only the enabled
+ * rows count: a row switched off is not used for booking and does not decide the mode.
  */
 function refuseOtherBookingMode(
   existing: { connection_id: string; duration_min: number | null }[],
@@ -818,6 +871,26 @@ function refuseOtherBookingMode(
       BOOKING_MODE_REFUSED,
     )
   }
+}
+
+/** A disabled row about to be switched on (or made default) must fit the assistant's other enabled rows (LIN-355). */
+async function refuseAgainstEnabledRows(tx: Tx, workspaceId: string, row: AssistantCalendar) {
+  const [connection] = await tx
+    .select()
+    .from(calendar_connections)
+    .where(and(eq(calendar_connections.id, row.connection_id), eq(calendar_connections.workspace_id, workspaceId)))
+  if (!connection) throw Reject.t('server.api.calendar.accountNotFound')
+  const enabled = await tx
+    .select({ connection_id: assistant_calendars.connection_id, duration_min: assistant_calendars.duration_min })
+    .from(assistant_calendars)
+    .where(
+      and(
+        eq(assistant_calendars.assistant_id, row.assistant_id),
+        ne(assistant_calendars.id, row.id),
+        eq(assistant_calendars.enabled, true),
+      ),
+    )
+  refuseOtherBookingMode(enabled, connection, Boolean(row.duration_min))
 }
 
 /** How a password account is named in the app: its user name when that is an address, else `<user name>@<server host>`. */

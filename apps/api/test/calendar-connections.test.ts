@@ -907,6 +907,117 @@ describe("the assistant's calendars", () => {
     })
   })
 
+  test('a switched-off calendar does not hold the assistant in the other booking mode (LIN-355)', async () => {
+    const google = fakeGoogle()
+    const tools = fakeKeyProvider('cal_live_good', [
+      { id: '101', name: 'Repair visit', primary: true, canWrite: true, durationMin: 60 },
+      { id: '102', name: 'Estimate', primary: false, canWrite: true, durationMin: 30 },
+    ])
+    const services: CalendarServices = {
+      oauth: google.services.oauth,
+      serverUrl: tools.services.serverUrl,
+      provider: (name, access) => (name === 'google' ? google.services : tools.services).provider(name, access),
+    }
+    await inRollback(async tx => {
+      const assistantId = ws.assistant.id
+      const clear = () => tx.delete(assistant_calendars).where(eq(assistant_calendars.assistant_id, assistantId))
+      await clear()
+      const googleId = await connect(tx, services)
+      const calcomId = (
+        await run(tx, owner, services, 'calendar.connectWithPassword', {
+          provider: 'calcom',
+          password: 'cal_live_good',
+        })
+      ).data!.connectionId as string
+      const add = (connectionId: string, externalId: string) =>
+        run(tx, owner, services, 'assistantCalendar.add', { assistantId, connectionId, externalId })
+      const update = (assistantCalendarId: string, input: { instruction?: string; enabled?: boolean }) =>
+        run(tx, owner, services, 'assistantCalendar.update', { assistantCalendarId, ...input })
+      const refused = (message: RegExp) =>
+        expect.objectContaining({ message: expect.stringMatching(message), code: 'BOOKING_MODE' })
+      const rowsOf = () =>
+        tx.select().from(assistant_calendars).where(eq(assistant_calendars.assistant_id, assistantId))
+
+      // Plain calendars: a switched-off one does not keep an event type away, and it stops deciding the mode.
+      const jobs = await add(googleId, 'jobs')
+      const jobsId = jobs.data!.assistantCalendarId as string
+      expect(jobs.rows.assistant_calendars).toMatchObject([{ id: jobsId, is_default: true, enabled: true }])
+      await update(jobsId, { enabled: false })
+      const repair = await add(calcomId, '101')
+      const repairId = repair.data!.assistantCalendarId as string
+      // The new row is the default; the switched-off plain default lost it, and the client saw it.
+      expect(repair.rows.assistant_calendars).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: repairId, is_default: true, enabled: true }),
+          expect.objectContaining({ id: jobsId, is_default: false, enabled: false }),
+        ]),
+      )
+
+      // Event types of a tool: switched off, they do not keep a plain calendar away either.
+      await clear()
+      const repairAgain = await add(calcomId, '101')
+      const repairAgainId = repairAgain.data!.assistantCalendarId as string
+      const estimate = await add(calcomId, '102')
+      const estimateId = estimate.data!.assistantCalendarId as string
+      expect(repairAgain.rows.assistant_calendars).toMatchObject([{ id: repairAgainId, is_default: true }])
+      expect(estimate.rows.assistant_calendars).toMatchObject([{ id: estimateId, is_default: false }])
+      await update(repairAgainId, { enabled: false })
+      await update(estimateId, { enabled: false })
+      const jobsAgain = await add(googleId, 'jobs')
+      const jobsAgainId = jobsAgain.data!.assistantCalendarId as string
+      expect(jobsAgain.rows.assistant_calendars).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: jobsAgainId, is_default: true, enabled: true }),
+          expect.objectContaining({ id: repairAgainId, is_default: false, enabled: false }),
+        ]),
+      )
+      expect((await rowsOf()).filter(r => r.is_default)).toEqual([expect.objectContaining({ id: jobsAgainId })])
+
+      // Switching on still refuses a mix, and the other mode is not switched off for it.
+      await expect(update(repairAgainId, { enabled: true })).rejects.toEqual(refused(/books into its own calendars/))
+      await update(jobsAgainId, { enabled: false })
+      // With nothing else enabled, switching on works.
+      expect((await update(repairAgainId, { enabled: true })).rows.assistant_calendars).toMatchObject([
+        { id: repairAgainId, enabled: true },
+      ])
+      await expect(update(jobsAgainId, { enabled: true })).rejects.toEqual(refused(/event types of a scheduling tool/))
+      // setDefault switches the row on through the same check.
+      await expect(
+        run(tx, owner, services, 'assistantCalendar.setDefault', { assistantCalendarId: jobsAgainId }),
+      ).rejects.toEqual(refused(/event types of a scheduling tool/))
+      await update(repairAgainId, { enabled: false })
+      await update(jobsAgainId, { enabled: true })
+      await expect(
+        run(tx, owner, services, 'assistantCalendar.setDefault', { assistantCalendarId: repairAgainId }),
+      ).rejects.toEqual(refused(/books into its own calendars/))
+      await update(jobsAgainId, { enabled: false })
+      expect(
+        (await run(tx, owner, services, 'assistantCalendar.setDefault', { assistantCalendarId: repairAgainId })).rows
+          .assistant_calendars,
+      ).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: repairAgainId, enabled: true, is_default: true })]),
+      )
+
+      // Same mode keeps working, and an instruction alone changes nothing else.
+      await clear()
+      const jobsThird = await add(googleId, 'jobs')
+      const thirdId = jobsThird.data!.assistantCalendarId as string
+      const personal = await add(googleId, 'mike@brightwater.example')
+      const personalId = personal.data!.assistantCalendarId as string
+      await update(personalId, { enabled: false })
+      expect((await update(personalId, { enabled: true })).rows.assistant_calendars).toMatchObject([
+        { id: personalId, enabled: true },
+      ])
+      expect((await update(thirdId, { instruction: 'Repairs and estimates' })).rows.assistant_calendars).toMatchObject([
+        { id: thirdId, instruction: 'Repairs and estimates', enabled: true },
+      ])
+      // Nothing to set returns the row as it is (no empty UPDATE).
+      expect((await update(thirdId, {})).rows.assistant_calendars).toMatchObject([
+        { id: thirdId, instruction: 'Repairs and estimates' },
+      ])
+    })
+  })
+
   test("add refuses another workspace's assistant or account", async () => {
     const { services } = fakeGoogle()
     await inRollback(async tx => {
