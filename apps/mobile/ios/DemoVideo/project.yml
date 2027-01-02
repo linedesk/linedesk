@@ -1,0 +1,33 @@
+# A screen-recording run of the Linedesk app in the iOS Simulator, for App Review (.github/workflows/mobile-demo-video.yml).
+# The UI test drives the installed app by its bundle id; the host app is an empty stub XCUITest needs.
+name: DemoVideo
+options:
+  bundleIdPrefix: ai.linedesk.demovideo
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      CODE_SIGNING_ALLOWED: NO
+  DemoVideoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Host
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      CODE_SIGNING_ALLOWED: NO
+      TEST_TARGET_NAME: Host
+schemes:
+  DemoVideo:
+    build:
+      targets:
+        Host: all
+        DemoVideoUITests: [test]
+    test:
+      targets: [DemoVideoUITests]

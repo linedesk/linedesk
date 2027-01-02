@@ -1,0 +1,87 @@
+# A screen recording of the Linedesk iOS app in the Simulator for App Review (guideline 2.1 asks for a walkthrough:
+# launch, sign-in, the main features, account deletion). Run by hand only (Actions › Mobile demo video); never on a
+# pull request. The artifact is the video alone. Secrets: DEMO_EMAIL, DEMO_PASSWORD (the review account).
+# The password never goes through typeText: the workflow puts it on the Simulator's pasteboard and the UI test pastes
+# it into the secure field, so neither the test log nor the video shows it; the pasteboard is cleared after the run.
+name: Mobile demo video
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  video:
+    runs-on: depot-macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Newest Xcode
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - run: pnpm install --frozen-lockfile --filter "@linedesk/mobile..."
+      - name: Sync
+        working-directory: apps/mobile
+        run: pnpm exec cap sync ios
+      - name: Build the app for the Simulator
+        working-directory: apps/mobile/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -20
+      - name: Boot an iPhone
+        run: |
+          UDID="$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]; print(c[-1]['udid'])")"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$UDID" "$(find "$RUNNER_TEMP/dd/Build/Products" -name App.app -maxdepth 2 | head -1)"
+          xcrun simctl privacy "$UDID" grant notifications ai.linedesk.app || true
+      - name: XcodeGen
+        run: brew install xcodegen >/dev/null
+      - name: Generate the test project
+        working-directory: apps/mobile/ios/DemoVideo
+        run: xcodegen generate
+      - name: Record the walkthrough
+        working-directory: apps/mobile/ios/DemoVideo
+        env:
+          DEMO_EMAIL: ${{ secrets.DEMO_EMAIL }}
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          # The password goes to the Simulator's pasteboard, not into the test's environment.
+          printf '%s' "$DEMO_PASSWORD" | xcrun simctl pbcopy "$UDID"
+          unset DEMO_PASSWORD
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUNNER_TEMP/out/linedesk-demo.mp4" &
+          REC=$!
+          sleep 2
+          set +e
+          # Test results and logs stay in this temporary folder (removed below), never in the artifact.
+          TEST_RUNNER_DEMO_EMAIL="$DEMO_EMAIL" \
+            xcodebuild -project DemoVideo.xcodeproj -scheme DemoVideo -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd-demo" CODE_SIGNING_ALLOWED=NO test 2>&1 | tail -40
+          STATUS=${PIPESTATUS[0]}
+          kill -INT $REC; wait $REC
+          exit $STATUS
+      - name: Clear the pasteboard and the test results
+        if: always()
+        run: |
+          [ -n "$UDID" ] && printf '' | xcrun simctl pbcopy "$UDID" || true
+          rm -rf "$RUNNER_TEMP/dd-demo"
+          find "$RUNNER_TEMP/out" -mindepth 1 ! -name linedesk-demo.mp4 -exec rm -rf {} + 2>/dev/null || true
+      - name: Keep the video
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linedesk-demo-video
+          path: ${{ runner.temp }}/out/linedesk-demo.mp4
+          if-no-files-found: warn
+          retention-days: 14
