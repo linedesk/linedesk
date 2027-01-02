@@ -1,8 +1,9 @@
 // The times offered by "Remind me" (H), and a time typed into it. Mornings are 8:00 local time.
-import { whenLabel } from '../time.ts'
-import { parseWhen } from './parseWhen.ts'
+
 import { fmt } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
+import { whenLabel } from '../time.ts'
+import { addCalendarMonths, parseWhen } from './parseWhen.ts'
 
 /**
  * `hint` is the actual time, shown next to the label in the menu. `inline`: the label as it reads inside a sentence
@@ -19,12 +20,6 @@ function morning(now: Date, daysAhead: number): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, MORNING_HOUR)
 }
 
-/** Same day next month; the last day of that month when it is shorter (Jan 31 gives Feb 28). */
-function inAMonth(now: Date): Date {
-  const lastDayNextMonth = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate()
-  return new Date(now.getFullYear(), now.getMonth() + 1, Math.min(now.getDate(), lastDayNextMonth), MORNING_HOUR)
-}
-
 type Choice = 'laterToday' | 'tomorrowMorning' | 'inTwoDays' | 'nextWeek' | 'inAMonth'
 
 export function reminderOptions(now = new Date()): ReminderOption[] {
@@ -37,7 +32,7 @@ export function reminderOptions(now = new Date()): ReminderOption[] {
     ['tomorrowMorning', morning(now, 1)],
     ['inTwoDays', morning(now, 2)],
     ['nextWeek', morning(now, daysToMonday)],
-    ['inAMonth', inAMonth(now)],
+    ['inAMonth', addCalendarMonths(now, 1, MORNING_HOUR)],
   ]
   const { t } = i18n()
   // i18n-dynamic: inbox.remind.option.*
