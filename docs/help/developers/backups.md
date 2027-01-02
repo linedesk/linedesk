@@ -3,7 +3,7 @@ title: Backups
 description: Back up a self-hosted Linedesk database every night to an S3-compatible bucket, check that it restores, and restore it when you need to.
 topic: dev-run
 order: 2
-updated: 2026-12-05
+updated: 2026-12-24
 ---
 
 `scripts/backup.sh` makes an off-site backup of the database: a `pg_dump`, checked with `pg_restore --list`, uploaded to an S3-compatible bucket (Cloudflare R2, Amazon S3, Backblaze B2 and others). Run it every night. Backups older than 30 days are deleted from the bucket.
@@ -25,12 +25,13 @@ updated: 2026-12-05
    BACKUP_S3_BUCKET=<bucket name>
    BACKUP_S3_ACCESS_KEY_ID=<key id>
    BACKUP_S3_SECRET_ACCESS_KEY=<secret>
+   BACKUP_S3_REGION=auto
    BACKUP_S3_PREFIX=linedesk/
    BACKUP_AGE_RECIPIENT=<age1… public key>
    BACKUP_KEEP_DAYS=30
    ```
 
-   `BACKUP_S3_PREFIX`, `BACKUP_AGE_RECIPIENT` and `BACKUP_KEEP_DAYS` are optional.
+   `BACKUP_S3_REGION`, `BACKUP_S3_PREFIX`, `BACKUP_AGE_RECIPIENT` and `BACKUP_KEEP_DAYS` are optional. Set `BACKUP_S3_REGION` to the bucket region for AWS S3 (e.g. `eu-west-1`); omitted or empty keeps `auto` for R2.
 4. Make it readable by its owner only. The script refuses to run otherwise.
 
    ```sh

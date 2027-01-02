@@ -38,11 +38,13 @@ setting() {
 # (a volume, `name:/path`) too when it is set.
 # shellcheck disable=SC2154 # $work is set by the script that sources this before it calls rclone
 rclone() {
+  local region
+  region=$(setting BACKUP_S3_REGION)
   RCLONE_CONFIG_B_ENDPOINT=$(setting BACKUP_S3_ENDPOINT) \
     RCLONE_CONFIG_B_ACCESS_KEY_ID=$(setting BACKUP_S3_ACCESS_KEY_ID) \
     RCLONE_CONFIG_B_SECRET_ACCESS_KEY=$(setting BACKUP_S3_SECRET_ACCESS_KEY) \
     docker run --rm -i --network host \
-    -e RCLONE_CONFIG_B_TYPE=s3 -e RCLONE_CONFIG_B_PROVIDER=Other -e RCLONE_CONFIG_B_REGION=auto \
+    -e RCLONE_CONFIG_B_TYPE=s3 -e RCLONE_CONFIG_B_PROVIDER=Other -e "RCLONE_CONFIG_B_REGION=${region:-auto}" \
     -e RCLONE_CONFIG_B_ENDPOINT -e RCLONE_CONFIG_B_ACCESS_KEY_ID -e RCLONE_CONFIG_B_SECRET_ACCESS_KEY \
     -e RCLONE_CONFIG_B_NO_CHECK_BUCKET=true -e RCLONE_LOG_LEVEL=ERROR \
     -v "$work:/work" ${rclone_volume:+-v "$rclone_volume"} rclone/rclone:1.68.2 "$@"

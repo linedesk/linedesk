@@ -364,7 +364,8 @@ age-keygen -o backup-key.txt     # only to encrypt: on your computer; keep backu
 Then in `backup.env` next to `.env` (not in `.env`: the API container reads all of `.env`, and the bucket key
 can delete every backup), readable by its owner only (`chmod 600 backup.env`): `BACKUP_S3_ENDPOINT`,
 `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` (a key for that bucket only),
-`BACKUP_S3_PREFIX` (default `linedesk/`), optionally `BACKUP_AGE_RECIPIENT` (the `age1…` public key that
+`BACKUP_S3_REGION` (optional; set to the bucket region, e.g. `eu-west-1` for AWS S3; omitted or empty keeps
+`auto` for R2), `BACKUP_S3_PREFIX` (default `linedesk/`), optionally `BACKUP_AGE_RECIPIENT` (the `age1…` public key that
 `age-keygen` printed) and `BACKUP_KEEP_DAYS` (default 30). A deploy (`scripts/deploy.sh`, `scripts/receive-deploy.sh`) keeps the file like
 `.env`. Run `scripts/backup.sh` once, then every night with a systemd timer:
 
