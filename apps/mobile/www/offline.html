@@ -24,6 +24,8 @@
     <p id="text">Linedesk needs the internet. Check your connection and try again.</p>
     <button id="retry" type="button">Try again</button>
     <script>
+      // On iOS the hosted app normally hides the splash, but it never starts when offline.
+      if (window.Capacitor?.getPlatform?.() === 'ios') window.Capacitor.Plugins.SplashScreen.hide()
       const words = {
         de: ['Keine Verbindung', 'Linedesk braucht Internet. Prüfe deine Verbindung und versuche es noch einmal.', 'Noch einmal'],
         es: ['Sin conexión', 'Linedesk necesita internet. Revisa tu conexión y vuelve a intentarlo.', 'Reintentar'],
@@ -38,7 +40,7 @@
         document.getElementById('text').textContent = w[1]
         document.getElementById('retry').textContent = w[2]
       }
-      document.getElementById('retry').onclick = () => { location.href = window.Capacitor?.getServerUrl?.() || '/' }
+      document.getElementById('retry').onclick = () => { location.href = __RETRY_URL__ }
     </script>
   </body>
 </html>

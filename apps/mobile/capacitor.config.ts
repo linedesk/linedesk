@@ -3,15 +3,26 @@
 // native parts (push, sign-in through the system browser, back button, status bar, haptics) are Capacitor plugins
 // the web app calls when it runs in here (apps/web/src/native).
 // LINEDESK_APP_URL builds the app against another server (staging, a dev preview) at `cap sync` time.
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { CapacitorConfig } from '@capacitor/cli'
 
 const appUrl = new URL(process.env.LINEDESK_APP_URL ?? 'https://app.linedesk.ai')
+
+if (!['https:', 'http:'].includes(appUrl.protocol)) throw new Error('Expected an HTTP(S) app URL')
+
+// On iOS getServerUrl() points at capacitor://localhost. Bundle the hosted origin with the fallback.
+const webDir = join(import.meta.dirname, 'dist')
+mkdirSync(webDir, { recursive: true })
+copyFileSync(join(import.meta.dirname, 'www/index.html'), join(webDir, 'index.html'))
+const offline = readFileSync(join(import.meta.dirname, 'www/offline.html'), 'utf8')
+writeFileSync(join(webDir, 'offline.html'), offline.replace('__RETRY_URL__', () => JSON.stringify(`${appUrl.origin}/`)))
 
 const config: CapacitorConfig = {
   appId: 'ai.linedesk.app',
   appName: 'Linedesk',
   // Shown only when the server cannot be reached at start (www/index.html).
-  webDir: 'www',
+  webDir: 'dist',
   server: {
     url: appUrl.origin,
     // Only for a local test server (http://localhost through `adb reverse`); Linedesk Cloud is https.
