@@ -216,7 +216,7 @@ Demo data is fictional (Brightwater Plumbing & Heating, Portland; assistant "May
 
 Two people build Linedesk, with AI coding agents doing much of the typing. That is why the history moves fast. The rules that keep it in order are in this repository:
 
-- [CLAUDE.md](CLAUDE.md) holds the rules every change follows, for people and agents alike: one write path, providers behind interfaces, no user-visible text outside the translation files.
+- [AGENTS.md](AGENTS.md) holds the rules every change follows, for people and agents alike: one write path, providers behind interfaces, no user-visible text outside the translation files.
 - No text the assistant reads changes without a person approving the exact wording.
 - About 570 test files run on every push to the trunk; changes to sign-in, permissions, tenancy or secrets get a separate security review.
 - We run the same code as Linedesk Cloud.
@@ -225,7 +225,7 @@ Found something that looks wrong? Open an issue; we read all of them.
 
 ## Get involved
 
-- **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md) (the conventions, for people and AI agents alike). Bigger changes start with an issue.
+- **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (the conventions, for people and AI agents alike). Bigger changes start with an issue.
 - **Questions, ideas and your setup:** [GitHub Discussions](https://github.com/linedesk/linedesk/discussions); help: [SUPPORT.md](SUPPORT.md).
 - **A first contribution:** issues labeled [good first issue](https://github.com/linedesk/linedesk/labels/good%20first%20issue).
 - **Security:** never in a public issue; see [SECURITY.md](SECURITY.md).
