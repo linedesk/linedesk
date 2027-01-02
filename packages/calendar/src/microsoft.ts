@@ -78,8 +78,18 @@ export function createMicrosoftCalendar({ accessToken, timeZone = 'UTC', fetch: 
     name: 'microsoft',
 
     async listCalendars() {
-      const body = await request('list calendars', { url: `${GRAPH}/me/calendars?$select=id,name,canEdit,isDefaultCalendar&$top=100` })
-      return ((body?.value ?? []) as Json[]).map(c => ({
+      let url: string | undefined = `${GRAPH}/me/calendars?$select=id,name,canEdit,isDefaultCalendar&$top=100`
+      const calendars: Json[] = []
+      const seen = new Set<string>()
+      while (url) {
+        if (!url.startsWith(`${GRAPH}/`) || seen.has(url))
+          throw new CalendarError('microsoft', 'unavailable', 'list calendars returned an invalid next page')
+        seen.add(url)
+        const body = await request('list calendars', { url })
+        calendars.push(...(body?.value ?? []))
+        url = body?.['@odata.nextLink']
+      }
+      return calendars.map(c => ({
         id: String(c.id),
         name: String(c.name ?? c.id),
         primary: c.isDefaultCalendar === true,
