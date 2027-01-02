@@ -262,6 +262,22 @@ describeContract('microsoft', (fault, valid) => {
 })
 
 describe('google specifics', () => {
+  test('a deleted Google event can be returned without its dates', async () => {
+    const { fetch } = fakeGoogle(() => ({ status: 200, body: { id: 'removed', status: 'cancelled' } }))
+    expect(await createGoogleCalendar({ accessToken: tokens(), fetch }).getEvent('office', 'removed')).toBeNull()
+  })
+
+  test('a cancelled Google event with dates retains its details', async () => {
+    const body = { id: 'removed', status: 'cancelled', start: { date: '2030-01-07' }, end: { date: '2030-01-08' } }
+    const { fetch } = fakeGoogle(() => ({ status: 200, body }))
+    expect(await createGoogleCalendar({ accessToken: tokens(), fetch }).getEvent('office', 'removed')).toMatchObject({
+      id: 'removed',
+      cancelled: true,
+      start: '2030-01-07T00:00:00.000Z',
+      end: '2030-01-08T00:00:00.000Z',
+    })
+  })
+
   test('one freeBusy request for several calendars', async () => {
     const { fetch, seen } = fakeGoogle()
     await createGoogleCalendar({ accessToken: tokens(), fetch }).busy(['main@example.com', 'office'], window)

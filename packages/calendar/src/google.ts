@@ -109,6 +109,8 @@ export function createGoogleCalendar({ accessToken, fetch: doFetch = fetch, time
       try {
         const body = await request('read event', { url: `${cal(calendarId)}/${encodeURIComponent(eventId)}` })
         if (!body) return null
+        // Google can return a deleted event with only its id and cancelled status.
+        if (body.status === 'cancelled' && (!body.start || !body.end)) return null
         return { id: String(body.id), title: String(body.summary ?? ''), start: instantOf(body.start), end: instantOf(body.end), cancelled: body.status === 'cancelled' }
       } catch (e) {
         if (e instanceof CalendarError && e.kind === 'not_found') return null
