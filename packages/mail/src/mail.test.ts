@@ -371,6 +371,26 @@ describe('Gmail', () => {
 })
 
 describe('Microsoft Graph', () => {
+  test('retries a failed folder lookup on the next listing and caches the successful result', async () => {
+    let attempts = 0
+    const { fetch } = fakeGraph()
+    const provider = createGraphMail({
+      accessToken: async () => TOKEN,
+      accountEmail: OWN,
+      sleep: async () => {},
+      fetch: async (input, init) => {
+        if (String(input).includes('/mailFolders/junkemail') && ++attempts === 1)
+          return json({ error: { code: 'ErrorAccessDenied' } }, 403)
+        return fetch(input, init)
+      },
+    })
+    await expect(provider.listMessages()).rejects.toBeInstanceOf(MailError)
+    const page = await provider.listMessages()
+    expect(page.messages.length).toBeGreaterThan(0)
+    expect(await provider.listMessages()).toEqual(page)
+    expect(attempts).toBe(2)
+  })
+
   test('a page token from elsewhere is refused', async () => {
     const { fetch } = fakeGraph()
     const provider = createGraphMail({ accessToken: async () => TOKEN, accountEmail: OWN, fetch })
