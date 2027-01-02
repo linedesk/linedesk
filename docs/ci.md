@@ -47,6 +47,24 @@ calls and contacts, runs row actions and reads their result, only by roles, name
 agent or a screen reader finds them (docs/design-principles.md, rule 20), and checks the page's WebMCP tools. Locally:
 docs/commands.md, "Agent-style browser test".
 
+## Web bundle size
+
+The web image build reports the entry JavaScript, all CSS and combined JavaScript/CSS sizes in bytes.
+The `images` job extracts `/srv` from the already-built image and repeats the report in the job summary,
+including when Docker reuses a cached build layer. It fails if the combined raw or gzip budget is exceeded.
+The combined count includes lazy chunks and copied public JS/CSS (including the service worker), but not
+HTML, source maps, fonts or images. Gzip sizes are summed per file, not gzip of a concatenated bundle.
+
+Build locally with `docker build --target web -t linedesk-web .` (add `--progress=plain` to see build output).
+To repeat the CI check locally without rebuilding, extract `/srv` using `docker create`, `docker cp` and
+`docker rm`, then run `node scripts/web-bundle-size.mjs <extracted-directory> --check`.
+The reporting helper measured 8,823,348 raw and 2,419,508 gzip bytes from a web image built with the report added
+at base `9880d203`. The initial budget rounds up by roughly 5%, also allowing for the gzip estimate in
+[CI job 157487712788](https://github.com/linedesk/linedesk/actions/runs/51011206713/job/157487712788) plus copied public assets.
+If a change genuinely needs more space, update the
+single budget line in `scripts/web-bundle-size.mjs` and explain the increase and fresh measurement in the PR.
+Run `node --test scripts/web-bundle-size.test.mjs` for the measurement and threshold tests.
+
 ## Deploys
 
 Staging and production run the images the workflows build (`docker buildx bake -f docker-bake.hcl` on GitHub's runners,

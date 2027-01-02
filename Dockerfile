@@ -62,6 +62,7 @@ ARG SENTRY_PROJECT
 RUN --mount=type=secret,id=sentry_auth_token \
     SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" pnpm --filter @linedesk/web build \
     && find apps/web/dist -name "*.map" -delete
+RUN node scripts/web-bundle-size.mjs apps/web/dist
 
 FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS web
 COPY docker/web.Caddyfile /etc/caddy/Caddyfile
