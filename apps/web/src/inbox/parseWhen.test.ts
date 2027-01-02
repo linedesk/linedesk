@@ -35,6 +35,51 @@ describe('typed reminder times', () => {
     expect(at('in a week')).toBe('11/17 8:00')
     expect(at('in a month')).toBe('12/10 8:00')
   })
+  it('reads a part of the day with the hour after it', () => {
+    expect(at('tonight at 8')).toBe('11/10 20:00')
+    expect(at('this evening at 7')).toBe('11/10 19:00')
+    expect(at('tomorrow evening at 7')).toBe('11/11 19:00')
+    expect(at('tomorrow evening 7:30')).toBe('11/11 19:30')
+    expect(at('fri night at 9')).toBe('11/13 21:00')
+    expect(at('tomorrow night at 9')).toBe('11/11 21:00')
+    expect(at('tomorrow afternoon at 3')).toBe('11/11 15:00')
+    expect(at('tomorrow morning at 6')).toBe('11/11 6:00')
+    expect(at('tonight 8pm')).toBe('11/10 20:00')
+    expect(at('tonight')).toBe('11/10 19:00')
+    expect(at('tomorrow at 8')).toBe('11/11 8:00')
+    expect(at('tomorrow at 5')).toBe('11/11 17:00')
+  })
+  it('reads 12 with noon or afternoon as midday', () => {
+    expect(at('12 noon')).toBe('11/10 12:00')
+    expect(at('tomorrow 12 noon')).toBe('11/11 12:00')
+    expect(at('tomorrow noon 12pm')).toBe('11/11 12:00')
+    expect(at('tomorrow 12:30 in the afternoon')).toBe('11/11 12:30')
+    expect(at('tomorrow afternoon 12:30pm')).toBe('11/11 12:30')
+  })
+  it('reads tonight with an hour after midnight as the coming night', () => {
+    expect(at('tonight 12am')).toBe('11/11 0:00')
+    expect(at('tonight 1am')).toBe('11/11 1:00')
+    expect(at('tonight 0:30')).toBe('11/11 0:30')
+  })
+  it('gives nothing for a part of the day that contradicts or leaves the hour unclear', () => {
+    for (const text of [
+      'tonight 8am',
+      'tomorrow morning 9pm',
+      'tonight at 12',
+      'tomorrow morning at 12',
+      'noon at 3',
+      'noon 12am',
+      'tomorrow night 12am',
+      'tonight 12pm',
+      'tomorrow night 12pm',
+      'tomorrow evening 12pm',
+    ]) {
+      expect(at(text)).toBeNull()
+    }
+  })
+  it('gives nothing for tonight once that time has passed', () => {
+    expect(parseWhen('tonight at 8', new Date(2026, 10, 10, 21, 0))).toBeNull()
+  })
   it('gives nothing for text it does not fully understand or for the past', () => {
     for (const text of [
       '',

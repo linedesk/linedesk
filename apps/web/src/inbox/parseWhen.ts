@@ -13,6 +13,13 @@ const PARTS_OF_DAY: Record<string, number> = {
   tonight: 19,
   night: 19,
 }
+const PART_HALVES: Record<string, string> = {
+  morning: 'a',
+  afternoon: 'p',
+  evening: 'p',
+  tonight: 'p',
+  night: 'p',
+}
 const NUMBER_WORDS: Record<string, number> = {
   a: 1,
   an: 1,
@@ -87,18 +94,48 @@ function calendarDay(s: State) {
   s.day = day
 }
 
+/** Leaves something unread, so the whole text fails. */
+function unread(s: State) {
+  s.text = `${s.text} ?`
+}
+
+/** The half of the day a part-of-day word and an hour mean together: "evening at 7" is pm.
+ * Undefined for "noon at 3", "tonight at 12" or "12pm" (noon or midnight?) and "tonight 8am". */
+function halfWithPart(part: string, hour: number, typed: string | undefined): string | undefined {
+  const midday = part === 'noon' || part === 'afternoon'
+  if (hour === 12 && part !== 'morning') return midday && typed !== 'a' ? 'p' : undefined
+  const expected = PART_HALVES[part]
+  const half = typed ?? (hour === 0 ? 'a' : hour > 12 ? 'p' : hour < 12 ? expected : undefined)
+  return expected && half === expected ? half : undefined
+}
+
+/** "tonight 12am", "tonight 1am": the hours after midnight that still belong to the night. */
+function afterMidnight(part: string | undefined, hour: number, typed: string | undefined): boolean {
+  if (part !== 'tonight' && part !== 'night') return false
+  return hour === 0 || (typed === 'a' && (hour === 12 || hour < 5))
+}
+
 function timeOfDay(s: State) {
-  const part = take(s, /\b(morning|noon|afternoon|evening|tonight|night)\b/)
-  if (part) s.hour = PARTS_OF_DAY[part[1]!]!
+  const dayTyped = s.day !== null
+  const part = take(s, /\b(morning|noon|afternoon|evening|tonight|night)\b/)?.[1]
+  if (part === 'tonight') {
+    const today = startOfDay(s.now)
+    if (s.day && s.day.getTime() !== today.getTime()) return unread(s) // "fri tonight"
+    s.day = today // tonight is today, never tomorrow
+  }
   const m = take(s, /\b(\d{1,2})(?::(\d{2}))? ?(am|pm|a|p)?\b/)
-  if (!m) return
-  let hour = Number(m[1])
-  const minute = m[2] ? Number(m[2]) : 0
-  const half = m[3]?.[0]
-  if (hour > 23 || minute > 59 || (half && (hour < 1 || hour > 12))) {
-    s.text = `${s.text} ?` // not a time: leave something unread, so the whole text fails
+  if (!m) {
+    if (part) s.hour = PARTS_OF_DAY[part]!
     return
   }
+  let hour = Number(m[1])
+  const minute = m[2] ? Number(m[2]) : 0
+  const typed = m[3]?.[0]
+  if (hour > 23 || minute > 59 || (typed && (hour < 1 || hour > 12))) return unread(s) // not a time
+  const late = !dayTyped && afterMidnight(part, hour, typed)
+  if (late) s.day = null // the next time it comes round, not today's midnight
+  const half = part && !late ? halfWithPart(part, hour, typed) : typed
+  if (part && !late && !half) return unread(s)
   if (half === 'p' && hour < 12) hour += 12
   else if (half === 'a' && hour === 12) hour = 0
   else if (!half && hour >= 1 && hour <= 6) hour += 12 // "at 3" in a working day is the afternoon
