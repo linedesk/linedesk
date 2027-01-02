@@ -76,7 +76,7 @@ async function leaveDeleted(name: string, data: WorkspaceDeleteOwnData) {
   markDeleted({ name, accountDeleted: data.ownAccountDeleted })
   if (data.ownAccountDeleted) {
     // The account and its sessions are gone: forget what this browser kept, then the sign-in page.
-    await signOutAndForget().catch(() => {})
+    await signOutAndForget({ accountDeleted: true }).catch(() => {})
     window.location.replace('/')
     return
   }

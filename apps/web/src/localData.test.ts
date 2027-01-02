@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('./auth.ts', () => ({ auth: { signOut: vi.fn(async () => ({})) }, signedInAccount: vi.fn(async () => null) }))
+vi.mock('./auth.ts', () => ({ auth: { signOut: vi.fn(async () => ({})), getSession: vi.fn(async () => ({ data: null })) }, signedInAccount: vi.fn(async () => null) }))
 vi.mock('./storeCache.ts', () => ({ stopAllStores: vi.fn(async () => ['linedesk-ws_open']) }))
-const { forgetBeyond, forgetElectricState, forgetLocalData, signOutAndForget } = await import('./localData.ts')
+const { forgetBeyond, forgetElectricState, forgetLocalData, signInAgain, signOutAndForget } = await import('./localData.ts')
 const { auth } = await import('./auth.ts')
 const { stopAllStores } = await import('./storeCache.ts')
 
@@ -86,6 +86,46 @@ describe('leaving a session deletes everything this browser kept of it', () => {
     await signOutAndForget()
     expect(auth.signOut).toHaveBeenCalledOnce()
     expect(idb.left()).toEqual([])
+  })
+
+  it('shows a refused sign-out and keeps the session data instead of reloading', async () => {
+    const idb = fakeIndexedDb(['linedesk-ws_open'])
+    const storage = fakeStorage({ 'linedesk-account': 'u1', electric_expired_shapes: '{}' })
+    vi.mocked(auth.signOut).mockResolvedValueOnce({ error: { code: 'INVALID_ORIGIN', status: 403 } } as never)
+    const onError = vi.fn()
+    const reload = vi.fn()
+    vi.stubGlobal('window', { location: { reload } })
+
+    await signInAgain(onError)
+
+    expect(onError).toHaveBeenCalledWith(expect.stringMatching(/address isn't set up for sign-in/i))
+    expect(idb.left()).toEqual(['linedesk-ws_open'])
+    expect(storage.keys()).toContain('linedesk-account')
+    expect(stopAllStores).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('reloads after a refused sign-out when the page has no error handler', async () => {
+    fakeStorage({})
+    vi.mocked(auth.signOut).mockResolvedValueOnce({ error: { status: 403 } } as never)
+    const reload = vi.fn()
+    vi.stubGlobal('window', { location: { reload } })
+
+    await signInAgain()
+
+    expect(reload).toHaveBeenCalledOnce()
+    expect(stopAllStores).not.toHaveBeenCalled()
+  })
+
+  it('forgets a deleted account even if sign-out fails', async () => {
+    const idb = fakeIndexedDb(['linedesk-ws_open'])
+    const storage = fakeStorage({ 'linedesk-account': 'u1' })
+    vi.mocked(auth.signOut).mockRejectedValueOnce(new Error('offline'))
+
+    await signOutAndForget({ accountDeleted: true })
+
+    expect(idb.left()).toEqual([])
+    expect(storage.keys()).not.toContain('linedesk-account')
   })
 
   it('Electric’s keys only', () => {
