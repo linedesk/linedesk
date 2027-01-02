@@ -395,6 +395,32 @@ describe('caldav specifics', () => {
     expect(await make({ expands: false }).provider.busy([`${HOME}team/`], monday)).toEqual(expanded)
   })
 
+  test.each([false, true])('a time change for one or all future instances (range=%s)', async range => {
+    const { provider, calendars } = make({ expands: false })
+    const team = `${HOME}team/`
+    const events = calendars.get(team)!.events
+    events.clear()
+    const master = event('meeting', '20300107T090000Z', '20300107T100000Z', ['RRULE:FREQ=WEEKLY;COUNT=4'])
+    const changed = event('meeting', '20300114T130000Z', '20300114T143000Z', [
+      `RECURRENCE-ID${range ? ';RANGE=THISANDFUTURE' : ''}:20300114T090000Z`,
+    ])
+    events.set('meeting.ics', {
+      etag: '"meeting"',
+      ics: master.replace('END:VCALENDAR', changed.replace(/^BEGIN:VCALENDAR\r\nVERSION:2.0\r\n/, '')),
+    })
+    const week = { start: '2030-01-07T00:00:00Z', end: '2030-02-01T00:00:00Z' }
+    expect(await provider.busy([team], week)).toEqual([
+      { start: '2030-01-07T09:00:00.000Z', end: '2030-01-07T10:00:00.000Z' },
+      { start: '2030-01-14T13:00:00.000Z', end: '2030-01-14T14:30:00.000Z' },
+      range
+        ? { start: '2030-01-21T13:00:00.000Z', end: '2030-01-21T14:30:00.000Z' }
+        : { start: '2030-01-21T09:00:00.000Z', end: '2030-01-21T10:00:00.000Z' },
+      range
+        ? { start: '2030-01-28T13:00:00.000Z', end: '2030-01-28T14:30:00.000Z' }
+        : { start: '2030-01-28T09:00:00.000Z', end: '2030-01-28T10:00:00.000Z' },
+    ])
+  })
+
   test('the request asks the server to expand recurrences in the window', async () => {
     const { provider, seen } = make()
     await provider.busy([MAIN], window)
@@ -479,6 +505,102 @@ describe('iCalendar', () => {
       '01-06',
       '01-07',
     ])
+  })
+
+  describe('this and future recurrence changes', () => {
+    const series = (...components: string[]) =>
+      [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        ...components.map(c => c.replace(/^BEGIN:VCALENDAR\r\nVERSION:2.0\r\n|\r\nEND:VCALENDAR$/g, '')),
+        'END:VCALENDAR',
+      ].join('\r\n')
+    const original = event('meeting', '20300107T090000Z', '20300107T100000Z', ['RRULE:FREQ=WEEKLY;COUNT=5'])
+    const change = (originalStart: string, start: string, end: string, extras: string[] = []) =>
+      event('meeting', start, end, [`RECURRENCE-ID;RANGE=THISANDFUTURE:${originalStart}`, ...extras])
+    const week = { start: '2030-01-01T00:00:00Z', end: '2030-02-07T00:00:00Z' }
+    const spans = (ics: string, window = week) =>
+      busyOf(ics, window)
+        .sort((a, b) => a.start.localeCompare(b.start))
+        .map(x => [x.start, x.end].map(s => s.slice(0, 16)))
+
+    test('a later range change replaces the earlier one, while individual edits keep their own time', () => {
+      const first = change('20300114T090000Z', '20300114T130000Z', '20300114T143000Z')
+      const second = change('20300128T090000Z', '20300128T073000Z', '20300128T083000Z')
+      const one = event('meeting', '20300202T150000Z', '20300202T160000Z', ['RECURRENCE-ID:20300121T090000Z'])
+      expect(spans(series(second, original, one, first))).toEqual([
+        ['2030-01-07T09:00', '2030-01-07T10:00'],
+        ['2030-01-14T13:00', '2030-01-14T14:30'],
+        ['2030-01-28T07:30', '2030-01-28T08:30'],
+        ['2030-02-02T15:00', '2030-02-02T16:00'],
+        ['2030-02-04T07:30', '2030-02-04T08:30'],
+      ])
+    })
+
+    test.each([
+      ['20300118T090000Z', '20300118T100000Z', '2030-01-25'],
+      ['20300110T090000Z', '20300110T100000Z', '2030-01-17'],
+    ])('an earlier or later date change (%s) moves occurrences into the window', (start, end, date) => {
+      const changed = change('20300114T090000Z', start, end)
+      expect(spans(series(original, changed), day(date))).toEqual([[`${date}T09:00`, `${date}T10:00`]])
+    })
+
+    const zoned = (ics: string) =>
+      ics.replace(/(DTSTART|DTEND|RECURRENCE-ID;RANGE=THISANDFUTURE):([^\r]+)Z/g, '$1;TZID=America/Los_Angeles:$2')
+
+    test('a range change follows the original local time across a daylight-saving change', () => {
+      const weekly = zoned(event('meeting', '20300225T090000Z', '20300225T100000Z', ['RRULE:FREQ=WEEKLY;COUNT=4']))
+      const shifted = zoned(change('20300304T090000Z', '20300304T130000Z', '20300304T143000Z'))
+      expect(spans(series(weekly, shifted), { start: '2030-02-01T00:00:00Z', end: '2030-04-01T00:00:00Z' })).toEqual([
+        ['2030-02-25T17:00', '2030-02-25T18:00'],
+        ['2030-03-04T21:00', '2030-03-04T22:30'],
+        ['2030-03-11T20:00', '2030-03-11T21:30'],
+        ['2030-03-18T20:00', '2030-03-18T21:30'],
+      ])
+    })
+
+    test('moving to a different weekday across a clock change keeps the same local time', () => {
+      const weekly = zoned(event('meeting', '20300225T090000Z', '20300225T100000Z', ['RRULE:FREQ=WEEKLY;COUNT=4']))
+      const shifted = zoned(change('20300304T090000Z', '20300310T090000Z', '20300310T100000Z'))
+      expect(spans(series(weekly, shifted), { start: '2030-02-01T00:00:00Z', end: '2030-04-01T00:00:00Z' })).toEqual([
+        ['2030-02-25T17:00', '2030-02-25T18:00'],
+        ['2030-03-10T16:00', '2030-03-10T17:00'],
+        ['2030-03-17T16:00', '2030-03-17T17:00'],
+        ['2030-03-24T16:00', '2030-03-24T17:00'],
+      ])
+    })
+
+    test('an all-day range change shifts the date and changes the duration', () => {
+      const allDay = (ics: string) =>
+        ics.replace(/(DTSTART|DTEND|RECURRENCE-ID;RANGE=THISANDFUTURE):(\d{8})T\d{6}Z/g, '$1;VALUE=DATE:$2')
+      const weekly = allDay(event('meeting', '20300107T000000Z', '20300108T000000Z', ['RRULE:FREQ=WEEKLY;COUNT=3']))
+      const shifted = allDay(change('20300114T000000Z', '20300116T000000Z', '20300118T000000Z'))
+      expect(spans(series(weekly, shifted))).toEqual([
+        ['2030-01-07T00:00', '2030-01-08T00:00'],
+        ['2030-01-16T00:00', '2030-01-18T00:00'],
+        ['2030-01-23T00:00', '2030-01-25T00:00'],
+      ])
+    })
+
+    test('a range cancellation does not remove previously moved individual instances', () => {
+      const one = event('meeting', '20300122T150000Z', '20300122T160000Z', ['RECURRENCE-ID:20300121T090000Z'])
+      const cancelled = change('20300114T090000Z', '20300114T090000Z', '20300114T100000Z', ['STATUS:CANCELLED'])
+      expect(spans(series(original, one, cancelled))).toEqual([
+        ['2030-01-07T09:00', '2030-01-07T10:00'],
+        ['2030-01-22T15:00', '2030-01-22T16:00'],
+      ])
+    })
+
+    test('an excluded original date remains excluded after a range change', () => {
+      const excluded = original.replace('END:VEVENT', 'EXDATE:20300121T090000Z\r\nEND:VEVENT')
+      const shifted = change('20300114T090000Z', '20300114T130000Z', '20300114T143000Z')
+      expect(spans(series(excluded, shifted))).toEqual([
+        ['2030-01-07T09:00', '2030-01-07T10:00'],
+        ['2030-01-14T13:00', '2030-01-14T14:30'],
+        ['2030-01-28T13:00', '2030-01-28T14:30'],
+        ['2030-02-04T13:00', '2030-02-04T14:30'],
+      ])
+    })
   })
 
   test('weekly with INTERVAL: weeks start on WKST, Monday when it is missing (RFC 5545 3.8.5.3)', () => {
