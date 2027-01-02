@@ -16,6 +16,38 @@ async function openInbox(page: Page, place = '#calls'): Promise<Locator> {
   return rows
 }
 
+test('Enter during IME composition keeps the country picker open', async ({ page }) => {
+  // Use the new workspace form so picking a country does not change saved settings.
+  await openInbox(page)
+  await page.getByRole('button', { name: 'Brightwater Plumbing & Heating' }).click()
+  await page.getByRole('menuitem', { name: 'New workspace…' }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'New workspace' })
+  const country = dialog.getByRole('button', { name: /^Country:/ })
+  const startingCountry = await country.getAttribute('aria-label')
+  await country.click()
+  const search = dialog.getByRole('textbox', { name: 'Search: Country' })
+  await search.fill('Japan')
+  await expect(dialog.getByRole('option', { name: 'Japan' })).toBeVisible()
+
+  // Simulate the Enter an IME uses to confirm text while composition is still active.
+  await search.dispatchEvent('compositionstart', { bubbles: true })
+  await search.dispatchEvent('keydown', {
+    key: 'Enter',
+    code: 'Enter',
+    isComposing: true,
+    bubbles: true,
+    cancelable: true,
+  })
+  await expect(search).toBeVisible()
+  await expect(country).toHaveAttribute('aria-label', startingCountry!)
+
+  await search.dispatchEvent('compositionend', { bubbles: true })
+  await search.press('Enter')
+  await expect(search).toBeHidden()
+  await expect(country).toHaveAccessibleName('Country: Japan')
+})
+
 test('a call opens through the link in its row', async ({ page }) => {
   const rows = await openInbox(page)
   const row = rows.first()
