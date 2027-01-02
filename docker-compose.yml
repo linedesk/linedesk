@@ -21,7 +21,7 @@ x-service: &service
 services:
   postgres:
     <<: *service
-    image: postgres:17@sha256:846a7ddaa67a4b354ae1d21087b683901aa6113a4ed626d3787cfbf6c85e3e07
+    image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     # docker-compose.ports.yml and docker-compose.wal.yml repeat these arguments; change them there too.
     command: ["postgres", "-c", "wal_level=logical", "-c", "shared_buffers=64MB"]
     environment:
@@ -135,7 +135,7 @@ services:
   # on LIVEKIT_BIND_IP (default 127.0.0.1; 0.0.0.0 on a server).
   redis:
     <<: *service
-    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     # Only LiveKit reaches it (SIP and egress run in LiveKit's network): egress requests on it carry the
     # recording store's keys, and Redis has no password.
     # LiveKit keeps the SIP trunks and dispatch rules here (setup-sip): without a volume, a deploy that recreates
@@ -154,7 +154,7 @@ services:
 
   livekit:
     <<: *service
-    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     # Starts only once Valkey answers. After a reboot Valkey is still loading its data; LiveKit used to exit on that,
     # and Docker then restarted it just as it brought back livekit-sip and livekit-egress, which share this network.
     # Joining a network that is restarting fails, Docker gives up, and no call came in until SIP was started by hand.
@@ -218,7 +218,7 @@ services:
 
   livekit-sip:
     <<: *service
-    image: livekit/sip:v1.23.0@sha256:26b5e320482c48d999073dfaf830666b1a312ad0f97d35ae67bd499659b9834e
+    image: livekit/sip:v1.30.0@sha256:ef2433f46269281faba544e7d32a1ac48e0384781a0ae413ab12fd4b5504e423
     network_mode: "service:livekit" # so it reaches LiveKit media on the advertised node IP
     user: "1000:1000"
     security_opt: [no-new-privileges:true]
@@ -325,7 +325,7 @@ services:
   # LiveKit egress records each call room into the recordings volume, where the API reads the files.
   livekit-egress:
     <<: *service
-    image: livekit/egress:v1.15.0@sha256:ac244a40268ce1dd1510fbff6eb529609ec68aceff1602343f79be8ca08c355b
+    image: livekit/egress:v1.16.0@sha256:3d8094b76705887c544ebbfa322524570e4a20a9aec1d44373c8d2147bee1985
     profiles: [recording]
     network_mode: "service:livekit" # same reason as livekit-sip
     # The image's own user (1001); it records through the SDK, no browser sandbox that would need a capability.
@@ -358,7 +358,7 @@ services:
   # Egress runs as uid 1001 and a new volume belongs to root: hand the directory over once. The API runs
   # as the same uid, so it can delete recordings egress wrote.
   recordings-init:
-    image: busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
     profiles: [recording]
     command: ["chown", "1001:0", "/recordings"]
     volumes: ["recordings:/recordings"]
