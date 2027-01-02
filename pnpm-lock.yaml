@@ -268,8 +268,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(@types/node@26.6.12)
       '@capacitor/cli':
-        specifier: 8.6.2
-        version: 8.6.2
+        specifier: 9.2.1
+        version: 9.2.1
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -721,9 +721,9 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
-  '@capacitor/cli@8.6.2':
-    resolution: {integrity: sha512-3HeNPX3cEWBSljJT0sJviZCxXRoToTLAufhUcIJh+JMj1xOhLFZpuj8oFRnJ0kNYAf7DIBHQDmilIXloK9+YYg==}
-    engines: {node: '>=22.0.0'}
+  '@capacitor/cli@9.2.1':
+    resolution: {integrity: sha512-A/8/TcO5Syp3YIwsAat1/dpyokXT15We46xcNvgSaiEQzAFdkwh/kMIRAIsn2NfKUyDYlXcG+jjyOpKBJQI5hw==}
+    engines: {node: '>=24.0.0'}
     hasBin: true
 
   '@capacitor/core@8.6.2':
@@ -2790,6 +2790,11 @@ packages:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
 
+  agent-cli-detector@0.1.8:
+    resolution: {integrity: sha512-o9iM2eTePg7zrZQNoC80Dgljvz53u6MT0EPeBshRKipEl2K3825mthxQCGsYkHob7pFZ/VCwKXMJJ5qa8Z44EA==}
+    engines: {node: '>=18.18'}
+    hasBin: true
+
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
 
@@ -4382,8 +4387,8 @@ packages:
     resolution: {integrity: sha512-9LkiTwjUh6rT555DtE9rTX+BKByPfrMzEAtnlEtdEwr3Nkffwiihqe2bWADg+OQRjt9gl6ICdmB/ZFDCGAtSow==}
     engines: {node: '>= 4'}
 
-  rimraf@6.1.4:
-    resolution: {integrity: sha512-Fk3reQDVPZUMbEm7Zwxz03BWQMW3V5buSk9aU8OckTrO8A1nQtbqvYsAantGNermwsIsXcuOBqcoJ3HuMELctw==}
+  rimraf@6.1.7:
+    resolution: {integrity: sha512-8teZyUZp1sTo/leSqn0t5ok9SxRS7Lxrdsu5J0fwu5jw4kOyzYV1LOAkO+CqmEuwvVxJPBwYsq2FCM3SiehO3w==}
     engines: {node: 20 || >=22}
     hasBin: true
 
@@ -4427,6 +4432,14 @@ packages:
   sax@1.6.1:
     resolution: {integrity: sha512-42tBVwLWnaQvW5zc4HbZrTuWccECCZfBi92FDuwtqxasH+JbPB3/FOKb1m222K42R4WxuxzzMsTswfzgtSu64Q==}
     engines: {node: '>=11.0.0'}
+
+  sax@1.8.1:
+    resolution: {integrity: sha512-eeTfYeNqx5qwVmnVcjreqzKR0tI7o/eTIKSEUjD3Wwje1jnjM0tJSvt4uCgn3HuXbBe7gC58sGhMklF6uCSOpQ==}
+    engines: {node: '>=11.0.0'}
+
+  sax@2.0.1:
+    resolution: {integrity: sha512-3EGFTcmUfMSr5kv7XkRjsSAGgSza416ZQltLa777RtdT3vQeOO9FIisJzqe/u9dE3/MgFUg9uG5j7T+rHnJrvA==}
+    engines: {node: '>=22'}
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
@@ -5113,11 +5126,12 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.6.2
 
-  '@capacitor/cli@8.6.2':
+  '@capacitor/cli@9.2.1':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8
       '@ionic/utils-subprocess': 3.0.1
       '@ionic/utils-terminal': 2.3.5
+      agent-cli-detector: 0.1.8
       commander: 12.1.0
       debug: 4.4.3
       env-paths: 2.2.1
@@ -5127,7 +5141,7 @@ snapshots:
       open: 8.4.2
       plist: 3.1.1
       prompts: 2.4.2
-      rimraf: 6.1.4
+      rimraf: 6.1.7
       semver: 7.8.6
       tar: 8.2.3
       tslib: 2.9.1
@@ -5230,7 +5244,7 @@ snapshots:
       fs-extra: 10.1.0
       isbinaryfile: 4.0.10
       minimist: 1.2.8
-      plist: 3.1.0
+      plist: 3.1.1
     transitivePeerDependencies:
       - supports-color
 
@@ -5253,7 +5267,7 @@ snapshots:
       dir-compare: 4.2.0
       fs-extra: 11.4.1
       minimatch: 11.0.27
-      plist: 3.1.0
+      plist: 3.1.1
     transitivePeerDependencies:
       - supports-color
 
@@ -5696,24 +5710,24 @@ snapshots:
   '@ionic/cli-framework-output@2.2.8':
     dependencies:
       '@ionic/utils-terminal': 2.3.5
-      debug: 4.3.4
-      tslib: 2.6.2
+      debug: 4.4.3
+      tslib: 2.9.1
     transitivePeerDependencies:
       - supports-color
 
   '@ionic/utils-array@2.1.6':
     dependencies:
-      debug: 4.3.4
-      tslib: 2.6.2
+      debug: 4.4.3
+      tslib: 2.9.1
     transitivePeerDependencies:
       - supports-color
 
   '@ionic/utils-fs@3.1.7':
     dependencies:
       '@types/fs-extra': 8.1.5
-      debug: 4.3.4
+      debug: 4.4.3
       fs-extra: 9.1.0
-      tslib: 2.6.2
+      tslib: 2.9.1
     transitivePeerDependencies:
       - supports-color
 
@@ -5769,7 +5783,7 @@ snapshots:
       '@ionic/utils-terminal': 2.3.4
       cross-spawn: 7.1.2
       debug: 4.4.3
-      tslib: 2.6.2
+      tslib: 2.9.1
     transitivePeerDependencies:
       - supports-color
 
@@ -6910,6 +6924,8 @@ snapshots:
       event-target-shim: 5.0.1
 
   agent-base@7.1.4: {}
+
+  agent-cli-detector@0.1.8: {}
 
   ajv@8.20.0:
     dependencies:
@@ -8495,7 +8511,7 @@ snapshots:
 
   retry@0.12.0: {}
 
-  rimraf@6.1.4:
+  rimraf@6.1.7:
     dependencies:
       glob: 15.0.20
       package-json-from-dist: 1.0.1
@@ -8540,7 +8556,7 @@ snapshots:
 
   rxjs@7.8.2:
     dependencies:
-      tslib: 2.8.1
+      tslib: 2.9.1
     optional: true
 
   safe-buffer@5.1.2: {}
@@ -8558,6 +8574,10 @@ snapshots:
   sax@1.1.4: {}
 
   sax@1.6.1: {}
+
+  sax@1.8.1: {}
+
+  sax@2.0.1: {}
 
   scheduler@0.28.0: {}
 
@@ -9011,11 +9031,11 @@ snapshots:
 
   xml-js@1.6.11:
     dependencies:
-      sax: 1.6.1
+      sax: 1.8.1
 
   xml2js@0.6.2:
     dependencies:
-      sax: 1.6.1
+      sax: 2.0.1
       xmlbuilder: 11.0.1
 
   xmlbuilder@11.0.1: {}
