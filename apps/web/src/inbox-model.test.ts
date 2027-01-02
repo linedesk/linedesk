@@ -4,12 +4,14 @@ import { whenLabel } from './time.ts'
 import {
   answeredByLabel,
   callBackNumber,
+  callerName,
   visibleSplits,
   callStatus,
   countsFor,
   groupRepeats,
   transferText,
   listFor,
+  repeatLabel,
   resolveCursor,
   statusLabel,
   tabOf,
@@ -314,5 +316,67 @@ describe('call back', () => {
     expect(callBackNumber(call({ spam_likely: true }))).toBeNull()
     expect(callBackNumber(call({}), { blocked_at: '2026-11-10 10:00:00+00' })).toBeNull()
     expect(callBackNumber(call({}), { blocked_at: null })).toBe('+15035550100')
+  })
+})
+
+describe('outgoing calls', () => {
+  // Stored with the business's own number as `from_number` (the caller ID) and the person called as `to_number`.
+  const out = (id: string, to: string, over: Partial<Call> = {}) =>
+    call({ id, direction: 'out', from_number: '+15035550142', to_number: to, ...over })
+
+  it('Call back dials the person who was called, never the own number', () => {
+    expect(callBackNumber(out('o', '+15035550148'))).toBe('+15035550148')
+  })
+  it('without a name, shows the number that was called', () => {
+    expect(callerName(out('o', '+15035550148'))).toBe('+1 503 555 0148')
+  })
+  it('unanswered calls to different people keep their own rows', () => {
+    const calls = [
+      out('a', '+15035550148', { outcome: 'hangup' }),
+      out('b', '+15035550166', { outcome: 'hangup' }),
+      out('b2', '+15035550166', { outcome: 'hangup', started_at: '2026-11-10 09:00:00+00' }),
+    ]
+    const { list, groups } = groupRepeats(calls)
+    expect(list.map(c => c.id)).toEqual(['a', 'b'])
+    expect(groups.get('b')?.map(c => c.id)).toEqual(['b', 'b2'])
+  })
+  // An action on a row reaches every call it stands for, so a call to someone never rides along on their own call.
+  const needsYou = (calls: Call[]) => groupRepeats(listFor(calls, 'you', now))
+  const person = '+15035550148'
+  it('an unanswered call to someone keeps its own row next to their incoming request', () => {
+    const calls = [
+      out('tried', person, { outcome: 'hangup', started_at: '2026-11-10 11:00:00+00' }),
+      call({ id: 'request', from_number: person, outcome: 'callback' }),
+    ]
+    const { list, groups } = needsYou(calls)
+    expect(list.map(c => c.id)).toEqual(['tried', 'request'])
+    expect(groups.size).toBe(0)
+    expect(countsFor(calls, now).you).toBe(2)
+  })
+  it('an incoming hang-up keeps its own row next to a call to the same person', () => {
+    const calls = [
+      call({ id: 'missed', from_number: person, outcome: 'hangup', started_at: '2026-11-10 11:00:00+00' }),
+      out('reached', person, { outcome: 'message' }),
+    ]
+    const { list, groups } = needsYou(calls)
+    expect(list.map(c => c.id)).toEqual(['missed', 'reached'])
+    expect(groups.size).toBe(0)
+    expect(countsFor(calls, now).you).toBe(2)
+  })
+  it('repeats fold per direction, also when both directions have some', () => {
+    const calls = [
+      out('o1', person, { outcome: 'hangup', started_at: '2026-11-10 11:00:00+00' }),
+      call({ id: 'i1', from_number: person, outcome: 'hangup', started_at: '2026-11-10 10:30:00+00' }),
+      out('o2', person, { outcome: 'hangup', started_at: '2026-11-10 10:00:00+00' }),
+      call({ id: 'i2', from_number: person, outcome: 'hangup', started_at: '2026-11-10 09:30:00+00' }),
+    ]
+    const { list, groups } = needsYou(calls)
+    expect(list.map(c => c.id)).toEqual(['o1', 'i1'])
+    expect(groups.get('o1')?.map(c => c.id)).toEqual(['o1', 'o2'])
+    expect(groups.get('i1')?.map(c => c.id)).toEqual(['i1', 'i2'])
+  })
+  it('counts calls to the number, not from it', () => {
+    expect(repeatLabel(out('o', person), 2)).toBe('2 calls to this number')
+    expect(repeatLabel(call({}), 2)).toBe('2 calls from this number')
   })
 })

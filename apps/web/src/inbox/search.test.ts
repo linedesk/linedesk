@@ -29,6 +29,11 @@ describe('search matching', () => {
     for (const q of ['(503) 555-0111', '503-555-0111', '503.555.0111', '+1 503 555 0111', '5035550111', '555 0111']) expect(matchesSearch(item, q)).toBe(true)
     expect(matchesSearch(item, '(503) 555-0199')).toBe(false)
   })
+  it('finds an outgoing call by the number that was called, not by the own number', () => {
+    const outgoing = { ...item, call: { ...call, direction: 'out', from_number: '+15035550142', to_number: '+15035550148' } as Call }
+    expect(matchesSearch(outgoing, '(503) 555-0148')).toBe(true)
+    expect(matchesSearch(outgoing, '(503) 555-0142')).toBe(false)
+  })
   it('matches all words in any order, across caller and content', () => {
     expect(matchesSearch(item, 'carter emily')).toBe(true)
     expect(matchesSearch(item, 'flooding emily')).toBe(true) // transcript word and caller name

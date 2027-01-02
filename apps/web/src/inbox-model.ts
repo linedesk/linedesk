@@ -127,14 +127,24 @@ export function countsFor(
   return counts
 }
 
+/**
+ * The number of the other person: who called, or who was called (an outgoing call is stored with the business's own
+ * number as `from_number`).
+ */
+export const otherNumber = (call: Pick<Call, 'direction' | 'from_number' | 'to_number'>) =>
+  call.direction === 'out' ? call.to_number : call.from_number
+
 /** Row id -> every call the row stands for (the row's own call first). Only rows that stand for more than one call. */
 export type CallGroups = ReadonlyMap<string, Call[]>
 
-const foldable = (c: Call) => c.outcome === 'hangup' && c.status !== 'live' && c.from_number.startsWith('+')
+const foldable = (c: Call) => c.outcome === 'hangup' && c.status !== 'live' && otherNumber(c).startsWith('+')
+
+/** Calls from a person and calls to them never share a row: an action on a row reaches every call it stands for. */
+const repeatKey = (c: Call) => `${c.direction} ${otherNumber(c)}`
 
 /**
- * Repeat calls from one number that left nothing to act on (hang-ups and missed calls) fold into one row,
- * so ten hang-ups are one line, not ten. They join the newest real call from that number in the list
+ * Repeat calls from one number, or to one number, that left nothing to act on (hang-ups and missed calls) fold into
+ * one row, so ten hang-ups are one line, not ten. They join the newest real call in the same direction in the list
  * (its issue stays the title), else the newest of them. Calls with an issue of their own keep their rows.
  * Every inbox view groups its own list this way (Needs you, Handled, Spam, Reminders, Done, the assignee
  * views); search lists single calls (each hit is one call, from any view), and so does a contact's history.
@@ -142,16 +152,16 @@ const foldable = (c: Call) => c.outcome === 'hangup' && c.status !== 'live' && c
 export function groupRepeats(list: Call[]): { list: Call[]; groups: CallGroups } {
   const anchorOf = new Map<string, Call>()
   for (const c of list) {
-    if (c.status === 'live' || !c.from_number.startsWith('+')) continue
-    const seen = anchorOf.get(c.from_number)
+    if (c.status === 'live' || !otherNumber(c).startsWith('+')) continue
+    const seen = anchorOf.get(repeatKey(c))
     const better =
       !seen || (foldable(seen) && !foldable(c)) || (foldable(seen) === foldable(c) && startedMs(c) > startedMs(seen))
-    if (better) anchorOf.set(c.from_number, c)
+    if (better) anchorOf.set(repeatKey(c), c)
   }
   const groups = new Map<string, Call[]>()
   const rows: Call[] = []
   for (const c of list) {
-    const anchor = foldable(c) ? anchorOf.get(c.from_number) : undefined
+    const anchor = foldable(c) ? anchorOf.get(repeatKey(c)) : undefined
     if (!anchor || anchor === c) {
       rows.push(c)
       continue
@@ -160,6 +170,12 @@ export function groupRepeats(list: Call[]): { list: Call[]; groups: CallGroups }
   }
   return { list: rows, groups }
 }
+
+/** "3 calls from this number", or "to this number" for a row of outgoing calls. */
+export const repeatLabel = (call: Pick<Call, 'direction'>, count: number) =>
+  call.direction === 'out'
+    ? i18n().t('inbox.row.callsToNumber', { count })
+    : i18n().t('inbox.row.callsFromNumber', { count })
 
 /**
  * How a call went: the one answer for the row badge, the call header and the transcript.
@@ -206,15 +222,16 @@ export function answeredByLabel(call: Call, segments: TranscriptSegment[], assis
 export const isTestCall = (call: Pick<Call, 'source'>) => call.source === 'test'
 
 /**
- * The number Call back dials (the inbox row's button, C, ⌘K; LIN-774), as the call view's Call button: the caller's
- * number when it is known (a full international number), never for spam or a blocked number. Null: no Call back.
+ * The number Call back dials (the inbox row's button, C, ⌘K; LIN-774), as the call view's Call button: the other
+ * person's number when it is known (a full international number), never for spam or a blocked number. Null: no Call back.
  */
 export function callBackNumber(
-  call: Pick<Call, 'from_number' | 'outcome' | 'spam_likely'>,
+  call: Pick<Call, 'direction' | 'from_number' | 'to_number' | 'outcome' | 'spam_likely'>,
   contact?: Pick<Contact, 'blocked_at'>,
 ): string | null {
-  if (!call.from_number.startsWith('+') || call.outcome === 'spam' || call.spam_likely) return null
-  return contact?.blocked_at ? null : call.from_number
+  const number = otherNumber(call)
+  if (!number.startsWith('+') || call.outcome === 'spam' || call.spam_likely) return null
+  return contact?.blocked_at ? null : number
 }
 
 /** Call the number from this device: a tel: link, which a phone dials and a computer hands to its calling app. */
@@ -225,7 +242,7 @@ export const testCallLabel = () => i18n().t('inbox.caller.testCall')
 
 /** A deleted contact no longer names the call: the number does. */
 export const callerName = (call: Call, contact?: Contact) =>
-  isTestCall(call) ? testCallLabel() : (!contact?.deleted_at && contact?.name) || formatPhone(call.from_number)
+  isTestCall(call) ? testCallLabel() : (!contact?.deleted_at && contact?.name) || formatPhone(otherNumber(call))
 export const callTitle = (call: Call) =>
   call.title ?? (call.status === 'live' ? i18n().t('inbox.status.inProgress') : i18n().t('inbox.status.call'))
 

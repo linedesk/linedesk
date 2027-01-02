@@ -1,6 +1,6 @@
 import type { Call } from '@linedesk/db/types'
 import { useT } from '@linedesk/i18n/react'
-import { isTestCall, testCallLabel } from '../inbox-model.ts'
+import { isTestCall, otherNumber, testCallLabel } from '../inbox-model.ts'
 import type { Change } from '../inbox/changes.ts'
 import { ContactPanel, type MenuItem, type PanelSuggestions } from '../contacts/ContactPanel.tsx'
 import { useContact, useRows } from '../store.tsx'
@@ -30,7 +30,8 @@ export function ContactSide({ call, onOpen, toast, onToggleBlock, onChange }: Pr
     .filter(
       c =>
         !c.deleted_at &&
-        (c.id === call.id || (call.contact_id ? c.contact_id === call.contact_id : c.from_number === call.from_number)),
+        (c.id === call.id ||
+          (call.contact_id ? c.contact_id === call.contact_id : otherNumber(c) === otherNumber(call))),
     )
     .sort((a, b) => parseTs(b.started_at).getTime() - parseTs(a.started_at).getTime())
   const suggested: PanelSuggestions = {}
@@ -59,7 +60,7 @@ export function ContactSide({ call, onOpen, toast, onToggleBlock, onChange }: Pr
       <ContactPanel
         contact={contact}
         name={isTestCall(call) ? testCallLabel() : undefined}
-        number={call.from_number}
+        number={otherNumber(call)}
         badges={badges}
         menu={menu}
         suggested={suggested}

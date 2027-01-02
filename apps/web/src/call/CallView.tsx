@@ -9,6 +9,8 @@ import {
   formatPhone,
   hasReminder,
   isTestCall,
+  otherNumber,
+  repeatLabel,
   STATUS_WORD,
   testCallLabel,
   transferText,
@@ -348,12 +350,12 @@ function Header({ call, segments, repeatCount, contactOpen, onOpenContact }: Hea
                     : contact.name
                   : null
             }
-            number={formatPhone(call.from_number)}
+            number={formatPhone(otherNumber(call))}
             open={contactOpen}
             onOpen={onOpenContact}
           />
-          <CopyNumber number={formatPhone(call.from_number)} />
-          {repeatCount > 1 && <span>{t('inbox.row.callsFromNumber', { count: repeatCount })}</span>}
+          <CopyNumber number={formatPhone(otherNumber(call))} />
+          {repeatCount > 1 && <span>{repeatLabel(call, repeatCount)}</span>}
           {hasReminder(call) && (
             <span>{t('call.header.reminder', { when: whenLabel(parseTs(call.reminder_at!)) })}</span>
           )}

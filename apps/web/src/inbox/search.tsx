@@ -1,7 +1,7 @@
 // Search (/) covers every call: caller, number, title, summary and transcript text.
 import type { Call, Contact, TranscriptSegment } from '@linedesk/db/types'
 import type { ReactNode } from 'react'
-import { callerName, callTitle, formatPhone } from '../inbox-model.ts'
+import { callerName, callTitle, formatPhone, otherNumber } from '../inbox-model.ts'
 import { i18n } from '../i18n/index.tsx'
 
 export type SearchHit = { field: string; text: string; atMs?: number }
@@ -49,12 +49,12 @@ export function searchHit(item: Searchable, query: string): SearchHit | null {
 export function matchesSearch(item: Searchable, query: string): boolean {
   const { call, contact } = item
   const phone = phoneDigits(query)
-  if (phone && digitsOf(call.from_number).includes(phone)) return true
+  if (phone && digitsOf(otherNumber(call)).includes(phone)) return true
   const everything = [
     callerName(call, contact),
     contact?.company,
-    call.from_number,
-    formatPhone(call.from_number),
+    otherNumber(call),
+    formatPhone(otherNumber(call)),
     ...textsOf(item).map(t => t.text),
   ]
     .filter(Boolean)

@@ -157,6 +157,7 @@
   "row.callBackTitle": "Call the caller back from this device",
   "row.calls": "{count, plural, one {# call} other {# calls}}",
   "row.callsFromNumber": "{count, plural, one {# call} other {# calls}} from this number",
+  "row.callsToNumber": "{count, plural, one {# call} other {# calls}} to this number",
   "row.done": "done",
   "row.markRead": "Mark read",
   "row.markUnread": "Mark unread",

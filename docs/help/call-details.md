@@ -4,14 +4,14 @@ description: What you see when you open a call. Summary, next steps, recording, 
 topic: inbox
 order: 2
 app: calls
-updated: 2026-12-05
+updated: 2027-01-01
 ---
 
 Open a call by clicking its row in the [Inbox](app:calls), or press **Enter** or **O** on the selected call.
 
 ## The header
 
-At the top you see the date and time, how long the call took, and who answered: **Answered by Maya**, **Answered by the team**, **Missed** or **Hung up**. **Assistant version** shows which version of the assistant settings took the call. Below the title are the caller's name and number. Click the number to copy it. A transfer during the call shows here too, for example "Transferred to Mike".
+At the top you see the date and time, how long the call took, and who answered: **Answered by Maya**, **Answered by the team**, **Missed** or **Hung up**. **Assistant version** shows which version of the assistant settings took the call. Below the title are the caller's name and number, or on an outbound call those of the person Maya called. Click the number to copy it. A transfer during the call shows here too, for example "Transferred to Mike".
 
 ## Summary and next steps
 
@@ -53,7 +53,7 @@ See [Contacts](contacts.md).
 
 ## Call back
 
-Press **C**, or click **Call back** on the row or at the bottom of the call on a phone. Your device dials the caller: a phone calls directly, a computer hands the number to its calling app.
+Press **C**, or click **Call back** on the row or at the bottom of the call on a phone. Your device dials the caller, or the person Maya called on an outbound call: a phone calls directly, a computer hands the number to its calling app.
 
 ## Good to know
 

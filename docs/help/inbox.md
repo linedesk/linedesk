@@ -4,7 +4,7 @@ description: Work through your calls in the inbox. Views, Done and undo, search,
 topic: inbox
 order: 1
 app: calls
-updated: 2026-12-05
+updated: 2027-01-01
 ---
 
 Every call Maya answers lands in the [Inbox](app:calls) with a title, a summary and the next steps. Open a call, act on it, mark it done.
@@ -24,7 +24,7 @@ More views open from the keyboard or from ⌘K (Ctrl+K):
 - **Done**: calls you marked done.
 - **Assigned to me**, **Unassigned** and one view per teammate: only with more than one member. See [Assign calls](assign-calls.md).
 
-A call in progress is always on top. Then the newest call comes first. Repeat hang-ups from one number fold into one row that shows how many calls it stands for.
+A call in progress is always on top. Then the newest call comes first. Repeat hang-ups from one number fold into one row that shows how many calls it stands for. So do repeat unanswered outbound calls to one number, in a row of their own.
 
 ## Mark a call done
 
