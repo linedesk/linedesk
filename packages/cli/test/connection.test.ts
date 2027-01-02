@@ -69,3 +69,28 @@ describe('--help', () => {
     }
   })
 })
+
+it('sends numeric and boolean-looking contact fields as text while allowing null to clear a field', async () => {
+  vi.stubEnv('LINEDESK_URL', 'https://linedesk.example.com')
+  vi.stubEnv('LINEDESK_API_KEY', 'ldp_test')
+  const text = { type: ['string', 'null'] }
+  const properties = { contactId: { type: 'string' }, company: text, note: text, address: text }
+  let sent: unknown
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    if (init.method === 'GET')
+      return Response.json({ actions: [{ name: 'contact.update', input: { type: 'object', properties } }] })
+    sent = JSON.parse(String(init.body))
+    return Response.json({ ok: true })
+  })
+  try {
+    const code = await main(
+      ['contact.update', '--contactId', '123', '--company', '1234', '--note', 'true', '--address', 'null'],
+      { out: () => {}, err: () => {} },
+    )
+    expect(code).toBe(0)
+    expect(sent).toEqual({ contactId: '123', company: '1234', note: 'true', address: null })
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  }
+})

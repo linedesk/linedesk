@@ -98,15 +98,19 @@ function describeFields(schema: JsonSchema, prefix = ''): string[] {
   })
 }
 
-/** Fields the schema types as text only, so `--phone 5035550100` stays a string. */
-function stringFields(schema: JsonSchema, prefix = ''): string[] {
-  return Object.entries(schema.properties ?? {}).flatMap(([name, field]) =>
-    field.type === 'string'
-      ? [`${prefix}${name}`]
-      : field.type === 'object'
-        ? stringFields(field, `${prefix}${name}.`)
-        : [],
-  )
+/** Keep text flags as strings, except an explicit null that clears a nullable field. */
+function stringFields(schema: JsonSchema, options: Parsed['options'], prefix = ''): string[] {
+  return Object.entries(schema.properties ?? {}).flatMap(([name, field]) => {
+    const path = prefix + name
+    if (field.type === 'object') return stringFields(field, options, `${path}.`)
+    if (field.type === 'string') return [path]
+    const types = field.type
+    if (Array.isArray(types) && types.includes('string') && types.every(t => t === 'string' || t === 'null')) {
+      if (types.includes('null') && options.get(path) === 'null') return []
+      return [path]
+    }
+    return []
+  })
 }
 
 async function confirm(question: string): Promise<boolean> {
@@ -161,7 +165,7 @@ async function login(parsed: Parsed, io: Io) {
 
 async function runAction(config: Config, name: string, parsed: Parsed, io: Io) {
   const action = await findAction(config, name)
-  const input = actionInput(parsed.options, new Set(stringFields(action.input)))
+  const input = actionInput(parsed.options, new Set(stringFields(action.input, parsed.options)))
   if (action.destructive && parsed.options.get('yes') !== true && !(await confirm(`${name} cannot be undone. Run it?`)))
     throw new Failure(`not run: ${name} is destructive; add --yes to run it without asking`)
   const res = await request(config, 'POST', `/v1/actions/${name}`, input)
