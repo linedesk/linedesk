@@ -3,6 +3,7 @@ import type { Call } from '@linedesk/db/types'
 import { useEffect, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { useSegmentsByCall } from '../call/segments.ts'
+import { matchingInsightCalls } from '../insights/drilldown.ts'
 import {
   type CallGroups,
   countsFor,
@@ -14,7 +15,7 @@ import {
 } from '../inbox-model.ts'
 import { useNow } from '../shell/useNow.ts'
 import type { RouteApi } from '../shell/useRoute.ts'
-import { useAssistantName, useRows, useRun, useTable } from '../store.tsx'
+import { useAssistantName, useRows, useRun, useSnapshotValue, useTable } from '../store.tsx'
 import { SEARCH_INPUT_ID } from './InboxHead.tsx'
 import { matchesSearch } from './search.tsx'
 import { useCursor } from './useCursor.ts'
@@ -30,22 +31,29 @@ export function focusInboxSearch() {
  * `me`: the signed-in member's user id (Assigned to me).
  * `impersonating`: an instance admin looks as this user; opening a call does not mark it read for them.
  */
-export function useInboxView(
-  nav: RouteApi,
-  me: string | null = null,
-  impersonating = false,
-) {
+export function useInboxView(nav: RouteApi, me: string | null = null, impersonating = false) {
   const calls = useRows('calls')
   const contacts = useTable('contacts')
   const segments = useSegmentsByCall()
   const assistantName = useAssistantName()
   const now = useNow()
   const run = useRun()
-  const { tab, search } = nav // the view and the search live in the URL, so a reload keeps them
+  const bookings = useRows('bookings')
+  const insightReady = useSnapshotValue(s =>
+    (['calls', 'bookings', 'transcript_segments'] as const).every(
+      table => s.synced.has(table) && !s.refreshing.has(table),
+    ),
+  )
+  const { tab, search, insight } = nav // the view and the search live in the URL, so a reload keeps them
   const member = tab === 'member' ? (nav.member ?? null) : null
   const setTabState = (next: InboxTab) => nav.setView({ tab: next, search, member: next === 'member' ? member : null })
 
   const { list, groups } = useMemo((): { list: Call[]; groups: CallGroups } => {
+    if (insight)
+      return {
+        list: insightReady ? sortForList(matchingInsightCalls(calls, bookings, segments, insight)) : [],
+        groups: new Map(),
+      }
     if (search !== null) {
       const hits = calls.filter(
         c =>
@@ -64,7 +72,7 @@ export function useInboxView(
     }
     // Repeat hang-ups fold into one row in every view (search above lists single calls).
     return groupRepeats(listFor(calls, tab, now, me, member))
-  }, [calls, contacts, segments, assistantName, tab, search, now, me, member])
+  }, [calls, contacts, segments, assistantName, tab, search, now, me, member, bookings, insight, insightReady])
   /** Every call a row stands for: a folded row's repeat calls, else the call alone. */
   const groupOf = (call: Call): Call[] => groups.get(call.id) ?? [call]
   const counts = useMemo(() => countsFor(calls, now, me, member), [calls, now, me, member])
@@ -99,7 +107,7 @@ export function useInboxView(
   function open(call: Call) {
     show(call)
     const next = viewForOpened(call, tab, list)
-    if (search === null && next !== tab) setTabState(next)
+    if (!insight && search === null && next !== tab) setTabState(next)
   }
   function showById(id: string | null) {
     const call = id ? calls.find(c => c.id === id) : undefined
@@ -143,6 +151,8 @@ export function useInboxView(
     tab,
     member,
     search,
+    insight,
+    insightReady,
     cursorId,
     openCall,
     target,

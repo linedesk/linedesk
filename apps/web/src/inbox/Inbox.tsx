@@ -203,7 +203,7 @@ export function Inbox({
   ...rest
 }: Props) {
   const t = useT()
-  const { tab, search, counts } = rest
+  const { tab, search, counts, insight, insightReady } = rest
   const {
     onOpen,
     onHover,
@@ -261,7 +261,15 @@ export function Inbox({
   useEffect(() => {
     if (cursorIndex >= 0) virtualizer.scrollToIndex(cursorIndex, { align: 'auto' })
   }, [cursor])
-  const loadState = useLoadState('calls') // before the first sync an empty list is not "nothing needs you"
+  const callsState = useLoadState('calls')
+  const bookingsState = useLoadState('bookings')
+  const segmentsState = useLoadState('transcript_segments')
+  const loadState =
+    insight && !insightReady
+      ? [callsState, bookingsState, segmentsState].includes('slow')
+        ? 'slow'
+        : 'loading'
+      : callsState
   // The skeleton rows stay until the gate lets them go (no flash, no blink); then the calls fade in.
   const listView = useLoading(loadState === 'loading')
   const waiting = loadState !== 'ready' || listView.phase !== 'content'
@@ -270,7 +278,7 @@ export function Inbox({
     search,
     loadState,
     count: list.length,
-    firstCallHint,
+    firstCallHint: insight ? null : firstCallHint,
     selectable: Boolean(rest.onSelect),
   })
   // Nothing in the view, once the skeleton (if it showed) has gone.
@@ -315,7 +323,7 @@ export function Inbox({
         </div>
       )}
       <div className="ib-body">
-        {aside}
+        {!insight && aside}
         <div
           className={cx(
             'ib-list',
@@ -365,7 +373,10 @@ export function Inbox({
               skeleton={<SkeletonRows rows={8} columns={5} />}
             />
           ) : (
-            empty && (
+            empty &&
+            (insight ? (
+              <div role="status">{t('insights.drilldown.empty')}</div>
+            ) : (
               <InboxEmpty
                 tab={tab}
                 search={search}
@@ -375,7 +386,7 @@ export function Inbox({
                 quiet={frame.firstCallLine}
                 onClearSearch={clearSearch}
               />
-            )
+            ))
           )}
         </div>
       </div>
