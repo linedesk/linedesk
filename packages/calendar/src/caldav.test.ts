@@ -402,6 +402,50 @@ describe('caldav specifics', () => {
   })
 })
 
+describe('CalDAV RDATE', () => {
+  const range = { start: '2030-01-07T00:00:00Z', end: '2030-01-13T00:00:00Z' }
+  const event = (...lines: string[]) => ['BEGIN:VEVENT', 'UID:series', ...lines, 'END:VEVENT'].join('\r\n')
+
+  test('adds zoned dates without a rule and keeps the original duration', () => {
+    const text = event(
+      'DTSTART:20300107T100000Z',
+      'DTEND:20300107T104500Z',
+      'RDATE;TZID=Europe/Berlin:20300107T110000,20300108T110000',
+      'RDATE:20300108T100000Z,20300109T100000Z',
+      'EXDATE:20300109T100000Z',
+    )
+    expect(busyOf(text, range)).toEqual([
+      { start: '2030-01-07T10:00:00.000Z', end: '2030-01-07T10:45:00.000Z' },
+      { start: '2030-01-08T10:00:00.000Z', end: '2030-01-08T10:45:00.000Z' },
+    ])
+  })
+
+  test('unions all-day dates with a rule and honors an overridden extra occurrence', () => {
+    const series = event(
+      'DTSTART;VALUE=DATE:20300107',
+      'DTEND;VALUE=DATE:20300108',
+      'RRULE:FREQ=DAILY;COUNT=2',
+      'RDATE;VALUE=DATE:20300108,20300109,20300110',
+    )
+    const moved = event('RECURRENCE-ID;VALUE=DATE:20300109', 'DTSTART;VALUE=DATE:20300111', 'DTEND;VALUE=DATE:20300112')
+    expect(busyOf([series, moved].join('\r\n'), range).map(b => b.start.slice(0, 10))).toEqual([
+      '2030-01-07',
+      '2030-01-08',
+      '2030-01-10',
+      '2030-01-11',
+    ])
+  })
+
+  test('charges repeated out-of-window dates to the occurrence budget', () => {
+    const text = event(
+      'DTSTART:20300107T100000Z',
+      'DTEND:20300107T110000Z',
+      'RDATE:20310101T100000Z,20310101T100000Z,20310101T100000Z',
+    )
+    expect(() => busyOf(text, range, 'UTC', { left: 4 })).toThrow(OccurrenceBudgetExceeded)
+  })
+})
+
 describe('iCalendar', () => {
   const day = (date: string) => ({ start: `${date}T00:00:00.000Z`, end: `${date}T23:59:59.000Z` })
 
