@@ -36,6 +36,20 @@ describe('OpenAPI document', () => {
     expect(doc.servers).toEqual([{ url: 'https://app.example.com' }])
   })
 
+  test('every action lists 404 and 413 as a Rejection, and a Rejection may carry a code', () => {
+    const rejection = { content: { 'application/json': { schema: { $ref: '#/components/schemas/Rejection' } } } }
+    const operations = Object.entries(doc.paths).filter(([path]) => path.startsWith('/v1/actions/'))
+    expect(operations.length).toBeGreaterThan(0)
+    for (const [, item] of operations) {
+      expect(item.post!.responses[404]).toMatchObject(rejection)
+      expect(item.post!.responses[413]).toMatchObject(rejection)
+    }
+    expect(doc.components.schemas.Rejection.required).toEqual(['ok', 'error'])
+    expect(doc.components.schemas.Rejection).toMatchObject({
+      properties: { code: { type: 'string', description: expect.stringContaining('stable code') } },
+    })
+  })
+
   test("an assistant's three hooks are documented as webhooks: the caller asked about, a lookup, and the whole call", () => {
     type Props = { properties: Record<string, unknown> }
     const body = (hook: 'call_start' | 'during_call' | 'call_end') => doc.webhooks[hook].post.requestBody.content['application/json'].schema as Props
