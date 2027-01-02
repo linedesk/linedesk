@@ -15,6 +15,9 @@ describe('spellCodes', () => {
     ['Your order 1038 shipped.', 'Your order 1 0 3 8 shipped.'],
     ['Order #1042 shipped.', 'Order #1 0 4 2 shipped.'],
     ['Die Bestellung 8564 wurde versandt.', 'Die Bestellung 8 5 6 4 wurde versandt.'],
+    ['Order 1038 is due 12/28/2026.', 'Order 1 0 3 8 is due 12/28/2026.'],
+    ['On 2026-12-28 call 0176 80652309.', 'On 2026-12-28 call 0 1 7 6 8 0 6 5 2 3 0 9.'],
+    ['Part 12-34-5678 shipped.', 'Part 1 2 3 4 5 6 7 8 shipped.'],
   ])('spaces out %s', (text, spoken) => expect(spellCodes(text)).toBe(spoken))
 
   it.each([
@@ -26,6 +29,13 @@ describe('spellCodes', () => {
     'We are open 8 to 5, the 3rd floor, 24/7.',
     'Between 2 and 4 PM, about 45 minutes.',
     'Returns within 30 days.',
+    'We can come on 12/28/2026.',
+    'O horário é 28/12/2026.',
+    'Booked for 2026-12-28.',
+    'Booked for 2026/12/28.',
+    'Ihr Termin ist am 28-12-2026.',
+    'Come on 28-12-26.',
+    'Booked for 2026-12-28 14:30.',
   ])('keeps %s', text => expect(spellCodes(text)).toBe(text))
 
   it('uses the text in front of it', () =>
@@ -57,6 +67,11 @@ describe('spellCodesTransform', () => {
   it('keeps the code word in front of a number in another chunk', async () => {
     const out = await streamed(['Your order', ' 10', '38 was delivered on November 6. Anything else?'])
     expect(out.join('')).toBe('Your order 1 0 3 8 was delivered on November 6. Anything else?')
+  })
+
+  it('keeps a date split across chunks', async () => {
+    const out = await streamed(['We can come on 12/', '28/2026. Does that work?'])
+    expect(out.join('')).toBe('We can come on 12/28/2026. Does that work?')
   })
 
   it('does not cut at the dot of a German date', async () => {
