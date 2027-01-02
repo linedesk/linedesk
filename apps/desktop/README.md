@@ -60,3 +60,4 @@ and tests it with screenshots; the installers are kept as artifacts. Nothing is 
   and the loopback port, the inbox, and an urgent call's notification with the window closed.
   `E2E_SERVER=<web origin> pnpm e2e e2e/ui.spec.ts` (Linux without a screen: `xvfb-run -a`, `ELECTRON_DISABLE_SANDBOX=1`).
 - `e2e/smoke.spec.ts`: an installed test build (`LINEDESK_DESKTOP_E2E=1`; `E2E_APP=<its executable>`), as CI runs it.
+
