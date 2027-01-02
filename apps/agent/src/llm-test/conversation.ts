@@ -21,6 +21,7 @@ import {
   isCollectTool,
   openAiTools,
   parseArgs,
+  type SimBooking,
   type SimOptions,
   stepResult,
 } from './tools.ts'
@@ -45,6 +46,8 @@ export type CallEvent =
 
 export type Transcript = {
   events: CallEvent[]
+  /** Appointments the simulated calendar created during this call. */
+  bookings: SimBooking[]
   ended: boolean
   endedBy: 'end_call' | 'transfer' | 'caller' | null
   /** flag_urgent called, or the worker's guard would flag it (the assistant said it is flagged). */
@@ -73,7 +76,7 @@ export async function runCall(
   script: { turns?: CallerTurn[]; caller?: SimulatedCaller },
   { model, callerModel, sim = {} }: RunOptions,
 ): Promise<Transcript> {
-  const { tools, log, urgent } = buildTools(setup, sim)
+  const { tools, log, bookings, urgent } = buildTools(setup, sim)
   const toolList = openAiTools(tools)
   let spoken: Language | null = null
   const instructionsNow = () =>
@@ -96,7 +99,14 @@ export async function runCall(
     ]
       .filter(Boolean)
       .join('\n\n')
-  const t: Transcript = { events: [], ended: false, endedBy: null, urgent: false, instructions: instructionsNow() }
+  const t: Transcript = {
+    events: [],
+    bookings,
+    ended: false,
+    endedBy: null,
+    urgent: false,
+    instructions: instructionsNow(),
+  }
   const history: ChatMessage[] = []
   const closing = closingFlow()
   let ids = 0

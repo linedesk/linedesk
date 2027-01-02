@@ -229,8 +229,11 @@ function changeShopOrder(setup: Setup, input: Record<string, unknown>): ShopifyC
   return order.shipped ? { status: 'too_late', detail: 'shipped' } : { status: 'done', detail: null }
 }
 
+// Successful creations only. A refusal or a repeat of an already booked slot adds nothing.
+export type SimBooking = { appointmentTypeId: string; calendarId: string; start: string }
+
 /** The API as far as the booking and lookup tools use it, answering from the case's SimOptions. */
-function fakeApi(setup: Setup, sim: SimOptions): ApiClient {
+function fakeApi(setup: Setup, sim: SimOptions, bookings: SimBooking[]): ApiClient {
   const run = async (action: { name: string }, input: Record<string, unknown>) => {
     if (action === calendarFindSlots) {
       if (sim.slots === 'fail') throw new ActionError(action.name, 502, 'the calendar did not answer')
@@ -262,6 +265,7 @@ function fakeApi(setup: Setup, sim: SimOptions): ApiClient {
         label: slotLabel(start, setup.timeZone),
         calendarName: 'Service calendar',
       }
+      bookings.push({ appointmentTypeId: String(input.appointmentTypeId), calendarId: String(input.calendarId), start })
       return { data }
     }
     if (action === appointmentCancel || action === appointmentReschedule) {
@@ -330,11 +334,13 @@ export function fakeToolOptions(id: string): llm.ToolOptions {
 export type SimTools = {
   tools: Tools
   log: FakeLog
+  bookings: SimBooking[]
   urgent: { flagged: boolean }
 }
 
 /** The real tools of a call with this setup (assistantTools in assistant-tools.ts). */
 export function buildTools(setup: Setup, sim: SimOptions = {}): SimTools {
+  const bookings: SimBooking[] = []
   const log: FakeLog = {
     confirmedName: null,
     confirmedAddress: null,
@@ -365,7 +371,7 @@ export function buildTools(setup: Setup, sim: SimOptions = {}): SimTools {
   } as unknown as CollectContext
   const transfer = (setup.transfers.length ? { contacts: setup.transfers } : null) as Transfer
   const tools = assistantTools(
-    fakeApi(setup, sim),
+    fakeApi(setup, sim, bookings),
     call,
     log as unknown as CallLog,
     () => 'end_call is played by the conversation engine',
@@ -376,7 +382,7 @@ export function buildTools(setup: Setup, sim: SimOptions = {}): SimTools {
     collect,
     () => {},
   ) as Tools
-  return { tools, log, urgent }
+  return { tools, log, bookings, urgent }
 }
 
 /** The tools as LiveKit's OpenAI plugin sends them: sorted by name, the zod parameters as JSON schema, not strict. */
