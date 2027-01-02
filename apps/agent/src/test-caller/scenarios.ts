@@ -511,19 +511,61 @@ export function parseTestCallerMetadata(metadata: string): TestCallerMetadata | 
   }
 }
 
-/** The call-test command line: the scenario name (the first word that is no flag and not the --persona text) and the persona. */
+export const callTestUsage = `Usage: pnpm --filter @linedesk/agent call-test <scenario> [options]
+
+Options:
+  --phone                   a real call over the phone from CALL_TEST_FROM to CALL_TEST_TO (a few cents),
+                            instead of both agents in one LiveKit room
+  --external                with --phone: CALL_TEST_TO is another install's number; no checks, only what the caller heard
+  --keep-history            with --phone, on this install only: the assistant answers a returning caller, with their history
+  --pipeline <name>         no phone only: realtime or three_stage instead of the assistant's call quality
+  --realtime-model <id>     no phone only: a realtime call uses this OpenAI model, e.g. gpt-realtime
+  --realtime-unreachable    no phone only: the realtime model never answers; the call has to go on without it
+  --persona <text>          the caller plays this instead of the scenario's persona
+  --expect-recording        the call must have a recording
+  --cancel-booking          delete the test booking and its calendar event afterwards
+  --help, -h                print this help and exit
+
+Scenarios: ${scenarioNames.join(', ')}`
+
+const knownFlags = new Set([
+  '--phone',
+  '--external',
+  '--keep-history',
+  '--pipeline',
+  '--realtime-model',
+  '--realtime-unreachable',
+  '--persona',
+  '--expect-recording',
+  '--cancel-booking',
+  '--help',
+  '-h',
+])
+
+/**
+ * The call-test command line: the scenario name (the first word that is no flag and not a flag's value), the values
+ * and whether help was asked for. An unknown flag throws, so a mistyped flag stops the test before it calls.
+ */
 export function parseCallTestArgs(args: readonly string[]): {
   name: string
   persona: string | undefined
   pipeline: string | undefined
   realtimeModel: string | undefined
+  help: boolean
 } {
-  // The word after --persona, --pipeline and --realtime-model is their value, never the scenario.
-  const valueAt = (flag: string) => (args.includes(flag) ? args.indexOf(flag) + 1 : -1)
+  // `pnpm call-test -- …` may pass the `--` through.
+  const words = args.filter(a => a !== '--')
+  // The word after --persona, --pipeline and --realtime-model is their value, never the scenario or a flag.
+  const valueAt = (flag: string) => (words.includes(flag) ? words.indexOf(flag) + 1 : -1)
   const values = [valueAt('--persona'), valueAt('--pipeline'), valueAt('--realtime-model')]
-  const name = args.find((a, i) => !a.startsWith('--') && !values.includes(i)) ?? ''
-  const [persona, pipeline, realtimeModel] = values.map(i => (i >= 0 ? args[i] : undefined))
-  return { name, persona, pipeline, realtimeModel }
+  const flags = words.filter((a, i) => a.startsWith('-') && !values.includes(i))
+  const unknown = flags.find(a => !knownFlags.has(a))
+  if (unknown) throw new Error(`unknown flag "${unknown}". Valid flags: ${[...knownFlags].join(', ')}. See --help.`)
+  const name = words.find((a, i) => !a.startsWith('-') && !values.includes(i)) ?? ''
+  const [persona, pipeline, realtimeModel] = values.map(i => (i >= 0 ? words[i] : undefined))
+  if (flags.includes('--persona') && persona === undefined)
+    throw new Error('--persona needs a text: --persona "<who the caller is>"')
+  return { name, persona, pipeline, realtimeModel, help: flags.includes('--help') || flags.includes('-h') }
 }
 
 /** A hard cap on a call test's call, in seconds: a little over what the test caller stays on the line. */

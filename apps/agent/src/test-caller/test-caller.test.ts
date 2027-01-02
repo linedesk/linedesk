@@ -91,36 +91,42 @@ test('the call-test command line: the scenario comes first or after flags, the p
     persona: undefined,
     pipeline: undefined,
     realtimeModel: undefined,
+    help: false,
   })
   expect(parseCallTestArgs(['silence-closing', '--phone'])).toEqual({
     name: 'silence-closing',
     persona: undefined,
     pipeline: undefined,
     realtimeModel: undefined,
+    help: false,
   })
   expect(parseCallTestArgs(['--phone', 'callback-message'])).toEqual({
     name: 'callback-message',
     persona: undefined,
     pipeline: undefined,
     realtimeModel: undefined,
+    help: false,
   })
   expect(parseCallTestArgs(['--persona', 'You are Pat.', 'booking'])).toEqual({
     name: 'booking',
     persona: 'You are Pat.',
     pipeline: undefined,
     realtimeModel: undefined,
+    help: false,
   })
   expect(parseCallTestArgs(['booking', '--persona', 'You are Pat.', '--phone'])).toEqual({
     name: 'booking',
     persona: 'You are Pat.',
     pipeline: undefined,
     realtimeModel: undefined,
+    help: false,
   })
   expect(parseCallTestArgs(['--pipeline', 'three_stage', 'booking'])).toEqual({
     name: 'booking',
     persona: undefined,
     pipeline: 'three_stage',
     realtimeModel: undefined,
+    help: false,
   })
   expect(parseCallTestArgs(['--realtime-model', 'gpt-realtime', 'booking', '--pipeline', 'realtime'])).toMatchObject({
     name: 'booking',
@@ -128,6 +134,35 @@ test('the call-test command line: the scenario comes first or after flags, the p
     realtimeModel: 'gpt-realtime',
   })
   expect(parseCallTestArgs([]).name).toBe('')
+})
+
+test('the call-test command line: an unknown flag is refused by name, --help and -h ask for the usage', () => {
+  expect(() => parseCallTestArgs(['booking', '--phnoe'])).toThrow('unknown flag "--phnoe"')
+  expect(() => parseCallTestArgs(['booking', '--cancel-bookng'])).toThrow(/Valid flags: .*--cancel-booking/)
+  expect(() => parseCallTestArgs(['booking', '--persona=You are Pat.'])).toThrow(
+    'unknown flag "--persona=You are Pat."',
+  )
+  expect(() => parseCallTestArgs(['-x', 'booking'])).toThrow('unknown flag "-x"')
+  // A flag's value may start with a dash; it is the value, not a flag.
+  expect(parseCallTestArgs(['booking', '--persona', '-- a caller who hesitates'])).toMatchObject({
+    name: 'booking',
+    persona: '-- a caller who hesitates',
+  })
+  expect(parseCallTestArgs(['booking', '--persona', '-h'])).toMatchObject({ persona: '-h', help: false })
+  expect(() => parseCallTestArgs(['booking', '--persona'])).toThrow('--persona needs a text')
+  // `pnpm call-test -- booking` may pass the `--` through.
+  expect(parseCallTestArgs(['--', 'booking', '--phone'])).toMatchObject({ name: 'booking', help: false })
+  expect(parseCallTestArgs(['--help'])).toMatchObject({ name: '', help: true })
+  expect(parseCallTestArgs(['booking', '-h'])).toMatchObject({ name: 'booking', help: true })
+  for (const flag of [
+    '--phone',
+    '--external',
+    '--keep-history',
+    '--realtime-unreachable',
+    '--expect-recording',
+    '--cancel-booking',
+  ])
+    expect(parseCallTestArgs(['booking', flag])).toMatchObject({ name: 'booking', help: false })
 })
 
 test("every speaking caller is told to end the call, never reveal the test, and today's date", () => {

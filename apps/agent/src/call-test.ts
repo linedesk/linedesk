@@ -1,5 +1,6 @@
 // Call test: our test-caller agent calls the business and the result is checked in the inbox.
-//   pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--cancel-booking] [--persona "<who the caller is>"]
+//   pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--realtime-model <id>] [--realtime-unreachable] [--persona "<who the caller is>"] [--expect-recording] [--cancel-booking]
+//   call-test --help lists the options and scenarios; an unknown flag stops the test before it calls.
 // --phone answers as a call from a new caller (LIN-531): the assistant gets no name, note, earlier calls or bookings
 // of the test number, whose many earlier test calls would steer it. --keep-history: as a returning caller, with all that.
 // --persona: the caller plays this instead of the scenario's persona; the scenario's checks stay.
@@ -34,11 +35,11 @@ import { latencyReader, type RoomCall, startByPhone, startInRoom, waitForCallEnd
 import { waitForFinishedCall } from './test-caller/wait.ts'
 import {
   callTestCapSeconds,
+  callTestUsage,
   isScenario,
   parseCallTestArgs,
   roomRefused,
   phoneRefused,
-  scenarioNames,
   scenarios,
   type CallTestMode,
 } from './test-caller/scenarios.ts'
@@ -53,11 +54,13 @@ const isPipeline = (value: string | undefined): value is VoicePipeline =>
 
 async function main() {
   const args = process.argv.slice(2)
-  const { name, persona, pipeline, realtimeModel } = parseCallTestArgs(args)
+  const { name, persona, pipeline, realtimeModel, help } = parseCallTestArgs(args)
+  if (help) {
+    console.log(callTestUsage)
+    return
+  }
   if (!isScenario(name))
-    throw new Error(
-      `usage: call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording] [--cancel-booking] [--persona "…"]; scenarios: ${scenarioNames.join(', ')}`,
-    )
+    throw new Error(`${name ? `unknown scenario "${name}"` : 'no scenario given'}.\n\n${callTestUsage}`)
   const mode: CallTestMode = args.includes('--phone') ? 'phone' : 'room'
   if (args.includes('--pipeline') && !isPipeline(pipeline))
     throw new Error(`--pipeline takes ${VOICE_PIPELINES.join(' or ')}`)

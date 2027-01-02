@@ -64,14 +64,19 @@ A test-caller agent calls the business; transcript, summary, pass/fail and laten
 
 On a live server, test with the three stages (`--pipeline three_stage`; over the phone, set the test business's assistant to three stages). OpenAI realtime models are costly: run `--pipeline realtime` only when you need to test them.
 
-`pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--expect-recording]`
+`pnpm --filter @linedesk/agent call-test <scenario> [--phone [--external] [--keep-history]] [--pipeline realtime|three_stage] [--realtime-model <id>] [--realtime-unreachable] [--persona "<who the caller is>"] [--expect-recording] [--cancel-booking]`
+
+`call-test --help` prints the options and the scenarios. An unknown flag stops the test before it calls, with the list of valid flags.
 
 - Default: both agents in one LiveKit room, no phone (cheap).
 - `--phone`: a real call over Telnyx from `CALL_TEST_FROM` to `CALL_TEST_TO` (run `setup-test-caller` once; a few cents).
 - `--phone` answers as a call from a new caller: before it dials, the test asks the API (`call.newCallerForTest`) to give the assistant no name, note, earlier calls or bookings of `CALL_TEST_FROM` on its next call to `CALL_TEST_TO` (within 3 minutes). The test number has many earlier test calls, and the assistant would answer from them. `--keep-history`: a returning caller, with all of that.
 - `--external`: `CALL_TEST_TO` is another install's number (e.g. the server under test, called from a test server's test caller): no checks, only what the caller heard.
 - `--pipeline` (no phone only): the business answers with the realtime model or the three stages instead of what its assistant's call quality picks (Ultra: the realtime model; over the phone the call quality applies).
+- `--realtime-model <id>` (no phone only): a realtime call uses this OpenAI model (`gpt-realtime`, `gpt-realtime-mini`, …) instead of the install's.
 - `--realtime-unreachable` (no phone only): a realtime call's model is pointed at an address that never answers, to check that the call goes on without it (the three stages answer after 4 s when the install has them).
+- `--persona "<who the caller is>"`: the test caller plays this instead of the scenario's persona; the scenario's checks stay.
+- `--expect-recording`: the call must have a recording, else that check fails.
 - Needs the worker running and `CALL_TEST_TO` (names the workspace).
 
 Scenarios: `apps/agent/src/test-caller/scenarios.ts`.
