@@ -33,7 +33,7 @@ const RESET_PATH = '/email-otp/reset-password'
 
 async function accountByEmail(email: string) {
   const [row] = await db
-    .select({ id: user.id, disabledAt: user.disabledAt, emailVerified: user.emailVerified })
+    .select({ id: user.id, disabledAt: user.disabledAt })
     .from(user)
     .where(sql`lower(${user.email}) = ${email.trim().toLowerCase()}`)
     .limit(1)
@@ -182,24 +182,37 @@ const recordReset = (userId: string, headers?: Headers | null) =>
     userAgent: headers?.get('user-agent') ?? null,
   })
 
+/** Requests whose reset is in the audit log already (dropUnprovenAccessBeforeReset), so it gets one line. */
+const recorded = new WeakSet<Request>()
+
 /**
  * Better Auth `user.update` before-hook. On `/email-otp/reset-password` a user is only updated to mark an address
  * nobody had proven as verified: the code proves it now, so whatever got in before goes first, except the password
  * just set (dropUnprovenAccessOf). Here and not in `onPasswordReset`: since 1.7.32 Better Auth marks the address
  * verified before it calls that, so it no longer tells an unproven account from a proven one. If the cleanup fails,
- * the new password is already set (Better Auth stored it first) but the address stays unverified with its limits, and
- * the next reset cleans up; the change still goes into the audit log, then the error goes on (a 500).
+ * the error goes on (a 500): the address stays unverified with its limits, and another reset cleans up. The new
+ * password is set by then in any case (Better Auth stored it first), so the audit line is written here.
  */
 export async function dropUnprovenAccessBeforeReset(
   update: { emailVerified?: boolean },
-  ctx?: { path?: string; body?: unknown; headers?: Headers | null } | null,
+  ctx?: { path?: string; body?: unknown; headers?: Headers | null; request?: Request } | null,
 ) {
   if (ctx?.path !== RESET_PATH || !update.emailVerified) return
   const email = (ctx.body as { email?: unknown } | undefined)?.email
-  const target = typeof email === 'string' ? await accountByEmail(email) : null
+  // The account Better Auth updates: the exact lower-case address, as its findUserByEmail. Not accountByEmail, which
+  // could find another row that differs only in case.
+  const [target] =
+    typeof email === 'string'
+      ? await db
+          .select({ id: user.id, emailVerified: user.emailVerified })
+          .from(user)
+          .where(eq(user.email, email.toLowerCase()))
+      : []
   // Never mark an address verified without knowing whose access to clean up.
   if (!target) throw new Error('password reset: no account for the address to verify')
   if (target.emailVerified) return
+  await recordReset(target.id, ctx.headers)
+  if (ctx.request) recorded.add(ctx.request)
   try {
     const [credential] = await db
       .select({ id: account.id })
@@ -209,7 +222,6 @@ export async function dropUnprovenAccessBeforeReset(
     await dropUnprovenAccessOf(target.id, credential?.id)
   } catch (err) {
     console.error('password reset: cleanup failed after the new password was set', err)
-    await recordReset(target.id, ctx.headers)
     throw err
   }
 }
@@ -231,10 +243,10 @@ export async function afterPasswordReset(
     await revokeSetupKeysOf(db, resetUser.id, 'password_reset')
   } catch (err) {
     console.error('password reset: cleanup failed after the new password was set', err)
-    await recordReset(resetUser.id, request?.headers)
     throw err
+  } finally {
+    if (!request || !recorded.has(request)) await recordReset(resetUser.id, request?.headers)
   }
-  await recordReset(resetUser.id, request?.headers)
   // Not awaited: the password is changed; a slow or broken mail server must not fail it.
   void emailSender
     .send({ to: resetUser.email, ...passwordChangedEmail(undefined, await localeForEmail(db, resetUser.email)) })

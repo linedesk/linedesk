@@ -19,7 +19,7 @@ import { CLIENT_IP_HEADER } from '../src/client-ip.ts'
 import { db } from '../src/db.ts'
 import { emailSender } from '../src/email.ts'
 import { PASSKEY_CONFIRMATION_REQUIRED } from '../src/passkeys.ts'
-import { afterPasswordReset, endSessionsAfterReset } from '../src/password-reset.ts'
+import { afterPasswordReset, dropUnprovenAccessBeforeReset, endSessionsAfterReset } from '../src/password-reset.ts'
 import { codeFailuresAnywhere, codeFailuresDaily, countSignInFailures, limitSignIns } from '../src/sign-in-limits.ts'
 import { anonymous, appRequest, type Caller, FROM, randomIp, request, signUp, type User } from './helpers.ts'
 
@@ -542,6 +542,37 @@ describe('accounts the reset must not open further', () => {
     expect(await db.select().from(passkey).where(eq(passkey.id, key))).toHaveLength(0)
     const [revoked] = await db.select().from(api_keys).where(eq(api_keys.id, keyId))
     expect(revoked?.revoked_at).not.toBeNull()
+    const events = await db
+      .select()
+      .from(auth_events)
+      .where(and(eq(auth_events.user_id, squatter.userId), eq(auth_events.event, 'password_changed')))
+    expect(events).toHaveLength(1)
+  })
+
+  test('the account cleaned up is the one the reset verifies, also when another address differs only in case', async () => {
+    const { codeFor } = mailbox()
+    const email = address('case')
+    await db
+      .insert(user)
+      .values({ id: crypto.randomUUID(), name: 'Other Case', email: email.toUpperCase(), emailVerified: true })
+    const squatter = await signUp(email)
+    const key = await addPasskeyRow(squatter.userId)
+    await requestReset(email)
+    expect((await reset(email, await codeFor(email))).status).toBe(200)
+    expect(await accountOf(email)).toMatchObject({ emailVerified: true })
+    expect(await db.select().from(passkey).where(eq(passkey.id, key))).toHaveLength(0)
+  })
+
+  test('the audit line is there before the address is verified, so a failure after the cleanup cannot lose it', async () => {
+    const email = address('unlogged')
+    const squatter = await signUp(email)
+    const body = { email }
+    await dropUnprovenAccessBeforeReset({ emailVerified: true }, { path: '/email-otp/reset-password', body })
+    const events = await db
+      .select()
+      .from(auth_events)
+      .where(and(eq(auth_events.user_id, squatter.userId), eq(auth_events.event, 'password_changed')))
+    expect(events).toHaveLength(1)
   })
 
   test('an address nobody had proven: when the cleanup fails it stays unproven, and the next reset cleans up', async () => {
@@ -560,6 +591,7 @@ describe('accounts the reset must not open further', () => {
     broken.mockRestore()
     expect(await accountOf(email)).toMatchObject({ emailVerified: false })
     expect(await isSignedIn(squatter)).toBe(false)
+    expect((await signIn(email, NEW_PASSWORD)).status).toBe(200)
     const events = await db
       .select()
       .from(auth_events)
