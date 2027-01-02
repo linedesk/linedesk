@@ -63,8 +63,19 @@ export function createGoogleCalendar({ accessToken, fetch: doFetch = fetch, time
     name: 'google',
 
     async listCalendars() {
-      const body = await request('list calendars', { url: `${API}/users/me/calendarList?minAccessRole=reader&maxResults=250` })
-      return ((body?.items ?? []) as Json[]).map(c => ({
+      const url = new URL(`${API}/users/me/calendarList?minAccessRole=reader&maxResults=250`)
+      const calendars: Json[] = []
+      const seen = new Set<string>()
+      for (;;) {
+        const body = await request('list calendars', { url: url.href })
+        calendars.push(...(body?.items ?? []))
+        const next = body?.nextPageToken
+        if (!next) break
+        if (seen.has(next)) throw new CalendarError('google', 'unavailable', 'list calendars repeated a page')
+        seen.add(next)
+        url.searchParams.set('pageToken', next)
+      }
+      return calendars.map(c => ({
         id: String(c.id),
         name: String(c.summaryOverride ?? c.summary ?? c.id),
         primary: c.primary === true,

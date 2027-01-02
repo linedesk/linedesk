@@ -290,6 +290,75 @@ describe('microsoft specifics', () => {
   })
 })
 
+describe('calendar discovery', () => {
+  test('Google keeps the reader filter and passes the opaque page token', async () => {
+    const token = 'a+b/c='
+    const { fetch, seen } = fakeGoogle(({ url }) => ({
+      status: 200,
+      body: url.searchParams.has('pageToken')
+        ? { items: [{ id: 'work', summaryOverride: 'Office', accessRole: 'writer' }] }
+        : { items: [{ id: 'home', primary: true, accessRole: 'reader' }], nextPageToken: token },
+    }))
+    expect(await createGoogleCalendar({ accessToken: tokens(), fetch }).listCalendars()).toEqual([
+      { id: 'home', name: 'home', primary: true, canWrite: false },
+      { id: 'work', name: 'Office', primary: false, canWrite: true },
+    ])
+    expect(seen).toHaveLength(2)
+    expect(seen[1]!.url.searchParams.get('pageToken')).toBe(token)
+    expect(seen[1]!.url.searchParams.get('minAccessRole')).toBe('reader')
+  })
+
+  test('Graph follows the complete next link even after an empty page', async () => {
+    const next = 'https://graph.microsoft.com/v1.0/me/calendars?$skiptoken=a%2Bb'
+    const { fetch, seen } = fakeGraph(({ url }) => ({
+      status: 200,
+      body:
+        url.href === next
+          ? { value: [{ id: 'work', name: 'Office', isDefaultCalendar: true, canEdit: true }] }
+          : { value: [], '@odata.nextLink': next },
+    }))
+    expect(await createMicrosoftCalendar({ accessToken: tokens(), fetch }).listCalendars()).toEqual([
+      { id: 'work', name: 'Office', primary: true, canWrite: true },
+    ])
+    expect(seen).toHaveLength(2)
+  })
+
+  test('a repeated Google token stops the listing', async () => {
+    const { fetch, seen } = fakeGoogle(() => ({ status: 200, body: { nextPageToken: 'repeat' } }))
+    await expect(createGoogleCalendar({ accessToken: tokens(), fetch }).listCalendars()).rejects.toMatchObject({
+      kind: 'unavailable',
+    })
+    expect(seen).toHaveLength(2)
+  })
+
+  test('Graph stops before requesting the same page twice', async () => {
+    const { fetch, seen } = fakeGraph(({ url }) => ({ status: 200, body: { '@odata.nextLink': url.href } }))
+    await expect(createMicrosoftCalendar({ accessToken: tokens(), fetch }).listCalendars()).rejects.toMatchObject({
+      kind: 'unavailable',
+    })
+    expect(seen).toHaveLength(1)
+  })
+
+  test('Graph refuses a next link outside its API', async () => {
+    const { fetch, seen } = fakeGraph(() => ({ status: 200, body: { '@odata.nextLink': 'https://other.invalid/page' } }))
+    await expect(createMicrosoftCalendar({ accessToken: tokens(), fetch }).listCalendars()).rejects.toMatchObject({
+      kind: 'unavailable',
+    })
+    expect(seen).toHaveLength(1)
+  })
+
+  test('a later error does not return a partial calendar list', async () => {
+    const { fetch } = fakeGoogle(({ url }) =>
+      url.searchParams.has('pageToken')
+        ? 503
+        : { status: 200, body: { items: [{ id: 'home' }], nextPageToken: 'more' } },
+    )
+    await expect(createGoogleCalendar({ accessToken: tokens(), fetch }).listCalendars()).rejects.toMatchObject({
+      kind: 'unavailable',
+    })
+  })
+})
+
 describe('OAuth', () => {
   const client = { clientId: 'client-id', clientSecret: 'client-secret' }
   const form = (init?: RequestInit) => Object.fromEntries(new URLSearchParams(String(init?.body)))
