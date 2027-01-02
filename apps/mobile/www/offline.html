@@ -38,7 +38,19 @@
         document.getElementById('text').textContent = w[1]
         document.getElementById('retry').textContent = w[2]
       }
-      document.getElementById('retry').onclick = () => { location.href = window.Capacitor?.getServerUrl?.() || '/' }
+      const configuredServer = () => {
+        const s = (
+          window.Capacitor?.getServerUrl?.() ||
+          window.__linedeskBridge?.getServerUrl?.() ||
+          window.__linedeskServer ||
+          ''
+        ).replace(/\/+$/, '')
+        return /^https?:\/\/[^/]+$/.test(s) ? `${s}/` : 'https://app.linedesk.ai/'
+      }
+      const retry = () => { location.href = configuredServer() }
+      document.getElementById('retry').onclick = retry
+      window.addEventListener('online', retry)
+      setInterval(() => { if (!document.hidden) retry() }, 30000)
     </script>
   </body>
 </html>

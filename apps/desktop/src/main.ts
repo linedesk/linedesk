@@ -22,6 +22,7 @@ import { CHANNEL, type CallNotice, isCallNotice, isLabels, type Labels } from '.
 import { APP_ID, E2E_BUILD, SERVER } from './config.ts'
 import { linkInArgs, navigationTarget, newWindowTarget, PROTOCOL, pageForLink } from './links.ts'
 import { appMenu, type MenuActions, makeTray, trayMenu } from './menu.ts'
+import { isOfflineFileUrl, offlineQuery, offlineVisibilityScript } from './offline.ts'
 import { isStartPage, type Waiting, waitForSignIn } from './signIn.ts'
 import { firstStart, offerMoveToApplications, openAtLogin, setOpenAtLogin, startedAtLogin } from './install.ts'
 import { startUpdates } from './updates.ts'
@@ -182,11 +183,24 @@ function createMain() {
   main.on('closed', () => {
     main = null
   })
+  const offlineFile = staticFile('offline.html')
+  // backgroundThrottling: false keeps document.hidden false when hidden to tray/Dock, so sync visibility explicitly.
+  const syncOfflineVisibility = () => {
+    if (!main || !isOfflineFileUrl(main.webContents.getURL(), offlineFile)) return
+    const windowHidden = !main.isVisible() || main.isMinimized()
+    void main.webContents.executeJavaScript(offlineVisibilityScript(windowHidden))
+  }
+  main.on('show', syncOfflineVisibility)
+  main.on('hide', syncOfflineVisibility)
+  main.on('minimize', syncOfflineVisibility)
+  main.on('restore', syncOfflineVisibility)
+  main.webContents.on('did-finish-load', syncOfflineVisibility)
   // The server cannot be reached at start: a page that says so and tries again.
   main.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 /* aborted: a navigation replaced it */) return
-    if (new URL(url).origin !== SERVER) return
-    void main?.loadFile(staticFile('offline.html'), { query: { server: SERVER } })
+    if (new URL(url).origin !== SERVER || !main) return
+    const windowHidden = !main.isVisible() || main.isMinimized()
+    void main.loadFile(offlineFile, { query: offlineQuery(SERVER, windowHidden) })
   })
   const link = pendingLink ? pageForLink(pendingLink, SERVER) : null
   pendingLink = null
