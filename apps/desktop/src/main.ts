@@ -4,6 +4,7 @@
 // about calls while the window is closed, the menus' words. Everything else (sessions, sync, updates of the web app)
 // works as on the web.
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   app,
   BrowserWindow,
@@ -165,6 +166,25 @@ function windowOptions(): Electron.BrowserWindowConstructorOptions {
   }
 }
 
+// Keep the validated link in the main process, out of the offline page's query string.
+function restoreOfflineLink(contents: WebContents) {
+  const offline = pathToFileURL(staticFile('offline.html')).href
+  const home = `${SERVER}/`
+  let retryPage: string | null = null
+  contents.on('did-fail-load', (_event, code, _description, url, isMainFrame) => {
+    if (isMainFrame && code !== -3) retryPage = pageForLink(url, SERVER)
+  })
+  contents.on('will-navigate', (event, url) => {
+    if (!retryPage || retryPage === home || url !== home) return
+    if (contents.getURL().split('?', 1)[0] !== offline) return
+    event.preventDefault()
+    void contents.loadURL(retryPage)
+  })
+  contents.on('did-navigate', (_event, url) => {
+    if (!url.startsWith('file:')) retryPage = null
+  })
+}
+
 function createMain() {
   const state = readWindowState()
   main = new BrowserWindow({ ...windowOptions(), ...state, show: false })
@@ -179,6 +199,7 @@ function createMain() {
     e.preventDefault()
     main?.hide()
   })
+  restoreOfflineLink(main.webContents)
   main.on('closed', () => {
     main = null
   })
