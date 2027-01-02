@@ -36,6 +36,26 @@ test('a day of the month is the coming one; a week is its Monday, or its Sunday 
   expect(resolveDay('this week', today, { end: true })).toEqual({ date: '2026-11-15' })
 })
 
+test('a weekday with "this week" or "next week" is that day of the week; one already past is asked back', () => {
+  expect(resolveDay('Wednesday next week', today)).toEqual({ date: '2026-11-18' })
+  expect(resolveDay('on Friday, next week at 9 AM', today)).toEqual({ date: '2026-11-20' })
+  expect(resolveDay('Sunday next week', today)).toEqual({ date: '2026-11-22' })
+  expect(resolveDay('Friday this week', today)).toEqual({ date: '2026-11-13' })
+  expect(resolveDay('Thursday this week', today)).toEqual({ date: '2026-11-12' })
+  expect(resolveDay('Wednesday next week', today, { end: true })).toEqual({ date: '2026-11-18' })
+  expect(resolveDay('Friday this week', '2026-12-31')).toEqual({ date: '2027-01-01' })
+  expect(resolveDay('Monday this week', today)).toEqual({
+    ask: expect.stringContaining('Thursday, November 12 is not a Monday'),
+  })
+})
+
+test('on a Sunday, "this week" ends today and "next week" starts tomorrow', () => {
+  const sunday = '2026-11-15'
+  expect(resolveDay('Sunday this week', sunday)).toEqual({ date: '2026-11-15' })
+  expect(resolveDay('Monday next week', sunday)).toEqual({ date: '2026-11-16' })
+  expect(resolveDay('Sunday next week', sunday)).toEqual({ date: '2026-11-22' })
+})
+
 test('words that name no day are not guessed', () => {
   expect(resolveDay('sometime soon', today)).toEqual({
     unknown: expect.stringContaining('Ask the caller for the date'),
