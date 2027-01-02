@@ -21,6 +21,12 @@ describe('typed reminder times', () => {
     expect(at('12/1')).toBe('12/1 8:00')
     expect(at('jan 5')).toBe('1/5 8:00') // next year
   })
+  it('reads weekdays in full or shortened, but not other words that start like one', () => {
+    for (const text of ['thu', 'thur', 'thurs', 'thursday', 'next thursday']) expect(at(text)).toBe('11/12 8:00')
+    for (const text of ['tues', 'tuesday']) expect(at(text)).toBe('11/17 8:00')
+    for (const text of ['weds', 'wednesday']) expect(at(text)).toBe('11/11 8:00')
+    for (const text of ['next month', 'money', 'sunset', 'friend 2pm']) expect(at(text)).toBeNull()
+  })
   it('reads times alone as their next occurrence, and a bare small hour as the afternoon', () => {
     expect(at('3')).toBe('11/10 15:00')
     expect(at('9am')).toBe('11/11 9:00') // already past today

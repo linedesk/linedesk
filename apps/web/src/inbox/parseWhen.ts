@@ -4,6 +4,9 @@
 
 const MORNING_HOUR = 8
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+/** A weekday in full or as people shorten it, and nothing else that starts the same ("month" is not Monday). */
+const WEEKDAY =
+  /\b(?:next )?(sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)\b/
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const PARTS_OF_DAY: Record<string, number> = {
   morning: 8,
@@ -62,9 +65,9 @@ function namedDay(s: State) {
   const today = startOfDay(s.now)
   if (take(s, /\btoday\b/)) s.day = today
   else if (take(s, /\b(tomorrow|tmrw?|tmr)\b/)) s.day = addDays(today, 1)
-  const weekday = take(s, /\b(next )?(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/)
+  const weekday = take(s, WEEKDAY)
   if (weekday) {
-    const ahead = (WEEKDAYS.indexOf(weekday[2]!) - today.getDay() + 7) % 7 || 7 // today's weekday means next week
+    const ahead = (WEEKDAYS.indexOf(weekday[1]!.slice(0, 3)) - today.getDay() + 7) % 7 || 7 // today's weekday means next week
     s.day = addDays(today, ahead)
   }
 }
