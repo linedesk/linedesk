@@ -31,6 +31,23 @@ const ok = given.length === want.length && crypto.timingSafeEqual(given, want)
   && Date.now() / 1000 - Number(t) < 300
 ```
 
+The same check in Python — `raw_body` must be the request body exactly as received (Flask: `request.get_data()`, FastAPI/Starlette: `await request.body()`), never re-serialised JSON, or the HMAC will not match:
+
+```python
+import hashlib
+import hmac
+import re
+import time
+
+def verify(header, raw_body, secret):
+    match = re.fullmatch(r"t=(\d+),v1=([0-9a-f]+)", header or "", re.IGNORECASE)
+    if not match:
+        return False  # no header, or a malformed one
+    t, v1 = match.groups()
+    expected = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, v1.lower()) and time.time() - int(t) < 300
+```
+
 ## When a call starts
 
 The voice agent asks as soon as the call is registered (`call.lookUpCaller`, agent only, refused while impersonating); the API posts:
