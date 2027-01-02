@@ -210,6 +210,7 @@
   "tab.label": "Views",
   "tab.spamDescription": "Blocked sales calls and robocalls",
   "tab.youDescription": "Calls where someone has to act",
+  "tab.youShort": "For you",
   "toast.alreadyDone": "Already done.",
   "toast.live": "A live call can be triaged once it has ended.",
   "toast.noContactToBlock": "This number has no contact, so it cannot be blocked.",
