@@ -1,15 +1,15 @@
 // The greeting as ready audio: synthesized once per greeting text and voice, kept on disk, and played
 // at once when a call is answered instead of waiting for the voice provider. A changed greeting or
 // voice has another key, so it is synthesized anew; the old file is simply no longer used.
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ReadableStream } from 'node:stream/web'
+import { ELEVENLABS_SETTINGS_VERSION } from '@linedesk/actions'
 import type { tts as ttsTypes } from '@livekit/agents'
 import { AudioFrame } from '@livekit/rtc-node'
-import { ELEVENLABS_SETTINGS_VERSION } from '@linedesk/actions'
 
 export type GreetingAudio = { sampleRate: number; channels: number; samples: Int16Array }
 
@@ -143,9 +143,15 @@ export function createGreetingCache(dir = GREETING_CACHE_DIR) {
     /** Stores the audio; written to a temporary file first, so a reader never sees half a file. */
     async put(key: string, audio: GreetingAudio): Promise<void> {
       await mkdir(dir, { recursive: true })
-      const temporary = `${file(key)}.${process.pid}.tmp`
-      await writeFile(temporary, encodeAudio(audio))
-      await rename(temporary, file(key))
+      // A call can need a fixed line while the same worker is still warming it up.
+      const temporary = `${file(key)}.${randomUUID()}.tmp`
+      try {
+        await writeFile(temporary, encodeAudio(audio))
+        await rename(temporary, file(key))
+      } catch (error) {
+        await rm(temporary, { force: true }).catch(() => {})
+        throw error
+      }
     },
   }
 }
