@@ -27,6 +27,14 @@ export const claudeConnectorLink = (name: string, url?: string, admin = false) =
 export const CHATGPT_PLUGINS_URL = 'https://chatgpt.com/plugins'
 
 /**
+ * Linedesk's listing in the ChatGPT plugin directory (Linedesk Cloud): opens the plugin page, where the person
+ * connects it. The custom server flow (CHATGPT_PLUGINS_URL) stays in use on self-hosted installs and for the setup
+ * server, which has its own address and key.
+ */
+export const CHATGPT_LINEDESK_PLUGIN_URL =
+  'https://chatgpt.com/plugins/plugin_asdk_app_6aff9e7ecc148191af391d960fe8e435?search=linedesk'
+
+/**
  * Cursor's one-click install link: the server's config as base64 JSON, the `url` of a remote server
  * (cursor.com/docs/plugins/mcp/install-links). Only for an address without a key in it: Cursor saves it in mcp.json.
  */

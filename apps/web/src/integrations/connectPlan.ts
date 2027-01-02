@@ -1,7 +1,15 @@
 // Settings › Integrations › MCP: how to connect each agent to this install's MCP server for everyday use, as a StartPlan,
 // so the page shows it with the same picker and steps as the agent setup page (AgentSteps). The sign-in is OAuth: the
 // agent opens the sign-in page here on its first use, there is no key to copy.
-import { type AgentClient, CHATGPT_PLUGINS_URL, type StartPlan, type StartStep, type Words } from '@linedesk/actions'
+import {
+  type AgentClient,
+  CHATGPT_LINEDESK_PLUGIN_URL,
+  CHATGPT_PLUGINS_URL,
+  type StartPlan,
+  type StartStep,
+  type Words,
+} from '@linedesk/actions'
+import { CLOUD_ORIGIN } from '../help.ts'
 import {
   claudeCodeCommand,
   claudeInstallLink,
@@ -83,10 +91,11 @@ export function connectPlan(client: AgentClient, origin: string, brand: string, 
           },
         ],
       })
-    case 'chatgpt':
+    case 'chatgpt': {
       // ChatGPT's Add custom MCP server form drawn filled in, OAuth picked (labels from
-      // developers.openai.com/api/docs/guides/custom-mcp-server, checked 2026-11-20).
-      return plan({
+      // developers.openai.com/api/docs/guides/custom-mcp-server, checked 2026-11-20). On Linedesk Cloud, the listed
+      // plugin connects the same server in one link; custom MCP stays under "Or add it by hand".
+      const custom = plan({
         open: null,
         numbered: true,
         steps: [
@@ -117,6 +126,18 @@ export function connectPlan(client: AgentClient, origin: string, brand: string, 
           { text: t('settings.integrations.mcp.chatgptStep3') },
         ],
       })
+      if (origin !== CLOUD_ORIGIN) return custom
+      return {
+        ...custom,
+        open: {
+          label: t('settings.integrations.mcp.chatgptPlugin'),
+          href: CHATGPT_LINEDESK_PLUGIN_URL,
+          title: t('settings.integrations.mcp.chatgptPluginTip'),
+          text: t('settings.integrations.mcp.chatgptPluginText'),
+        },
+        otherWay: t('settings.integrations.mcp.byHand'),
+      }
+    }
     case 'other':
       return plan({ open: null, steps: [{ text: t('settings.integrations.mcp.otherStep'), code: address }] })
   }
