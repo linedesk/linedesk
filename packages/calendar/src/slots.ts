@@ -47,7 +47,7 @@ export interface FindSlotsInput {
   /** Slots lie completely inside this window. */
   window: Interval
   now: string
-  /** Distance between slot starts, counted from the start of each open period. */
+  /** Distance between slot starts, counted from the start of each configured open period. */
   stepMin?: number
   /** Return at most this many slots (the earliest ones). */
   limit?: number
@@ -100,6 +100,18 @@ function openPeriods(date: string, { timeZone, hours, exceptions }: FindSlotsInp
     : [])
 }
 
+/** Continuous openings in instant order: adjacent ranges are one opening, even across local midnight. */
+function continuousOpenings(periods: readonly Span[]): Span[] {
+  const openings: Span[] = []
+  for (const period of [...periods].sort((a, b) => a.start - b.start)) {
+    if (period.end <= period.start) continue // an opening wholly inside a skipped DST hour
+    const last = openings.at(-1)
+    if (last && period.start <= last.end) last.end = Math.max(last.end, period.end)
+    else openings.push({ ...period })
+  }
+  return openings
+}
+
 /** The span in which slots may lie: window ∩ [now + notice, end of the last bookable local day). */
 function bookableSpan({ timeZone, appointmentType: type, window, now }: FindSlotsInput): Span {
   const nowInstant = toInstant(now)
@@ -125,12 +137,34 @@ export function findSlots(input: FindSlotsInput): Interval[] {
   const isFree = (start: number) => blocked.every(b => start + duration <= b.start || start >= b.end)
   const bookable = bookableSpan(input)
 
-  // Day by day: every slot of a later day starts later, so the search can stop at the limit.
+  if (bookable.start >= bookable.end) return []
   const starts = new Set<number>()
   const lastDate = localDate(bookable.end, timeZone)
+  const periodsByDate = new Map<string, Span[]>()
+  const periodsOn = (date: string) => {
+    let periods = periodsByDate.get(date)
+    if (!periods) {
+      periods = openPeriods(date, input).filter(p => p.end > p.start)
+      periodsByDate.set(date, periods)
+    }
+    return periods
+  }
+  // Keep each day's configured start grids, but allow a slot to finish in a touching or overlapping opening.
+  // The hours are stored as separate rows at midnight, so look ahead far enough for the day's last slot to end.
+  // Only look ahead as far as needed; a search for a few slots can still stop after the first day.
   for (let date = localDate(bookable.start, timeZone); date <= lastDate && starts.size < limit; date = addDays(date, 1)) {
-    for (const period of openPeriods(date, input)) {
-      for (let start = period.start; start + duration <= period.end; start += step) {
+    const periods = periodsOn(date)
+    if (!periods.length) continue
+    const lastEnd = periods.reduce((latest, period) => Math.max(latest, period.end), bookable.start)
+    const through = localDate(Math.min(bookable.end, lastEnd + duration), timeZone)
+    const coverage = [...periods]
+    for (let next = addDays(date, 1); next <= through; next = addDays(next, 1)) {
+      coverage.push(...periodsOn(next))
+    }
+    const openings = continuousOpenings(coverage)
+    for (const period of periods) {
+      const closing = openings.find(o => o.start <= period.start && o.end >= period.end)?.end ?? period.end
+      for (let start = period.start; start < period.end && start + duration <= closing; start += step) {
         if (start >= bookable.start && start + duration <= bookable.end && isFree(start)) starts.add(start)
       }
     }

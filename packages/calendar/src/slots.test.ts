@@ -68,6 +68,113 @@ describe('findSlots: working hours', () => {
   })
 })
 
+describe('findSlots: continuous openings', () => {
+  // Friday, 16 January, 23:00 – Saturday, 17 January, 02:00 in Los Angeles.
+  // Weekly rows cannot cross midnight, even though the business stays open.
+  const overnight: Partial<FindSlotsInput> = {
+    hours: [
+      { weekday: 5, start_time: '23:00', end_time: '24:00' },
+      { weekday: 6, start_time: '00:00', end_time: '02:00' },
+    ],
+    appointmentType: type({ duration_min: 90 }),
+    window: { start: '2026-01-16T23:00:00-08:00', end: '2026-01-17T02:00:00-08:00' },
+  }
+
+  it('offers slots that span two adjacent days, including when rechecking one exact slot', () => {
+    expect(starts(overnight)).toEqual(['01-16 23:00', '01-16 23:30', '01-17 00:00', '01-17 00:30'])
+    expect(slots({
+      ...overnight,
+      window: { start: '2026-01-16T23:30:00-08:00', end: '2026-01-17T01:00:00-08:00' },
+      limit: 1,
+    })).toEqual([{ start: '2026-01-17T07:30:00.000Z', end: '2026-01-17T09:00:00.000Z' }])
+  })
+
+  it('uses the whole opening for adjacent and overlapping rows, regardless of their order', () => {
+    const hours = [
+      { weekday: 1, start_time: '10:00', end_time: '11:00' },
+      { weekday: 1, start_time: '09:00', end_time: '10:00' },
+    ]
+    expect(starts({ hours, appointmentType: type({ duration_min: 90 }) })).toEqual(['01-12 09:00', '01-12 09:30'])
+    // The long row connects the other two, including a shorter row nested inside it.
+    expect(starts({
+      hours: [
+        { weekday: 1, start_time: '12:00', end_time: '14:00' },
+        { weekday: 1, start_time: '10:00', end_time: '11:00' },
+        { weekday: 1, start_time: '09:00', end_time: '12:30' },
+      ],
+      appointmentType: type({ duration_min: 240 }),
+      stepMin: 60,
+    })).toEqual(['01-12 09:00', '01-12 10:00'])
+  })
+
+  it('keeps the configured start grids even when the windows touch', () => {
+    expect(starts({
+      hours: [
+        { weekday: 1, start_time: '09:00', end_time: '10:10' },
+        { weekday: 1, start_time: '10:10', end_time: '12:00' },
+      ],
+      stepMin: 40,
+    })).toEqual(['01-12 09:00', '01-12 09:40', '01-12 10:10', '01-12 10:50'])
+  })
+
+  it('does not bridge a real gap or ignore a closed/shorter-hours exception', () => {
+    expect(starts({
+      ...overnight,
+      hours: [
+        { weekday: 5, start_time: '23:00', end_time: '24:00' },
+        { weekday: 6, start_time: '00:15', end_time: '02:00' },
+      ],
+    })).toEqual(['01-17 00:15'])
+    expect(starts({
+      ...overnight,
+      exceptions: [{ date: '2026-01-17', start_time: null, end_time: null }],
+    })).toEqual([])
+    expect(starts({
+      ...overnight,
+      exceptions: [{ date: '2026-01-17', start_time: '00:00', end_time: '00:30' }],
+    })).toEqual(['01-16 23:00'])
+  })
+
+  it('still applies busy intervals, buffers, minimum notice, window, horizon and earliest limit', () => {
+    expect(starts({
+      ...overnight,
+      busy: [{ start: '2026-01-17T00:00:00-08:00', end: '2026-01-17T00:15:00-08:00' }],
+      appointmentType: type({ duration_min: 90, buffer_before_min: 15 }),
+    })).toEqual(['01-17 00:30'])
+    expect(starts({
+      ...overnight,
+      now: '2026-01-16T22:15:00-08:00',
+      appointmentType: type({ duration_min: 90, min_notice_hours: 1 }),
+      limit: 2,
+    })).toEqual(['01-16 23:30', '01-17 00:00'])
+    expect(starts({
+      ...overnight,
+      now: '2026-01-16T22:00:00-08:00',
+      appointmentType: type({ duration_min: 90, max_days_ahead: 0 }),
+    })).toEqual([])
+    expect(starts({
+      ...overnight,
+      window: { start: '2026-01-16T23:00:00-08:00', end: '2026-01-17T01:00:00-08:00' },
+    })).toEqual(['01-16 23:00', '01-16 23:30'])
+  })
+
+  it('uses actual elapsed instants when adjacent ranges cross the DST change', () => {
+    expect(slots({
+      hours: [
+        { weekday: 6, start_time: '23:00', end_time: '24:00' },
+        { weekday: 0, start_time: '00:00', end_time: '04:00' },
+      ],
+      appointmentType: type({ duration_min: 180 }),
+      now: '2026-03-07T12:00:00-08:00',
+      window: { start: '2026-03-07T23:00:00-08:00', end: '2026-03-08T04:00:00-07:00' },
+      stepMin: 60,
+    })).toEqual([
+      { start: '2026-03-08T07:00:00.000Z', end: '2026-03-08T10:00:00.000Z' },
+      { start: '2026-03-08T08:00:00.000Z', end: '2026-03-08T11:00:00.000Z' },
+    ])
+  })
+})
+
 describe('findSlots: exceptions', () => {
   it('closes a day', () => {
     expect(slots({ exceptions: [{ date: '2026-01-12', start_time: null, end_time: null }] })).toEqual([])
