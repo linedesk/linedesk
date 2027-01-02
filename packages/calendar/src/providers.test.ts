@@ -262,6 +262,19 @@ describeContract('microsoft', (fault, valid) => {
 })
 
 describe('google specifics', () => {
+  test.each([false, true])('only excludes a clipped booking when it is the sole busy event (other event: %s)', async other => {
+    const interval = { start: '2030-01-07T10:00:00.000Z', end: '2030-01-07T11:00:00.000Z' }
+    const requested = { start: '2030-01-07T10:30:00.000Z', end: '2030-01-07T11:30:00.000Z' }
+    const clipped = { start: requested.start, end: interval.end }
+    const fetch: typeof globalThis.fetch = async (_url, init) =>
+      init?.method === 'POST'
+        ? Response.json({ calendars: { office: { busy: [clipped] } } })
+        : Response.json({ items: other ? [{ id: 'booking' }, { id: 'other' }] : [{ id: 'booking' }] })
+    const provider = createGoogleCalendar({ accessToken: tokens(), fetch })
+    expect(await provider.busy(['office'], requested, { calendarId: 'office', eventId: 'booking', interval }))
+      .toEqual(other ? [clipped] : [])
+  })
+
   test('one freeBusy request for several calendars', async () => {
     const { fetch, seen } = fakeGoogle()
     await createGoogleCalendar({ accessToken: tokens(), fetch }).busy(['main@example.com', 'office'], window)
@@ -271,6 +284,19 @@ describe('google specifics', () => {
 })
 
 describe('microsoft specifics', () => {
+  test('excludes the booking by event ID and retains a separate event with identical times', async () => {
+    const interval = { start: '2030-01-07T10:00:00.000Z', end: '2030-01-07T11:00:00.000Z' }
+    const requested = { start: '2030-01-07T10:30:00.000Z', end: '2030-01-07T11:30:00.000Z' }
+    const event = { showAs: 'busy', start: { dateTime: interval.start }, end: { dateTime: interval.end } }
+    const value = [{ ...event, id: 'booking' }, { ...event, id: 'other' }]
+    const fetch: typeof globalThis.fetch = async () => Response.json({ value })
+    const provider = createMicrosoftCalendar({ accessToken: tokens(), fetch })
+    const exclusion = { calendarId: 'office', eventId: 'booking', interval }
+    expect(await provider.busy(['office'], requested, exclusion)).toEqual([{ start: requested.start, end: interval.end }])
+    value.pop()
+    expect(await provider.busy(['office'], requested, exclusion)).toEqual([])
+  })
+
   test('calendarView is read in UTC and follows the next page', async () => {
     const { fetch, seen } = fakeGraph()
     await createMicrosoftCalendar({ accessToken: tokens(), fetch }).busy(['main@example.com'], window)

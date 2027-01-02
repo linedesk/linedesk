@@ -253,6 +253,17 @@ describe('caldav calendar contract', () => {
     await expect(provider.busy([`${HOME}nope/`], window)).rejects.toMatchObject({ kind: 'not_found' })
   })
 
+  test('excludes only the specified event resource before merging busy intervals', async () => {
+    const { provider } = make()
+    const interval = { start: '2030-01-08T10:00:00.000Z', end: '2030-01-08T11:00:00.000Z' }
+    const requested = { start: '2030-01-08T10:30:00.000Z', end: '2030-01-08T11:30:00.000Z' }
+    const { id } = await provider.createEvent(OFFICE, { ...interval, title: 'Booking', description: '' })
+    const exclusion = { calendarId: OFFICE, eventId: id, interval }
+    expect(await provider.busy([OFFICE], requested, exclusion)).toEqual([])
+    await provider.createEvent(OFFICE, { ...interval, title: 'Another event', description: '' })
+    expect(await provider.busy([OFFICE], requested, exclusion)).toEqual([{ start: requested.start, end: interval.end }])
+  })
+
   test('create, read, update and delete an event; deleting twice is fine', async () => {
     const { provider, seen } = make()
     const { id } = await provider.createEvent(OFFICE, {

@@ -63,10 +63,15 @@ function fakeCalendar(busy: Interval[] = [], { fail }: { fail?: CalendarError } 
   const provider: CalendarProvider = {
     name: 'google',
     listCalendars: async () => [],
-    busy: async (ids, window) => {
+    busy: async (ids, window, exclude) => {
       busyCalls.push({ ids, window })
       if (fail) throw fail
-      return [...busy, ...[...events.values()].map(e => ({ start: e.start, end: e.end }))]
+      return [
+        ...busy,
+        ...[...events].flatMap(([id, event]) =>
+          exclude?.eventId === id && exclude.calendarId === event.calendarId ? [] : [{ start: event.start, end: event.end }],
+        ),
+      ]
     },
     createEvent: async (calendarId, event) => {
       const id = `ev${++next}`
@@ -317,6 +322,23 @@ describe('free slots', () => {
 })
 
 describe('booking', () => {
+  test('rescheduling can overlap its own event but still refuses a different event at the same time', async () => {
+    const busy: Interval[] = []
+    const { services, events } = fakeCalendar(busy)
+    await inRollback(async tx => {
+      const booked = await run(tx, owner, services, 'appointment.book', book(at('09:00')))
+      const move = { bookingId: booked.rows.bookings![0]!.id, start: at('09:30') }
+      busy.push({ start: at('09:00'), end: at('10:00') })
+      await expect(run(tx, owner, services, 'appointment.reschedule', move)).rejects.toThrow(TIME_NOT_FREE)
+      expect(events.get('ev1')?.start).toBe(at('09:00'))
+      busy.pop()
+      await expect(run(tx, owner, services, 'appointment.reschedule', move)).resolves.toMatchObject({
+        data: { changed: true },
+      })
+      expect(events.get('ev1')?.start).toBe(at('09:30'))
+    })
+  })
+
   test("sends no webhook of its own: the after-call webhook carries the call's bookings", async () => {
     const { services } = fakeCalendar()
     await inRollback(async tx => {
