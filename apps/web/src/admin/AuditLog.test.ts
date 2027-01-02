@@ -1,5 +1,15 @@
-import { describe, expect, test } from 'vitest'
-import { actorLabel, auditHref, auditLabel, auditReason, kindOfHash } from './AuditLog.tsx'
+import { describe, expect, test, vi } from 'vitest'
+import {
+  AuditPageGuard,
+  AuditPagination,
+  actorLabel,
+  auditHref,
+  auditLabel,
+  auditReason,
+  kindOfHash,
+} from './AuditLog.tsx'
+import type { AuditPageState } from './AuditLog.tsx'
+import type { AuditEntry, AuditFilter } from './api.ts'
 
 const label = (what: string, input: unknown = {}, subject: string | null = null) =>
   auditLabel({ what, method: null, input, subject: subject ? { email: subject } : null })
@@ -539,4 +549,426 @@ test("the kind chips keep their pick in the address; Stripe's events are no kind
   expect(kindOfHash('#admin/audit?kind=nope')).toBe('all')
   expect(auditHref('all')).toBe('#admin/audit')
   expect(auditHref('keys')).toBe('#admin/audit?kind=keys')
+})
+
+test('an older audit page belongs only to the filters that started it', () => {
+  const pages = new AuditPageGuard()
+  const brightwater = pages.forQuery('workspace=brightwater')
+
+  expect(pages.isCurrent(brightwater)).toBe(true)
+  expect(pages.forQuery('workspace=brightwater')).toBe(brightwater)
+  expect(pages.canLoadOlder(brightwater)).toBe(false)
+  const brightwaterInitial = pages.startInitialPage(brightwater)
+  expect(brightwaterInitial).not.toBeNull()
+  expect(pages.publishInitialPage(brightwater, brightwaterInitial!)).toBe(true)
+  expect(pages.canLoadOlder(brightwater)).toBe(true)
+
+  const fixture = pages.forQuery('workspace=fixture')
+  // Changing filters removes the old cursor before the new first page resolves.
+  expect(pages.isCurrent(brightwater)).toBe(false)
+  expect(pages.canLoadOlder(fixture)).toBe(false)
+  // A stale success, rejection, or finally block cannot publish pagination for Fixture.
+  expect(pages.publishInitialPage(brightwater, brightwaterInitial!)).toBe(false)
+  expect(pages.canLoadOlder(fixture)).toBe(false)
+
+  // The current initial page enables same-filter pagination only after it provides its cursor.
+  const fixtureInitial = pages.startInitialPage(fixture)
+  expect(fixtureInitial).not.toBeNull()
+  expect(pages.publishInitialPage(fixture, fixtureInitial!)).toBe(true)
+  expect(pages.canLoadOlder(fixture)).toBe(true)
+  expect(pages.isCurrent(fixture)).toBe(true)
+  expect(pages.forQuery('workspace=fixture')).toBe(fixture)
+
+  // Returning to A creates another lifecycle; A's earlier pending page stays stale.
+  const brightwaterAgain = pages.forQuery('workspace=brightwater')
+  expect(brightwaterAgain).not.toBe(brightwater)
+  expect(pages.canLoadOlder(brightwaterAgain)).toBe(false)
+  expect(pages.publishInitialPage(brightwater, brightwaterInitial!)).toBe(false)
+  const brightwaterAgainInitial = pages.startInitialPage(brightwaterAgain)
+  expect(brightwaterAgainInitial).not.toBeNull()
+  expect(pages.publishInitialPage(brightwaterAgain, brightwaterAgainInitial!)).toBe(true)
+  expect(pages.canLoadOlder(brightwaterAgain)).toBe(true)
+})
+
+const deferred = <T>() => {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+const auditEntry = (id: string) => ({ id }) as AuditEntry
+const auditPage = (id: string, next: string | null) => ({ entries: [auditEntry(id)], next })
+
+test('audit pagination drops an old cursor while a replacement initial page is pending', async () => {
+  const aInitial = deferred<ReturnType<typeof auditPage>>()
+  const bInitial = deferred<ReturnType<typeof auditPage>>()
+  const responses = [aInitial, bInitial]
+  const load = vi.fn(() => responses.shift()!.promise)
+  const pages = new AuditPagination(load, () => {})
+
+  const a = pages.forQuery('workspace=a')
+  const firstA = pages.initial(a, { workspace: 'a' })
+  aInitial.resolve(auditPage('a-1', 'a-cursor'))
+  await firstA
+
+  const b = pages.forQuery('workspace=b')
+  await pages.older(b, before => ({ workspace: 'b', before }))
+  expect(load).toHaveBeenCalledTimes(1)
+
+  const firstB = pages.initial(b, { workspace: 'b' })
+  await pages.older(b, before => ({ workspace: 'b', before }))
+  expect(load).toHaveBeenCalledTimes(2)
+
+  bInitial.resolve(auditPage('b-1', null))
+  await firstB
+})
+
+test('audit pagination ignores an older same-query initial page that resolves last', async () => {
+  const firstInitial = deferred<ReturnType<typeof auditPage>>()
+  const latestInitial = deferred<ReturnType<typeof auditPage>>()
+  const responses = [firstInitial, latestInitial]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const alpha = pages.forQuery('who=Alpha')
+  const first = pages.initial(alpha, { who: 'Alpha' })
+  const sameAlpha = pages.forQuery('who=Alpha')
+  const latest = pages.initial(sameAlpha, { who: 'Alpha' })
+
+  latestInitial.resolve(auditPage('fresh', 'fresh-cursor'))
+  await latest
+  firstInitial.resolve(auditPage('stale', 'stale-cursor'))
+  await first
+
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('fresh')],
+    next: 'fresh-cursor',
+    error: null,
+    loadingMore: false,
+  })
+})
+
+test('audit pagination ignores an older same-query initial rejection', async () => {
+  const firstInitial = deferred<ReturnType<typeof auditPage>>()
+  const latestInitial = deferred<ReturnType<typeof auditPage>>()
+  const responses = [firstInitial, latestInitial]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const alpha = pages.forQuery('who=Alpha')
+  const first = pages.initial(alpha, { who: 'Alpha' })
+  const sameAlpha = pages.forQuery('who=Alpha')
+  const latest = pages.initial(sameAlpha, { who: 'Alpha' })
+
+  latestInitial.resolve(auditPage('fresh', 'fresh-cursor'))
+  await latest
+  firstInitial.reject(new Error('stale initial failed'))
+  await first
+
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('fresh')],
+    next: 'fresh-cursor',
+    error: null,
+    loadingMore: false,
+  })
+})
+
+test('audit pagination ignores an older page after an equivalent initial page replaces it', async () => {
+  const initial = deferred<ReturnType<typeof auditPage>>()
+  const older = deferred<ReturnType<typeof auditPage>>()
+  const replacement = deferred<ReturnType<typeof auditPage>>()
+  const responses = [initial, older, replacement]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const alpha = pages.forQuery('who=Alpha')
+  const first = pages.initial(alpha, { who: 'Alpha' })
+  initial.resolve(auditPage('first', 'first-cursor'))
+  await first
+  const staleOlder = pages.older(alpha, before => ({ who: 'Alpha', before }))
+
+  const sameAlpha = pages.forQuery('who=Alpha')
+  const latest = pages.initial(sameAlpha, { who: 'Alpha ' })
+  replacement.resolve(auditPage('fresh', 'fresh-cursor'))
+  await latest
+  older.resolve(auditPage('stale', 'stale-cursor'))
+  await staleOlder
+
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('fresh')],
+    next: 'fresh-cursor',
+    error: null,
+    loadingMore: false,
+  })
+})
+
+test('audit pagination ignores an older-page rejection after an equivalent initial page replaces it', async () => {
+  const initial = deferred<ReturnType<typeof auditPage>>()
+  const older = deferred<ReturnType<typeof auditPage>>()
+  const replacement = deferred<ReturnType<typeof auditPage>>()
+  const responses = [initial, older, replacement]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const alpha = pages.forQuery('who=Alpha')
+  const first = pages.initial(alpha, { who: 'Alpha' })
+  initial.resolve(auditPage('first', 'first-cursor'))
+  await first
+  const staleOlder = pages.older(alpha, before => ({ who: 'Alpha', before }))
+
+  const sameAlpha = pages.forQuery('who=Alpha')
+  const latest = pages.initial(sameAlpha, { who: 'Alpha ' })
+  replacement.resolve(auditPage('fresh', 'fresh-cursor'))
+  await latest
+  older.reject(new Error('stale older failed'))
+  await staleOlder
+
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('fresh')],
+    next: 'fresh-cursor',
+    error: null,
+    loadingMore: false,
+  })
+})
+
+test('an obsolete older-page finally cannot stop a replacement page load', async () => {
+  const initial = deferred<ReturnType<typeof auditPage>>()
+  const older = deferred<ReturnType<typeof auditPage>>()
+  const replacement = deferred<ReturnType<typeof auditPage>>()
+  const replacementOlder = deferred<ReturnType<typeof auditPage>>()
+  const responses = [initial, older, replacement, replacementOlder]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const alpha = pages.forQuery('who=Alpha')
+  const first = pages.initial(alpha, { who: 'Alpha' })
+  initial.resolve(auditPage('first', 'first-cursor'))
+  await first
+  const staleOlder = pages.older(alpha, before => ({ who: 'Alpha', before }))
+
+  const sameAlpha = pages.forQuery('who=Alpha')
+  const latest = pages.initial(sameAlpha, { who: 'Alpha ' })
+  replacement.resolve(auditPage('fresh', 'fresh-cursor'))
+  await latest
+  const currentOlder = pages.older(sameAlpha, before => ({ who: 'Alpha ', before }))
+  expect(states.at(-1)).toMatchObject({ entries: [auditEntry('fresh')], loadingMore: true })
+
+  older.resolve(auditPage('stale', 'stale-cursor'))
+  await staleOlder
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('fresh')],
+    next: 'fresh-cursor',
+    error: null,
+    loadingMore: true,
+  })
+
+  replacementOlder.resolve(auditPage('fresh-older', null))
+  await currentOlder
+})
+
+test('a stale completion keeps the current older-page request loading', async () => {
+  const aInitial = deferred<ReturnType<typeof auditPage>>()
+  const aOlder = deferred<ReturnType<typeof auditPage>>()
+  const bInitial = deferred<ReturnType<typeof auditPage>>()
+  const bOlder = deferred<ReturnType<typeof auditPage>>()
+  const responses = [aInitial, aOlder, bInitial, bOlder]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const a = pages.forQuery('workspace=a')
+  const firstA = pages.initial(a, { workspace: 'a' })
+  aInitial.resolve(auditPage('a-1', 'a-cursor'))
+  await firstA
+  const olderA = pages.older(a, before => ({ workspace: 'a', before }))
+
+  const b = pages.forQuery('workspace=b')
+  const firstB = pages.initial(b, { workspace: 'b' })
+  bInitial.resolve(auditPage('b-1', 'b-cursor'))
+  await firstB
+  const olderB = pages.older(b, before => ({ workspace: 'b', before }))
+  expect(states.at(-1)).toMatchObject({ entries: [auditEntry('b-1')], loadingMore: true })
+
+  aOlder.reject(new Error('stale page failed'))
+  await olderA
+  expect(states.at(-1)).toMatchObject({
+    entries: [auditEntry('b-1')],
+    next: 'b-cursor',
+    error: null,
+    loadingMore: true,
+  })
+
+  bOlder.resolve(auditPage('b-2', null))
+  await olderB
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('b-1'), auditEntry('b-2')],
+    next: null,
+    error: null,
+    loadingMore: false,
+  })
+})
+
+test('a stale successful page cannot finish the current older-page load', async () => {
+  const aInitial = deferred<ReturnType<typeof auditPage>>()
+  const aOlder = deferred<ReturnType<typeof auditPage>>()
+  const bInitial = deferred<ReturnType<typeof auditPage>>()
+  const bOlder = deferred<ReturnType<typeof auditPage>>()
+  const responses = [aInitial, aOlder, bInitial, bOlder]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+  const a = pages.forQuery('workspace=a')
+  const firstA = pages.initial(a, { workspace: 'a' })
+  aInitial.resolve(auditPage('a-1', 'a-cursor'))
+  await firstA
+  const olderA = pages.older(a, before => ({ workspace: 'a', before }))
+  const b = pages.forQuery('workspace=b')
+  const firstB = pages.initial(b, { workspace: 'b' })
+  bInitial.resolve(auditPage('b-1', 'b-cursor'))
+  await firstB
+  const olderB = pages.older(b, before => ({ workspace: 'b', before }))
+  aOlder.resolve(auditPage('stale-a-2', 'stale-cursor'))
+  await olderA
+  expect(states.at(-1)).toEqual({ entries: [auditEntry('b-1')], next: 'b-cursor', error: null, loadingMore: true })
+  bOlder.resolve(auditPage('b-2', null))
+  await olderB
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('b-1'), auditEntry('b-2')],
+    next: null,
+    error: null,
+    loadingMore: false,
+  })
+})
+
+test('audit pagination ignores a late older page after current rows appear', async () => {
+  const aInitial = deferred<ReturnType<typeof auditPage>>()
+  const aOlder = deferred<ReturnType<typeof auditPage>>()
+  const bInitial = deferred<ReturnType<typeof auditPage>>()
+  const responses = [aInitial, aOlder, bInitial]
+  const states: AuditPageState[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const a = pages.forQuery('workspace=a')
+  const firstA = pages.initial(a, { workspace: 'a' })
+  aInitial.resolve(auditPage('a-1', 'a-cursor'))
+  await firstA
+  const olderA = pages.older(a, before => ({ workspace: 'a', before }))
+
+  const b = pages.forQuery('workspace=b')
+  const firstB = pages.initial(b, { workspace: 'b' })
+  bInitial.resolve(auditPage('b-1', null))
+  await firstB
+  expect(states.at(-1)).toEqual({ entries: [auditEntry('b-1')], next: null, error: null, loadingMore: false })
+
+  aOlder.resolve(auditPage('stale-a-2', null))
+  await olderA
+  expect(states.at(-1)).toEqual({ entries: [auditEntry('b-1')], next: null, error: null, loadingMore: false })
+})
+
+test('audit pagination keeps a new query isolated while an older page rejects', async () => {
+  const aInitial = deferred<ReturnType<typeof auditPage>>()
+  const aOlder = deferred<ReturnType<typeof auditPage>>()
+  const bInitial = deferred<ReturnType<typeof auditPage>>()
+  const bOlder = deferred<ReturnType<typeof auditPage>>()
+  const responses = [aInitial, aOlder, bInitial, bOlder]
+  const load = vi.fn((_filter: AuditFilter) => responses.shift()!.promise)
+  const states: { entries: AuditEntry[] | null; next: string | null; error: string | null; loadingMore: boolean }[] = []
+  const pages = new AuditPagination(load, state => states.push(state))
+
+  const a = pages.forQuery('workspace=a')
+  const firstA = pages.initial(a, { workspace: 'a' })
+  aInitial.resolve(auditPage('a-1', 'a-cursor'))
+  await firstA
+  const olderA = pages.older(a, before => ({ workspace: 'a', before }))
+  expect(load).toHaveBeenLastCalledWith({ workspace: 'a', before: 'a-cursor' })
+  expect(states.at(-1)).toMatchObject({ entries: [auditEntry('a-1')], next: 'a-cursor', loadingMore: true })
+
+  const b = pages.forQuery('workspace=b')
+  const firstB = pages.initial(b, { workspace: 'b' })
+  expect(states.at(-1)).toEqual({ entries: null, next: null, error: null, loadingMore: false })
+  await pages.older(b, before => ({ workspace: 'b', before }))
+  expect(load).toHaveBeenCalledTimes(3)
+
+  aOlder.reject(new Error('old page failed'))
+  await olderA
+  expect(states.at(-1)).toEqual({ entries: null, next: null, error: null, loadingMore: false })
+
+  bInitial.resolve(auditPage('b-1', 'b-cursor'))
+  await firstB
+  expect(states.at(-1)).toMatchObject({
+    entries: [auditEntry('b-1')],
+    next: 'b-cursor',
+    error: null,
+    loadingMore: false,
+  })
+  const olderB = pages.older(b, before => ({ workspace: 'b', before }))
+  expect(load).toHaveBeenLastCalledWith({ workspace: 'b', before: 'b-cursor' })
+  expect(states.at(-1)).toMatchObject({ entries: [auditEntry('b-1')], loadingMore: true })
+  bOlder.resolve(auditPage('b-2', null))
+  await olderB
+  expect(states.at(-1)).toEqual({
+    entries: [auditEntry('b-1'), auditEntry('b-2')],
+    next: null,
+    error: null,
+    loadingMore: false,
+  })
+})
+
+test('audit pagination ignores a late successful page after A to B to A', async () => {
+  const aInitial = deferred<ReturnType<typeof auditPage>>()
+  const aOlder = deferred<ReturnType<typeof auditPage>>()
+  const bInitial = deferred<ReturnType<typeof auditPage>>()
+  const aAgainInitial = deferred<ReturnType<typeof auditPage>>()
+  const responses = [aInitial, aOlder, bInitial, aAgainInitial]
+  const states: { entries: AuditEntry[] | null; next: string | null; error: string | null; loadingMore: boolean }[] = []
+  const pages = new AuditPagination(
+    vi.fn(() => responses.shift()!.promise),
+    state => states.push(state),
+  )
+
+  const a = pages.forQuery('workspace=a')
+  const firstA = pages.initial(a, { workspace: 'a' })
+  aInitial.resolve(auditPage('a-1', 'a-cursor'))
+  await firstA
+  const olderA = pages.older(a, before => ({ workspace: 'a', before }))
+  const b = pages.forQuery('workspace=b')
+  const firstB = pages.initial(b, { workspace: 'b' })
+  const aAgain = pages.forQuery('workspace=a')
+  const firstAAgain = pages.initial(aAgain, { workspace: 'a' })
+
+  aOlder.resolve(auditPage('stale-a-2', null))
+  await olderA
+  expect(states.at(-1)).toEqual({ entries: null, next: null, error: null, loadingMore: false })
+  bInitial.resolve(auditPage('stale-b-1', null))
+  await firstB
+  expect(states.at(-1)).toEqual({ entries: null, next: null, error: null, loadingMore: false })
+  aAgainInitial.resolve(auditPage('a-2', null))
+  await firstAAgain
+  expect(states.at(-1)).toEqual({ entries: [auditEntry('a-2')], next: null, error: null, loadingMore: false })
 })
