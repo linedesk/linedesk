@@ -150,7 +150,12 @@ async function billsAgainstStripe(provider: BillingProvider): Promise<ReconcileF
     if (expected && !expected.includes(sub.status))
       findings.push({ kind: 'status', bill: bill.id, ours: bill.status, stripe: sub.status })
     if (bill.status === 'canceled') continue
+    // The period moves on only when the plan invoice is paid (stripe-events.ts `planPaid`); Stripe opens the next one
+    // at the renewal or the trial's end, paid or not. A bill waiting for that payment (past_due, or suspended for it)
+    // keeps the old period on purpose: comparing it alerted every night until dunning canceled the bill (28.12.2026).
+    const unpaid = bill.status === 'past_due' || (bill.status === 'suspended' && bill.suspend_reason === 'payment')
     if (
+      !unpaid &&
       bill.current_period_end &&
       (!sameTime(bill.current_period_start, sub.currentPeriodStart) ||
         !sameTime(bill.current_period_end, sub.currentPeriodEnd))

@@ -31,6 +31,7 @@ import { SummaryCard } from './SummaryCard.tsx'
 import { Transcript } from './Transcript.tsx'
 import { useFollowLive } from './useFollowLive.ts'
 import { useT } from '@linedesk/i18n/react'
+import { keysText } from '../ui/keyLabels.ts'
 
 export type CallViewActions = {
   onBack: () => void
@@ -126,7 +127,7 @@ function Bar({ call, index, count, menu, ...on }: BarProps) {
               variant="ghost"
               icon="more"
               aria-label={t('inbox.action.allCommands')}
-              title={t('common.withKey', { label: t('inbox.action.allCommands'), key: '⌘ K' })}
+              title={t('common.withKey', { label: t('inbox.action.allCommands'), key: keysText('⌘ K') })}
               onClick={on.onCommands}
             />
           )}

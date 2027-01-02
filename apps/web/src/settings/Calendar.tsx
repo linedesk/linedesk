@@ -54,6 +54,7 @@ import { MissingProviderNote } from './MissingProviderNote.tsx'
 import { callAction, useWorkspaceSettings, useWriteAction } from './settings-api.ts'
 import { useConnectBlocked } from '../supportAccess.ts'
 import './calendar.css'
+import { keysText } from '../ui/keyLabels.ts'
 
 /**
  * `canManage`: the person changes the workspace's settings, also when support access keeps this tab read-only: then the
@@ -355,7 +356,7 @@ function WhenDialog({
           <Button variant="ghost" onClick={onClose}>
             {t('common.action.cancel')}
           </Button>
-          <Button type="submit" variant="primary" title={t('common.action.saveWithKey', { key: '⌘S' })}>
+          <Button type="submit" variant="primary" title={t('common.action.saveWithKey', { key: keysText('⌘S') })}>
             {t('common.action.save')}
           </Button>
         </>
@@ -898,7 +899,7 @@ function CalendarPicker({
             variant="primary"
             busy={saving}
             disabled={!options}
-            title={t('common.action.saveWithKey', { key: '⌘S' })}
+            title={t('common.action.saveWithKey', { key: keysText('⌘S') })}
           >
             {t('common.action.save')}
           </Button>

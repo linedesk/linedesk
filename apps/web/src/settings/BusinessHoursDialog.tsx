@@ -12,6 +12,7 @@ import { Loading, SkeletonRows } from '../ui/LoadStates.tsx'
 import { SubPage } from '../ui/SubPage.tsx'
 import { HoursGrid, TimeZoneSelect, useBusinessHours } from './BusinessHours.tsx'
 import { patchWorkspaceSettings } from './settings-api.ts'
+import { keysText } from '../ui/keyLabels.ts'
 
 type Props = {
   canEdit: boolean
@@ -128,7 +129,7 @@ function BusinessHoursDialog({ canEdit, onClose }: { canEdit: boolean; onClose: 
             <Button
               variant="primary"
               disabled={!dirty || !!problem}
-              title={t('common.action.saveWithKey', { key: '⌘S' })}
+              title={t('common.action.saveWithKey', { key: keysText('⌘S') })}
               onClick={save}
             >
               {t('common.action.save')}

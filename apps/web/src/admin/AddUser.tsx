@@ -18,6 +18,7 @@ import { Button } from '../ui/kit.tsx'
 import { adminGrantText, EnrolmentCodeDialog, enrolmentOf, type PasskeyEnrolment } from './actions.tsx'
 import { type AdminUser, type AdminWorkspace, runAdmin } from './api.ts'
 import { errorText } from './notify.ts'
+import { keysText } from '../ui/keyLabels.ts'
 
 type Props = {
   workspaces: AdminWorkspace[]
@@ -269,7 +270,7 @@ export function AddUser({ workspaces, users, toast, reload, headActions }: Props
                 type="submit"
                 variant="primary"
                 disabled={busy}
-                title={t('common.withKey', { label: t('admin.addUser.submit'), key: '⌘S' })}
+                title={t('common.withKey', { label: t('admin.addUser.submit'), key: keysText('⌘S') })}
               >
                 {busy ? t('admin.addUser.adding') : t('admin.addUser.submit')}
               </Button>

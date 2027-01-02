@@ -46,6 +46,7 @@ import {
   troubleHeadline,
   troubleLine,
 } from './providerStatus.ts'
+import { keysText } from '../ui/keyLabels.ts'
 
 /**
  * One part: its mark (with `mark` as tooltip), its name, a short muted value at the right (what is in use, or "Not set
@@ -377,7 +378,7 @@ function ReplaceKey({ provider, keys, onClose }: { provider: ProviderStatus; key
           variant="primary"
           busy={busy}
           disabled={busy || !dirty}
-          title={t('admin.providerDialog.saveTip', { key: '⌘S' })}
+          title={t('admin.providerDialog.saveTip', { key: keysText('⌘S') })}
         >
           {phase === 'testing'
             ? t('admin.providerDialog.testing')

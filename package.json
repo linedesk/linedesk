@@ -30,19 +30,21 @@
     "linedesk": "node --disable-warning=ExperimentalWarning packages/cli/bin/linedesk.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
-    "turbo": "^2.11.14",
-    "typescript": "^7.0.2"
+    "@biomejs/biome": "2.6.12",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2"
   },
   "pnpm": {
     "overrides": {
       "@esbuild-kit/core-utils>esbuild": "^0.25.12",
-      "@livekit/throws-transformer>glob": "^14.0.6",
-      "@electron/asar>glob": "^14.0.6",
+      "glob@>=9.2.0 <15.0.14": "^15.0.14",
+      "@electron/asar>glob": "^15.0.14",
       "electron-builder-squirrel-windows": "-",
       "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
-      "tar@<8.0.2": "^8.0.2",
-      "minimatch@>=7.0.0 <11.0.10": "^11.0.10"
+      "tar@<8.2.2": "^8.2.2",
+      "minimatch@>=7.0.0 <11.0.25": "^11.0.25",
+      "@isaacs/nonrecursive-glob-match@<1.1.11": "^1.1.11",
+      "semver@>=7.0.0 <7.8.6": "^7.8.6"
     },
     "auditConfig": {
       "ignoreGhsas": [

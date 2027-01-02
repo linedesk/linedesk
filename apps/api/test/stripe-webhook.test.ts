@@ -1717,6 +1717,37 @@ describe('the nightly reconciliation', () => {
     expect(result.findings.some(f => 'bill' in f && [a.id, b.id, c.id].includes(f.bill))).toBe(false)
   })
 
+  test('the period is compared only while the plan is paid: an unpaid renewal or trial end keeps the old one', async () => {
+    const findingsOf = async (billId: string) =>
+      (await reconcileBilling()).findings.filter(f => 'bill' in f && f.bill === billId).map(f => f.kind)
+    // Our period ended where Stripe's new one (unpaid or not) begins.
+    const oldStart = new Date((nowSec() - 14 * 86_400) * 1000).toISOString()
+    const oldEnd = new Date(nowSec() * 1000).toISOString()
+    const withOldPeriod = async (over: Partial<typeof billing_accounts.$inferInsert>, subscriptionStatus: string) => {
+      const subscriptionId = rid('sub')
+      const { bill } = await billWith({
+        stripe_subscription_id: subscriptionId,
+        current_period_start: oldStart,
+        current_period_end: oldEnd,
+        auto_recharge: false,
+        ...over,
+      })
+      stripe.subscriptions.set(
+        subscriptionId,
+        planSubscription(subscriptionId, bill.stripe_customer_id!, { status: subscriptionStatus }),
+      )
+      return bill
+    }
+    const pastDue = { past_due_since: oldEnd }
+    expect(await findingsOf((await withOldPeriod({ status: 'past_due', ...pastDue }, 'past_due')).id)).not.toContain(
+      'period',
+    )
+    const suspended = { status: 'suspended' as const, suspend_reason: 'payment' as const, suspended_at: oldEnd }
+    expect(await findingsOf((await withOldPeriod({ ...suspended, ...pastDue }, 'past_due')).id)).not.toContain('period')
+    // Paid: a period that did not follow Stripe is still reported.
+    expect(await findingsOf((await withOldPeriod({ status: 'active' }, 'active')).id)).toContain('period')
+  })
+
   test('the card check follows what a recharge charges: the customer’s default, else the subscription’s (billing review B2)', async () => {
     const findingsOf = async (billId: string) =>
       (await reconcileBilling()).findings.filter(f => 'bill' in f && f.bill === billId).map(f => f.kind)

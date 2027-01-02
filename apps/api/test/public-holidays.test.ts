@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { describe, expect, test } from 'vitest'
 import { db } from '../src/db.ts'
 import {
+  addDays,
   countryOfTimeZone,
   derivedDays,
   holidayDates,
@@ -115,16 +116,21 @@ describe('holidays.set and closedDays.set', () => {
     expect(holidays.some(r => r.name === 'César Chávez Day')).toBe(true)
     expect(holidays.some(r => r.source_key === 'Columbus Day')).toBe(false)
 
-    // Own days replace only own days; a yearly one comes back the year after.
-    const year = Number(todayIn('America/New_York').slice(0, 4))
+    // Own days replace only own days; a yearly one comes back the year after. Its next date is a month from today, so
+    // it is always in the year of derived days ahead, whatever today is (a fixed 24.12. failed from 25.12. on).
+    // Not on a holiday of the calendar (holidays win over repeats) and not on February 29 (leap years only).
+    const holidayDays = new Set(holidays.map(r => r.date))
+    let next = addDays(todayIn('America/New_York'), 30)
+    while (holidayDays.has(next) || next.endsWith('-02-29')) next = addDays(next, 1)
+    const first = `${Number(next.slice(0, 4)) - 1}${next.slice(4)}`
     const own = await act(ws.owner, 'closedDays.set', {
-      days: [{ date: `${year - 1}-12-24`, name: 'Christmas Eve', yearly: true }],
+      days: [{ date: first, name: 'Founders Day', yearly: true }],
     })
     expect(own.status).toBe(200)
     expect(own.body.data.closedDays).toEqual([
-      { date: `${year - 1}-12-24`, name: 'Christmas Eve', start: null, end: null, yearly: true },
+      { date: first, name: 'Founders Day', start: null, end: null, yearly: true },
     ])
-    expect((await rows(ws.id, 'repeat')).map(r => r.date)).toContain(`${year}-12-24`)
+    expect((await rows(ws.id, 'repeat')).map(r => r.date)).toContain(next)
     expect((await rows(ws.id, 'holiday')).length).toBe(holidays.length)
 
     const settings = (await act(ws.owner, 'workspace.getSettings', {})).body.data

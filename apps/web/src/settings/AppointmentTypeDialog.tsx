@@ -24,6 +24,7 @@ import {
   fieldLabel,
   typeFields,
 } from './calendarModel.ts'
+import { keysText } from '../ui/keyLabels.ts'
 
 /** A new type (no `type`) or a change to one. Saving applies at once (appointmentType.upsert), like the rest of the page. */
 export function AppointmentTypeDialog({
@@ -79,7 +80,7 @@ export function AppointmentTypeDialog({
             type="submit"
             variant="primary"
             disabled={!name.trim()}
-            title={t('common.action.saveWithKey', { key: '⌘S' })}
+            title={t('common.action.saveWithKey', { key: keysText('⌘S') })}
           >
             {type ? t('common.action.save') : t('settings.calendar.add')}
           </Button>
