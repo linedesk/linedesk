@@ -175,47 +175,65 @@ export function alignCallerLines(
   const bounds: [number, number][] = [[-1, -1], ...pairs, [ref.length, hyp.length]]
   // Caller lines after a cut-off assistant line whose words could not be told apart: they keep their text.
   const keptAsStored = new Set<number>()
+  // Words of a cut-off stretch that stay out of every line (and are never moved to another caller line below).
+  const cutOffTokens = new Set<number>()
+  const rolesKnown = hyp.some(t => t.role)
+  const placeByWeights = (tokens: number[], slots: [number, number][]) => {
+    const total = slots.reduce((sum, [, weight]) => sum + weight, 0)
+    let at = 0
+    let filled = 0
+    tokens.forEach((h, i) => {
+      while (at < slots.length - 1 && (i + 0.5) / tokens.length > (filled + slots[at]![1]) / total)
+        filled += slots[at++]![1]
+      lineOfHyp[h] = slots[at]![0]
+    })
+  }
   for (let k = 0; k + 1 < bounds.length; k++) {
     const [r0, h0] = bounds[k]!
     const [r1, h1] = bounds[k + 1]!
     const run = hyp.slice(h0 + 1, h1).map((_, i) => h0 + 1 + i)
     if (!run.length) continue
     // Right after the last word of a cut-off assistant line: the rest of what the assistant said, then perhaps the
-    // caller. Which words are whose is not known, so the caller's line there is not changed (keptAsStored), and
-    // words heard where the caller's line has none are the assistant's.
-    const cutOff = r0 >= 0 && (r0 + 1 >= ref.length || ref[r0 + 1]!.line !== ref[r0]!.line) && unfinished(lines[ref[r0]!.line]!)
+    // caller. Without speaker labels which words are whose is not known, so the caller's line there is not changed
+    // (keptAsStored), and words heard where the caller's line has none are the assistant's. With labels the caller's
+    // words go to the caller lines there and the assistant's (and unknown voices) stay out.
+    const cutOff =
+      r0 >= 0 && (r0 + 1 >= ref.length || ref[r0 + 1]!.line !== ref[r0]!.line) && unfinished(lines[ref[r0]!.line]!)
     const weights = new Map<number, number>()
     for (let r = r0 + 1; r < r1; r++)
       if (!matchedRef.has(r)) weights.set(ref[r]!.line, (weights.get(ref[r]!.line) ?? 0) + 1)
     if (weights.size && cutOff) {
-      for (const line of weights.keys()) keptAsStored.add(line)
+      const callerLines = [...weights.entries()].filter(([line]) => lines[line]!.speaker === 'caller')
+      const callerTokens = run.filter(h => hyp[h]!.role === 'caller')
+      // Only words with a caller label replace the caller line there; without any, the stored line is kept.
+      if (rolesKnown && callerLines.length && callerTokens.length) {
+        placeByWeights(callerTokens, callerLines)
+        for (const h of run) if (hyp[h]!.role !== 'caller') cutOffTokens.add(h)
+      } else {
+        for (const line of weights.keys()) keptAsStored.add(line)
+        for (const h of run) cutOffTokens.add(h)
+      }
       continue
     }
     if (weights.size) {
-      const total = [...weights.values()].reduce((a, b) => a + b, 0)
-      const slots = [...weights.entries()]
-      let at = 0
-      let filled = 0
-      run.forEach((h, i) => {
-        while (at < slots.length - 1 && (i + 0.5) / run.length > (filled + slots[at]![1]) / total)
-          filled += slots[at++]![1]
-        lineOfHyp[h] = slots[at]![0]
-      })
+      placeByWeights(run, [...weights.entries()])
       continue
     }
     // Words heard where the lines have none (nothing unmatched between): the caller's line on either side.
     const before = r0 >= 0 ? ref[r0]!.line : -1
     const after = r1 < ref.length ? ref[r1]!.line : -1
     const target = cutOff ? -1 : ([before, after].find(line => line >= 0 && lines[line]!.speaker === 'caller') ?? -1)
+    if (cutOff) for (const h of run) cutOffTokens.add(h)
     for (const h of run) lineOfHyp[h] = target
   }
 
   // With speaker labels: the assistant's words never go to a caller line, and the caller's go to the nearest caller
-  // line of their stretch when the split above put them elsewhere.
-  if (hyp.some(t => t.role)) {
+  // line of their stretch when the split above put them elsewhere. Words of a cut-off stretch stay where they are.
+  if (rolesKnown) {
     let lastCaller = -1
     const nextCaller = (from: number) => lines.findIndex((l, i) => i >= from && l.speaker === 'caller')
     hyp.forEach((token, h) => {
+      if (cutOffTokens.has(h)) return
       const line = lineOfHyp[h]!
       if (line >= 0 && lines[line]!.speaker === 'caller') lastCaller = line
       if (token.role === 'agent' && line >= 0 && lines[line]!.speaker === 'caller') lineOfHyp[h] = -1
