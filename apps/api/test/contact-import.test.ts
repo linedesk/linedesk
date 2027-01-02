@@ -63,6 +63,28 @@ test('two rows with one email and different numbers are two contacts, as the pre
   expect(await byPhone(ws.id, second)).toMatchObject({ name: 'Hannah C.' }) // the second number is not lost
 })
 
+test('two rows with the email of one existing contact: the second does not overwrite what the first filled', async () => {
+  const office = (
+    await db
+      .insert(contacts)
+      .values({
+        id: `ct_${crypto.randomUUID().slice(0, 12)}`,
+        workspace_id: ws.id,
+        phone: randomNumber(),
+        email: 'office@example.com',
+      })
+      .returning()
+  )[0]!
+  const { body } = await act(member, 'contact.import', {
+    rows: [
+      { phone: randomNumber(), name: 'Ann Porter', email: 'office@example.com' },
+      { phone: randomNumber(), name: 'Bob Porter', email: 'Office@example.com' },
+    ],
+  })
+  expect(body.data).toEqual({ created: 0, updated: 1, unchanged: 1, skipped: 0 })
+  expect(await getContact(office.id)).toMatchObject({ name: 'Ann Porter' })
+})
+
 test('a number of a deleted contact is skipped, an identical row changes nothing, other workspaces are untouched', async () => {
   const gone = randomNumber()
   await db
