@@ -3,6 +3,7 @@
 import { callingCodeOf, isPhoneCountry, phoneCountryCodes, phoneCountryName } from '@linedesk/actions'
 import { intlLocale } from '../i18n/format.ts'
 import { i18n } from '../i18n/index.tsx'
+import { fold } from './fold.ts'
 
 export type PhoneCountryOption = {
   /** ISO 3166-1 alpha-2, "DE". */
@@ -92,8 +93,6 @@ export function phoneCountryOptions(viewer?: string | null): PhoneCountryOption[
   cached.set(key, options)
   return options
 }
-
-const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /**
  * The countries that match what was typed, best first, without the group headings: by calling code when the query is

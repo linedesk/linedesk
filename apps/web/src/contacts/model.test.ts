@@ -226,3 +226,15 @@ describe('the shared test-call contact (B16)', () => {
     expect(isTestCallContact(mike)).toBe(false)
   })
 })
+
+describe('contact search, accents and word order', () => {
+  const jose = contact({ name: 'José Müller', company: 'Brightwater Plumbing', phone: '+15035550177' })
+  it('ignores accents', () => {
+    for (const q of ['jose', 'muller', 'José']) expect(matchesContact(jose, q)).toBe(true)
+  })
+  it('matches several words in any order', () => {
+    expect(matchesContact(jose, 'muller jose')).toBe(true)
+    expect(matchesContact(jose, 'jose brightwater')).toBe(true)
+    expect(matchesContact(jose, 'jose boiler')).toBe(false)
+  })
+})
