@@ -103,6 +103,16 @@ const basic = (login: CalendarLogin) =>
 /** A collection URL ends in a slash; an id stored without one still names the same calendar. */
 const asCollection = (url: URL) => (url.pathname.endsWith('/') ? url : new URL(`${url.pathname}/${url.search}`, url))
 
+/** The name in a calendar URL's last path segment; a segment that is no valid percent-encoding is kept as written. */
+function segmentName(url: URL): string {
+  const segment = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
+  try {
+    return decodeURIComponent(segment) || 'Calendar'
+  } catch {
+    return segment || 'Calendar'
+  }
+}
+
 export function createCalDavCalendar({
   login,
   timeZone = 'UTC',
@@ -153,6 +163,15 @@ export function createCalDavCalendar({
     )
   }
 
+  /** An href from an answer as a URL; one no URL parser accepts is an unreadable answer, not a crash. */
+  function hrefUrl(what: string, href: string, base: URL): URL {
+    try {
+      return new URL(href, base)
+    } catch {
+      throw new CalendarError('caldav', 'invalid', `${what} failed: the server's answer could not be read`)
+    }
+  }
+
   /** A multistatus answer: each response's absolute URL (resolved, then checked like any request) and properties. */
   async function multistatus(what: string, req: DavRequest): Promise<{ url: URL; props: XmlNode | undefined }[]> {
     const res = await request(what, req)
@@ -163,7 +182,10 @@ export function createCalDavCalendar({
     } catch {
       throw new CalendarError('caldav', 'invalid', `${what} failed: the server's answer could not be read`)
     }
-    return findAll(root, 'response').map(r => ({ url: new URL(textOf(find(r, 'href')), req.url), props: okProps(r) }))
+    return findAll(root, 'response').map(r => ({
+      url: hrefUrl(what, textOf(find(r, 'href')), req.url),
+      props: okProps(r),
+    }))
   }
 
   /** The href inside a property (current-user-principal, calendar-home-set), resolved against the request. */
@@ -175,7 +197,7 @@ export function createCalDavCalendar({
       body: propfind(prop === 'current-user-principal' ? '<d:current-user-principal/>' : '<c:calendar-home-set/>'),
     })
     const href = textOf(find(find(first?.props, prop), 'href'))
-    return href ? new URL(href, url) : null
+    return href ? hrefUrl(what, href, url) : null
   }
 
   let home: Promise<URL> | null = null
@@ -264,9 +286,7 @@ export function createCalDavCalendar({
           const granted = new Set(findAll(privileges, 'privilege').flatMap(p => p.children.map(c => c.name)))
           return {
             id: asCollection(r.url).toString(),
-            name:
-              textOf(find(r.props, 'displayname')) ||
-              decodeURIComponent(r.url.pathname.split('/').filter(Boolean).at(-1) ?? 'Calendar'),
+            name: textOf(find(r.props, 'displayname')) || segmentName(r.url),
             primary: false,
             // Without a privilege set the server does not say: the first write will.
             canWrite: !privileges || ['write', 'write-content', 'all', 'bind'].some(p => granted.has(p)),
